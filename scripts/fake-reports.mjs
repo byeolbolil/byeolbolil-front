@@ -2,33 +2,65 @@
  * 관측 후기 API를 브라우저 안에서 흉내 낸다. 후기는 사람이 남기는 것이라 녹화본으로 틀 수 없다(api-tape.mjs의 NOT_TAPED).
  * 서버처럼 한 사람이 한 명소의 한 밤에 하나를 남기고, 다시 남기면 고쳐 쓴다. 로그인했는지는 Authorization 머리로만 본다.
  *
- * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[] }> }} options
- *   seed는 어느 명소를 열어도 다른 사람이 남겨 둔 후기다
+ * 후기의 사진과 영상(업로드 주소, 저장소에 바로 올리기, 완료 알림, 지우기, 신고)과 장비 묶음도 흉내 낸다.
+ * 저장소는 https://upload.fake-r2.test 로 올리고 https://img.fake-r2.test 에서 읽는다. 서버처럼 올라온 크기와 형식을 본다.
+ *
+ * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[], text?: string, media?: object[] }>, seedImage?: Buffer }} options
+ *   seed는 어느 명소를 열어도 다른 사람이 남겨 둔 후기다. seed의 media 주소는 seedImage로 답한다
  */
-export function fakeReports({ origin, nickname = "별지기", seed = [] }) {
+export function fakeReports({ origin, nickname = "별지기", seed = [], seedImage = null }) {
   let nextId = 100
+  let nextMedia = 500
+  let nextGear = 1
   const server = {
     reports: [],
     puts: [],
     deletes: [],
+    /** 업로드 주소를 받을 때 보낸 본문 */
+    creates: [],
+    /** 저장소에 올라온 파일. 열쇠마다 { contentType, body } */
+    objects: new Map(),
+    completes: [],
+    mediaDeletes: [],
+    flags: [],
+    gears: [],
   }
   const seeded = (spotId) =>
-    seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], mine: false, ...item }))
+    seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
   const cors = {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "authorization, content-type",
-    "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, PUT, POST, DELETE, OPTIONS",
+  }
+  const storageCors = {
+    "access-control-allow-origin": origin,
+    "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "GET, PUT, HEAD",
   }
   const reply = (route, status, body) =>
     route.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) })
-  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions }) => ({
-    reportId,
-    nightDate,
-    nickname: name,
-    outcome,
-    conditions,
-  })
+  const ok = (route, data) => reply(route, 200, { success: true, status: 200, message: "scenarios", data })
+  const mediaShape = (media) => {
+    const { key, thumbKey, status, size, thumbSize, reportId, ...shape } = media
+    return shape
+  }
+  // 남의 후기에서는 보이는 것만, 글은 보이는 사진이 있고 가려진 것이 없을 때만 준다(서버와 같다)
+  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions, text = null, media = [] }, mine) => {
+    const ready = media.filter((item) => item.status !== "PENDING")
+    const visible = mine ? ready : ready.filter((item) => !item.hidden)
+    const anyHidden = ready.some((item) => item.hidden)
+    return {
+      reportId,
+      nightDate,
+      nickname: name,
+      outcome,
+      conditions,
+      text: mine || (visible.length > 0 && !anyHidden) ? text : null,
+      media: visible.map(mediaShape),
+    }
+  }
+  const allMedia = () => server.reports.flatMap((report) => report.media ?? [])
 
   const setup = async (context) => {
     await context.route(/\/api\/v1\/spots\/\d+\/reports(\/[^/?]+)?(\?.*)?$/, (route) => {
@@ -43,17 +75,12 @@ export function fakeReports({ origin, nickname = "별지기", seed = [] }) {
         const all = [...own, ...seeded(spotId)].sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
         const counts = { CLEAR: 0, PARTLY: 0, CLOUDED: 0, NO_ACCESS: 0 }
         for (const item of all) counts[item.outcome] += 1
-        return reply(route, 200, {
-          success: true,
-          status: 200,
-          message: "scenarios",
-          data: {
-            spotId,
-            total: all.length,
-            counts,
-            recent: all.slice(0, 20).map(shape),
-            mine: loggedIn ? own.map(shape) : [],
-          },
+        return ok(route, {
+          spotId,
+          total: all.length,
+          counts,
+          recent: all.slice(0, 20).map((item) => shape(item, false)),
+          mine: loggedIn ? own.map((item) => shape(item, true)) : [],
         })
       }
       if (!loggedIn) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
@@ -62,19 +89,154 @@ export function fakeReports({ origin, nickname = "별지기", seed = [] }) {
         server.puts.push({ spotId, nightDate: night, ...body })
         const order = ["STREETLIGHTS", "MANY_CARS", "ICY_ROAD", "RESTROOM_LOCKED"]
         const conditions = order.filter((value) => (body.conditions ?? []).includes(value))
+        const text = body.text?.trim() ? body.text.trim() : null
         let report = own.find((item) => item.nightDate === night)
-        if (report) Object.assign(report, { outcome: body.outcome, conditions })
+        if (report) Object.assign(report, { outcome: body.outcome, conditions, text })
         else {
-          report = { reportId: nextId++, spotId, nightDate: night, nickname, outcome: body.outcome, conditions }
+          report = { reportId: nextId++, spotId, nightDate: night, nickname, outcome: body.outcome, conditions, text, media: [] }
           server.reports.push(report)
         }
-        return reply(route, 200, { success: true, status: 200, message: "scenarios", data: shape(report) })
+        return ok(route, shape(report, true))
       }
       if (request.method() === "DELETE") {
         server.deletes.push({ spotId, nightDate: night })
         const index = server.reports.findIndex((item) => item.spotId === spotId && item.nightDate === night)
         if (index < 0) return reply(route, 404, { success: false, status: 404, message: "그 밤에 남긴 후기가 없습니다." })
         server.reports.splice(index, 1)
+        return reply(route, 200, { success: true, status: 200, message: "scenarios" })
+      }
+      return reply(route, 405, { success: false, status: 405, message: "scenarios" })
+    })
+
+    // 업로드 주소 받기. 그 밤의 내 후기가 있어야 하고, 후기 하나에 세 개까지다
+    await context.route(/\/api\/v1\/spots\/\d+\/reports\/[^/]+\/media$/, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      if (!request.headers()["authorization"]) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
+      const [, spot, night] = new URL(request.url()).pathname.match(/\/spots\/(\d+)\/reports\/([^/]+)\/media/)
+      const report = server.reports.find((item) => item.spotId === Number(spot) && item.nightDate === night)
+      if (!report) return reply(route, 404, { success: false, status: 404, message: "그 밤에 남긴 후기가 없습니다." })
+      if (report.media.length >= 3) {
+        return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 세 개까지 붙일 수 있습니다." })
+      }
+      const body = request.postDataJSON()
+      server.creates.push({ spotId: Number(spot), nightDate: night, ...body })
+      const mediaId = nextMedia++
+      const extension = body.kind === "PHOTO" ? "jpg" : body.contentType === "video/quicktime" ? "mov" : "mp4"
+      const key = `reports/${report.reportId}/${mediaId}.${extension}`
+      const thumbKey = `reports/${report.reportId}/${mediaId}-s.jpg`
+      const gear = body.gearSetId ? server.gears.find((item) => item.gearSetId === body.gearSetId) : null
+      report.media.push({
+        mediaId,
+        reportId: report.reportId,
+        kind: body.kind,
+        url: `https://img.fake-r2.test/${key}`,
+        thumbUrl: `https://img.fake-r2.test/${thumbKey}`,
+        contentType: body.contentType,
+        width: body.width,
+        height: body.height,
+        durationSeconds: body.durationSeconds ?? null,
+        shot: body.shot ? { camera: null, lens: null, iso: null, exposureSeconds: null, fNumber: null, focalLengthMm: null, ...body.shot } : null,
+        gear: gear ? { name: gear.name, body: gear.body, lens: gear.lens, extras: gear.extras } : null,
+        hidden: false,
+        status: "PENDING",
+        key,
+        thumbKey,
+        size: body.size,
+        thumbSize: body.thumbSize,
+      })
+      return ok(route, {
+        mediaId,
+        uploadUrl: `https://upload.fake-r2.test/${key}?signature=scenarios`,
+        contentType: body.contentType,
+        thumbUploadUrl: `https://upload.fake-r2.test/${thumbKey}?signature=scenarios`,
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      })
+    })
+
+    // 저장소. 올리면 담아 두고, 읽으면 담아 둔 것(없으면 seedImage)으로 답한다
+    await context.route(/^https:\/\/upload\.fake-r2\.test\//, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: storageCors })
+      const key = new URL(request.url()).pathname.slice(1)
+      server.objects.set(key, {
+        contentType: request.headers()["content-type"],
+        body: request.postDataBuffer() ?? Buffer.alloc(0),
+        credentials: Boolean(request.headers()["cookie"] || request.headers()["authorization"]),
+      })
+      return route.fulfill({ status: 200, headers: storageCors, body: "" })
+    })
+    await context.route(/^https:\/\/img\.fake-r2\.test\//, (route) => {
+      const key = new URL(route.request().url()).pathname.slice(1)
+      const stored = server.objects.get(key)
+      if (stored) return route.fulfill({ status: 200, contentType: stored.contentType, headers: storageCors, body: stored.body })
+      if (seedImage) return route.fulfill({ status: 200, contentType: "image/jpeg", headers: storageCors, body: seedImage })
+      return route.fulfill({ status: 404, headers: storageCors, body: "" })
+    })
+
+    await context.route(/\/api\/v1\/media\/\d+(\/[a-z]+)?$/, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      if (!request.headers()["authorization"]) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
+      const [, id, action] = new URL(request.url()).pathname.match(/\/media\/(\d+)(?:\/([a-z]+))?/)
+      const mediaId = Number(id)
+      const media = allMedia().find((item) => item.mediaId === mediaId)
+      const seededMedia = seed.flatMap((item) => item.media ?? []).find((item) => item.mediaId === mediaId)
+
+      if (action === "flags") {
+        if (!media && !seededMedia) return reply(route, 404, { success: false, status: 404, message: "사진이나 영상을 찾을 수 없습니다." })
+        if (media) return reply(route, 400, { success: false, status: 400, message: "내가 올린 사진은 신고할 수 없습니다." })
+        if (server.flags.some((flag) => flag.mediaId === mediaId)) {
+          return reply(route, 409, { success: false, status: 409, message: "이미 신고한 사진입니다." })
+        }
+        server.flags.push({ mediaId, ...request.postDataJSON() })
+        return reply(route, 200, { success: true, status: 200, message: "scenarios" })
+      }
+      if (!media) return reply(route, 404, { success: false, status: 404, message: "사진이나 영상을 찾을 수 없습니다." })
+      if (action === "complete") {
+        server.completes.push(mediaId)
+        const main = server.objects.get(media.key)
+        const thumb = server.objects.get(media.thumbKey)
+        if (!main || !thumb) return reply(route, 400, { success: false, status: 400, message: "파일이 아직 올라가지 않았습니다." })
+        if (main.body.length !== media.size || thumb.body.length !== media.thumbSize || main.contentType !== media.contentType) {
+          return reply(route, 400, { success: false, status: 400, message: "올라간 파일이 알려 준 크기나 형식과 다릅니다." })
+        }
+        media.status = "READY"
+        return ok(route, mediaShape(media))
+      }
+      if (request.method() === "DELETE") {
+        server.mediaDeletes.push(mediaId)
+        for (const report of server.reports) report.media = report.media.filter((item) => item.mediaId !== mediaId)
+        return reply(route, 200, { success: true, status: 200, message: "scenarios" })
+      }
+      return reply(route, 405, { success: false, status: 405, message: "scenarios" })
+    })
+
+    await context.route(/\/api\/v1\/members\/me\/gear-sets(\/\d+)?$/, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      if (!request.headers()["authorization"]) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
+      const id = Number(new URL(request.url()).pathname.match(/gear-sets\/(\d+)/)?.[1] ?? 0)
+      const clean = (value) => (typeof value === "string" && value.trim() ? value.trim() : null)
+      if (request.method() === "GET") return ok(route, server.gears)
+      if (request.method() === "POST" || request.method() === "PUT") {
+        const body = request.postDataJSON()
+        const gear = { name: clean(body.name), body: clean(body.body), lens: clean(body.lens), extras: clean(body.extras) }
+        if (!gear.name) return reply(route, 400, { success: false, status: 400, message: "유효성 검사에 실패하였습니다." })
+        if (request.method() === "POST") {
+          const created = { gearSetId: nextGear++, ...gear }
+          server.gears.push(created)
+          return ok(route, created)
+        }
+        const existing = server.gears.find((item) => item.gearSetId === id)
+        if (!existing) return reply(route, 404, { success: false, status: 404, message: "장비 묶음을 찾을 수 없습니다." })
+        Object.assign(existing, gear)
+        return ok(route, existing)
+      }
+      if (request.method() === "DELETE") {
+        const index = server.gears.findIndex((item) => item.gearSetId === id)
+        if (index < 0) return reply(route, 404, { success: false, status: 404, message: "장비 묶음을 찾을 수 없습니다." })
+        server.gears.splice(index, 1)
         return reply(route, 200, { success: true, status: 200, message: "scenarios" })
       }
       return reply(route, 405, { success: false, status: 405, message: "scenarios" })

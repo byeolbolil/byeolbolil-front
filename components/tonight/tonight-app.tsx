@@ -50,7 +50,10 @@ import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
 import { PlaceView } from "./place-view"
 import { ReportSheet } from "./report-sheet"
+import { MediaSheet } from "./media-sheet"
+import { GearSheet } from "./gear-sheet"
 import { SpotReports } from "./spot-reports"
+import type { SpotReport } from "@/lib/tonight/reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
 import { SavePlaceSheet } from "./save-place-sheet"
@@ -61,7 +64,7 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -183,6 +186,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 후기 시트를 연 명소. 남기거나 지우면 `reportRevision`을 늘려 장소 화면의 후기를 다시 받는다 */
   const [reportSpot, setReportSpot] = useState<{ spotId: number; name: string } | null>(null)
   const [reportRevision, setReportRevision] = useState(0)
+  /** 크게 연 후기의 사진이나 영상 */
+  const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
   const [resumed, setResumed] = useState<AfterLogin | null>(null)
   /** 소셜로 방금 가입해서 닉네임을 정하게 해야 하는지. 로그인 확인이 끝나면 닉네임 시트를 연다 */
@@ -897,6 +902,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                   onWrite={() => {
                     if (shownPlace.spotId !== undefined) openReport({ spotId: shownPlace.spotId, name: shownPlace.name })
                   }}
+                  onOpenMedia={(report, index) => {
+                    setMediaView({ report, index })
+                    showSheet("media")
+                  }}
                 />
               ) : null
             }
@@ -969,6 +978,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             showSheet("nickname")
           }}
           onChangePassword={() => showSheet("password")}
+          onManageGear={() => showSheet("gear")}
           onWithdraw={() => showSheet("withdraw")}
         />
         {/* 달력과 사진 안내는 머리에 두지 않는다. 아이콘만으로는 무엇인지 읽히지 않아서, 필요해지는 자리(장소 화면)에 둔다 */}
@@ -1133,9 +1143,17 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           spotId={reportSpot.spotId}
           name={reportSpot.name}
           tonight={tonightDate}
-          onDone={(kind) => {
+          onDone={(kind, failedUploads) => {
             showSheet(null)
             setReportRevision((value) => value + 1)
+            if (kind === "partial") {
+              toast({
+                title: "후기를 남겼어요",
+                description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 다시 열어 붙여 주세요.`,
+                variant: "destructive",
+              })
+              return
+            }
             toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportSpot.name })
           }}
           onFailed={() =>
@@ -1144,6 +1162,28 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           onClose={closeSheet}
         />
       ) : null}
+      {sheet === "media" && mediaView && tonightDate ? (
+        <MediaSheet
+          report={mediaView.report}
+          index={mediaView.index}
+          tonight={tonightDate}
+          loggedIn={isAuthenticated}
+          myNickname={isAuthenticated ? nickname : null}
+          onIndex={(index) => setMediaView((current) => (current ? { ...current, index } : current))}
+          onNeedLogin={() => askLogin({ kind: "none" })}
+          onFlagged={(result, message) =>
+            toast(
+              result === "done"
+                ? { title: "신고했어요", description: "세 사람이 신고하면 가려지고 운영자가 살펴봐요." }
+                : result === "duplicate"
+                  ? { title: "이미 신고한 사진이에요" }
+                  : { title: "신고하지 못했어요", description: message || "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" },
+            )
+          }
+          onClose={closeSheet}
+        />
+      ) : null}
+      {sheet === "gear" && isAuthenticated ? <GearSheet onClose={closeSheet} /> : null}
       {sheet === "save" && pick ? (
         <SavePlaceSheet
           position={pick}

@@ -15,8 +15,8 @@ const REPORTS: SpotReports = {
   counts: { CLEAR: 1, PARTLY: 0, CLOUDED: 1, NO_ACCESS: 0 },
   recent: [],
   mine: [
-    { reportId: 3, nightDate: "2026-11-27", nickname: "별지기", outcome: "CLEAR", conditions: ["STREETLIGHTS"] },
-    { reportId: 2, nightDate: "2026-11-25", nickname: "별지기", outcome: "CLOUDED", conditions: [] },
+    { reportId: 3, nightDate: "2026-11-27", nickname: "별지기", outcome: "CLEAR", conditions: ["STREETLIGHTS"], text: null, media: [] },
+    { reportId: 2, nightDate: "2026-11-25", nickname: "별지기", outcome: "CLOUDED", conditions: [], text: null, media: [] },
   ],
 }
 

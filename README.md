@@ -81,11 +81,13 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 `pnpm scenarios`는 여러 화면을 오가는 흐름을 따라 한다. 시트와 뒤로 가기, 장소 화면과 후보 목록과 지도가 같은 밤을
 말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면에서 관측 후기를 남기고 고치고 지우기(로그인과 회원,
-관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`),
+관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을
+고르고 크게 보고 신고하기, 내 장비 묶음 관리(사진 저장소도 브라우저 안에서 흉내 내고, 사진은 `scripts/fixtures/star-photo.jpg`,
+영상은 그 자리에서 녹화한 MP4에 촬영 위치를 넣어 올린 파일에서 지워졌는지 본다),
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -152,7 +154,8 @@ scripts/
 
 - 이 두 API는 같은 출처의 `/api/...`로 부르고 `next.config.mjs`의 rewrite가 백엔드로 넘긴다. 백엔드 CORS가
   운영 도메인과 `localhost:3000`만 허용해서, 브라우저가 백엔드를 직접 부르면 Vercel 미리보기 주소에서 막힌다.
-- 로그인, 회원, 북마크, 관측 후기(`lib/api/reports.ts`)는 `lib/api`의 axios 클라이언트가 백엔드를 직접 부른다.
+- 로그인, 회원, 북마크, 관측 후기(`lib/api/reports.ts`), 후기 사진(`lib/api/media.ts`), 장비 묶음(`lib/api/gear.ts`)은
+  `lib/api`의 axios 클라이언트가 백엔드를 직접 부른다. 사진과 영상의 바이트만은 업로드 주소로 저장소(R2)에 `fetch`로 바로 올린다.
 - 등급, 밤 패턴, 주의 사항은 enum 이름으로 온다. 문구는 `lib/tonight/wording.ts`에서 붙인다.
 - 설정은 쿼리로 옮겨 보낸다. 몇 시까지는 `preferBefore`, 얼마나 멀리는 `maxTravelMinutes`, 맑은 시간 기준은
   `minClearHours`다. 출발 위치는 소수 둘째 자리(약 1km)로 줄여서 `lat`, `lon`으로 보낸다.

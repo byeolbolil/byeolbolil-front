@@ -22,11 +22,11 @@ export const reportsApi = {
     return reports;
   },
 
-  /** 그 밤의 후기를 남긴다. 이미 남겼으면 고쳐 쓴다 */
+  /** 그 밤의 후기를 남긴다. 이미 남겼으면 고쳐 쓴다. 글을 빼면 글이 지워지고, 붙은 사진은 그대로다 */
   async save(
     spotId: number,
     nightDate: string,
-    report: { outcome: ReportOutcome; conditions: ReportCondition[] },
+    report: { outcome: ReportOutcome; conditions: ReportCondition[]; text?: string },
   ): Promise<SpotReport> {
     const response = await apiClient.put(`/api/v1/spots/${spotId}/reports/${nightDate}`, report);
     const body = response.data as Body<SpotReport>;

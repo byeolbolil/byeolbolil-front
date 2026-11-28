@@ -276,6 +276,109 @@ async function openSettings(page) {
   return sheet
 }
 
+/** 후기 사진 시나리오에 쓰는 별 사진. 3000x2000이고 기종, 렌즈, 촬영 값과 위치(GPS)가 EXIF에 들어 있다 */
+const STAR_PHOTO = readFileSync(new URL("./fixtures/star-photo.jpg", import.meta.url))
+
+/** JPEG의 가로세로. SOF 표식에서 읽는다 */
+function jpegSize(buffer) {
+  let offset = 2
+  while (offset < buffer.length) {
+    if (buffer[offset] !== 0xff) return null
+    const marker = buffer[offset + 1]
+    const length = buffer.readUInt16BE(offset + 2)
+    if (marker >= 0xc0 && marker <= 0xc3) return { height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) }
+    offset += 2 + length
+  }
+  return null
+}
+
+/** EXIF(APP1) 묶음이 남아 있는지. 위치 정보도 여기에 든다 */
+const hasExif = (buffer) => buffer.includes(Buffer.from("Exif\0\0", "binary"))
+
+/**
+ * 시나리오에 쓸 짧은 MP4를 브라우저에서 녹화한다. 이 저장소에는 영상 변환기가 없고, 녹화한 영상은 그 브라우저에서
+ * 재생된다는 것이 보장된다. 길이를 적지 않는 녹화본이라 앱이 끝으로 넘겨 길이를 읽는 길도 함께 밟는다.
+ * 휴대폰 영상처럼 moov/udta에 촬영 위치(©xyz)를 넣어 둔다. 조각난 MP4(moof)는 데이터 위치를 moof에서 세므로 moov가
+ * 길어져도 재생된다.
+ */
+let clipCache = null
+/** 녹화는 화면 크기와 상관없으니 따로 연 빈 창에서 한 번만 한다. 휴대폰 흉내를 낸 창에서는 녹화가 비어 나올 때가 있다 */
+async function recordedClip(browser) {
+  if (clipCache) return clipCache
+  const page = await browser.newPage()
+  try {
+    clipCache = await recordClip(page)
+  } finally {
+    await page.close()
+  }
+  return clipCache
+}
+
+async function recordClip(page) {
+  const base64 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 320
+    canvas.height = 180
+    const context = canvas.getContext("2d")
+    const stream = canvas.captureStream(30)
+    const recorder = new MediaRecorder(stream, { mimeType: "video/mp4;codecs=vp9" })
+    const chunks = []
+    recorder.ondataavailable = (event) => chunks.push(event.data)
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve))
+    recorder.start(100)
+    const started = performance.now()
+    await new Promise((resolve) => {
+      const draw = () => {
+        const t = (performance.now() - started) / 1000
+        context.fillStyle = "#0b1020"
+        context.fillRect(0, 0, 320, 180)
+        context.fillStyle = "#fff"
+        context.beginPath()
+        context.arc(40 + t * 100, 60, 4, 0, Math.PI * 2)
+        context.fill()
+        if (t < 1.5) requestAnimationFrame(draw)
+        else resolve()
+      }
+      draw()
+    })
+    recorder.stop()
+    await stopped
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer())
+    let binary = ""
+    for (const byte of bytes) binary += String.fromCharCode(byte)
+    return btoa(binary)
+  })
+  return withLocation(Buffer.from(base64, "base64"))
+}
+
+/** 영상에 넣는 촬영 위치. 올린 파일에 이 글자가 남아 있으면 안 된다 */
+const CLIP_LOCATION = "+37.6584+128.7322+1100.000/"
+
+/** 맨 위 moov 상자 끝에 udta/©xyz를 붙이고 moov 크기를 고친다 */
+function withLocation(mp4) {
+  const atom = (type, payload) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + payload.length, 0)
+    head.write(type, 4, "latin1")
+    return Buffer.concat([head, payload])
+  }
+  const xyz = atom("\u00a9xyz", Buffer.concat([Buffer.from([0x00, 0x1b, 0x15, 0xc7]), Buffer.from(CLIP_LOCATION, "latin1")]))
+  const udta = atom("udta", xyz)
+  let offset = 0
+  while (offset + 8 <= mp4.length) {
+    const size = mp4.readUInt32BE(offset)
+    const type = mp4.toString("latin1", offset + 4, offset + 8)
+    if (type === "moov") {
+      const moov = Buffer.concat([mp4.subarray(offset, offset + size), udta])
+      moov.writeUInt32BE(moov.length, 0)
+      return Buffer.concat([mp4.subarray(0, offset), moov, mp4.subarray(offset + size)])
+    }
+    if (size < 8) break
+    offset += size
+  }
+  throw new Error("녹화한 영상에 moov가 없다")
+}
+
 const PLACE = ".bb .place-view .nights"
 const LIST = ".bb .side .nights"
 
@@ -1293,6 +1396,111 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 후기에 사진을 붙인다. 고른 사진의 촬영 정보를 읽어 보여 주고, 고른 장비가 없으면 그 기종과 렌즈로 묶음을 만들자고 한다.
+   * 사진을 고르면 글 칸이 열린다. 올린 사진은 긴 변 2048px JPEG와 480px 작은 사진이고 위치 정보가 없다.
+   * 장소 화면에는 작은 사진과 장비, 촬영 정보, 접힌 글이 보이고, 누르면 크게 열리며 뒤로 가기로 닫힌다.
+   */
+  async reportPhoto(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const section = page.locator(".bb .place-view .spot-reports")
+    await section.waitFor({ timeout: 15_000 })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    check((await sheet.getByLabel("사진에 대해 적기").count()) === 0, "사진을 고르기 전에는 글 칸이 없다")
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    await sheet.locator(".media-shot").waitFor({ timeout: 15_000 }).catch(() => {})
+    const shot = await sheet.locator(".media-shot").innerText().catch(() => "")
+    check(
+      shot.includes("SONY ILCE-7M4") && shot.includes("14mm") && shot.includes("f/1.8") && shot.includes("15초") && shot.includes("ISO 3200"),
+      `고른 사진의 촬영 정보를 읽어 보여 준다 (${shot})`,
+    )
+    const suggest = sheet.getByRole("button", { name: /묶음으로 저장하기/ })
+    check(await suggest.isVisible().catch(() => false), "고른 장비 묶음이 없으면 촬영 정보로 묶음을 만들자고 한다")
+    await suggest.click().catch(() => {})
+    await page.waitForFunction(() => document.querySelector(".bb .sheet #report-gear")?.value, null, { timeout: 5_000 }).catch(() => {})
+    const gear = reports.server.gears[0]
+    check(gear?.body === "SONY ILCE-7M4" && gear?.lens === "FE 14mm F1.8 GM", `제안한 묶음은 기종과 렌즈로 만든다 ${JSON.stringify(gear)}`)
+    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(gear?.gearSetId), "만든 묶음이 골라진다")
+    const textBox = sheet.getByLabel("사진에 대해 적기")
+    check(await textBox.isVisible().catch(() => false), "사진을 고르면 글 칸이 열린다")
+    const longText = "주차장 왼쪽 끝이 가장 어두웠어요.\n은하수가 머리 위로 지나갔어요.\n바람이 세서 삼각대가 흔들렸어요.\n장갑을 꼭 챙기세요."
+    await textBox.fill(longText).catch(() => {})
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    check((await sheetCount(page)) === 0, "남기면 시트가 닫힌다")
+
+    check(reports.server.puts[0]?.text === longText, "글을 후기와 함께 남긴다")
+    const create = reports.server.creates[0]
+    check(
+      create?.kind === "PHOTO" && create?.contentType === "image/jpeg" && create?.width === 2048 && create?.height === 1365,
+      `사진은 긴 변 2048px JPEG로 올린다 ${JSON.stringify(create && { ...create, shot: undefined })}`,
+    )
+    check(
+      create?.shot?.camera === "SONY ILCE-7M4" && create?.shot?.lens === "FE 14mm F1.8 GM" && create?.shot?.iso === 3200 &&
+        create?.shot?.exposureSeconds === 15 && create?.shot?.fNumber === 1.8 && create?.shot?.focalLengthMm === 14,
+      `촬영 정보를 사진마다 남긴다 ${JSON.stringify(create?.shot)}`,
+    )
+    check(create?.gearSetId === gear?.gearSetId, "고른 장비 묶음을 함께 보낸다")
+    const stored = [...reports.server.objects.entries()]
+    const main = stored.find(([key]) => /\d+\.jpg$/.test(key))?.[1]
+    const thumb = stored.find(([key]) => key.endsWith("-s.jpg"))?.[1]
+    const mainSize = main ? jpegSize(main.body) : null
+    const thumbSize = thumb ? jpegSize(thumb.body) : null
+    check(mainSize?.width === 2048 && mainSize?.height === 1365 && main.body.length <= 3 * 1024 * 1024, `올라간 사진이 2048x1365이고 3MB 안이다 ${JSON.stringify(mainSize)}`)
+    check(main && !hasExif(main.body), "다시 저장한 사진에는 위치 정보를 포함한 EXIF가 없다")
+    check(thumbSize && Math.max(thumbSize.width, thumbSize.height) === 480, `작은 사진은 긴 변 480px이다 ${JSON.stringify(thumbSize)}`)
+    check(main?.contentType === "image/jpeg" && thumb?.contentType === "image/jpeg", "저장소에 JPEG 형식으로 올린다")
+    check(main && !main.credentials, "저장소에는 로그인 정보를 보내지 않는다")
+    check(reports.server.completes.length === 1, "두 파일을 올린 뒤 완료를 알린다")
+
+    const item = section.locator(".report-list li").first()
+    await item.locator(".report-thumb img").waitFor({ timeout: 10_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector(".bb .report-thumb img")?.naturalWidth > 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await item.locator(".report-thumb img").evaluate((img) => img.naturalWidth).catch(() => 0)) === 480, "장소 화면에 작은 사진이 보인다")
+    const gearLine = await item.locator(".report-gear").innerText().catch(() => "")
+    check(gearLine.includes("SONY ILCE-7M4 + FE 14mm F1.8 GM") && gearLine.includes("ISO 3200"), `사진 옆에 장비와 촬영 정보가 짧게 보인다 (${gearLine})`)
+    const text = item.locator(".report-text")
+    const folded = await text.evaluate((node) => node.scrollHeight > node.clientHeight + 2).catch(() => false)
+    check((await text.getAttribute("aria-expanded").catch(() => null)) === "false" && folded, "긴 글은 앞 세 줄만 보인다")
+    await text.click().catch(() => {})
+    const unfolded = await text.evaluate((node) => node.scrollHeight <= node.clientHeight + 2).catch(() => false)
+    check((await text.getAttribute("aria-expanded").catch(() => null)) === "true" && unfolded, "누르면 글 전체가 열린다")
+
+    await item.locator(".report-thumb").first().click()
+    const big = page.locator(".bb .sheet .media-view img")
+    await big.waitFor({ timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .media-view img")?.naturalWidth > 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await big.evaluate((img) => img.naturalWidth).catch(() => 0)) === 2048, "작은 사진을 누르면 큰 사진이 열린다")
+    const caption = await page.locator(".bb .sheet .media-view figcaption").innerText().catch(() => "")
+    check(caption.includes("SONY ILCE-7M4 + FE 14mm F1.8 GM") && caption.includes("ISO 3200") && caption.includes("은하수"), "크게 보면 장비, 촬영 정보, 글이 함께 보인다")
+    check((await page.locator(".bb .sheet").getByRole("button", { name: "신고" }).count()) === 0, "내 사진에는 신고 버튼이 없다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "크게 본 사진은 뒤로 가기로 닫힌다")
+
+    // 다시 열면 붙은 사진과 글이 그대로 있다
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await settle(page, 400)
+    check((await sheet.locator(".media-pick li").count()) === 1, "다시 열면 붙은 사진이 보인다")
+    check((await sheet.getByLabel("사진에 대해 적기").inputValue().catch(() => "")) === longText, "적은 글도 그대로다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 로그인하지 않고 켜기를 누르면 로그인 창이 먼저 뜨고, 로그인하면 설정으로 돌아온다. 권한은 그 뒤 켜기를 다시 누를 때 묻는다 */
   async alertsNeedLogin(browser, kind) {
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
@@ -1313,6 +1521,80 @@ const scenarios = {
     await page.locator(".bb .sheet form").getByRole("button", { name: "로그인" }).click()
     await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="좋은 밤 알림"]'), null, { timeout: 10_000 }).catch(() => {})
     check((await page.locator('.bb .sheet [aria-label="좋은 밤 알림"]').count()) === 1, "로그인하면 설정 시트로 돌아온다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 영상을 붙인다. 이 브라우저에서 재생되는지 시험하고 첫 화면을 떠서 함께 올린다. 재생되지 않는 영상은 까닭을 적고 올리지 않는다.
+   * 장소 화면에서는 소리 없이 반복해 틀고, 누르면 크게 열어 소리와 함께 본다.
+   */
+  async reportVideo(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const clip = await recordedClip(browser)
+    const section = page.locator(".bb .place-view .spot-reports")
+    await section.waitFor({ timeout: 15_000 })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles([
+      { name: "timelapse.mp4", mimeType: "video/mp4", buffer: clip },
+      { name: "IMG_0001.MOV", mimeType: "video/quicktime", buffer: Buffer.from("this is not a movie") },
+    ])
+    await page.waitForFunction(() => document.querySelectorAll('.bb .sheet .media-pick li[data-status="preparing"]').length === 0, null, { timeout: 20_000 }).catch(() => {})
+    const bad = await sheet.locator('.media-pick li[data-status="problem"]').first().innerText().catch(() => "")
+    check(bad.includes("재생되지 않아요") && bad.includes("호환 형식"), `재생되지 않는 영상은 호환 형식으로 다시 저장하라고 한다 (${bad.replace(/\s+/g, " ")})`)
+    check(
+      (await sheet.locator('.media-pick li[data-status="ready"] img').count()) === 1 &&
+        (await sheet.locator('.media-pick li[data-status="problem"]').count()) === 1,
+      "재생되는 영상은 첫 화면이 보이고, 재생되지 않는 것만 까닭이 붙는다",
+    )
+    check(await sheet.getByLabel("사진에 대해 적기").isVisible().catch(() => false), "영상을 골라도 글 칸이 열린다")
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+
+    check(reports.server.creates.length === 1, "재생되지 않는 영상은 올리지 않는다")
+    const create = reports.server.creates[0]
+    check(
+      create?.kind === "VIDEO" && create?.contentType === "video/mp4" && create?.size === clip.length && create?.durationSeconds > 0.1 && create?.durationSeconds < 5,
+      `영상은 원본 크기 그대로 길이와 함께 올린다 ${JSON.stringify(create)}`,
+    )
+    const stored = [...reports.server.objects.entries()]
+    const main = stored.find(([key]) => key.endsWith(".mp4"))?.[1]
+    const poster = stored.find(([key]) => key.endsWith("-s.jpg"))?.[1]
+    check(clip.includes(Buffer.from(CLIP_LOCATION, "latin1")), "고른 영상에는 촬영 위치가 들어 있다")
+    check(
+      main?.contentType === "video/mp4" && main?.body.length === clip.length && !main?.body.includes(Buffer.from(CLIP_LOCATION, "latin1")),
+      "저장소에는 촬영 위치를 지운 같은 크기의 영상을 올린다",
+    )
+    // 위치 상자만 지웠으므로 나머지 바이트는 고른 영상과 같다
+    const differing = main ? [...clip].filter((byte, i) => main.body[i] !== byte).length : -1
+    check(differing > 0 && differing <= CLIP_LOCATION.length + 8, `영상은 다시 인코딩하지 않는다 (바뀐 바이트 ${differing})`)
+    const posterSize = poster ? jpegSize(poster.body) : null
+    check(poster?.contentType === "image/jpeg" && posterSize && Math.max(posterSize.width, posterSize.height) <= 480, `첫 화면을 JPEG로 떠서 함께 올린다 ${JSON.stringify(posterSize)}`)
+
+    const thumb = section.locator(".report-list li .report-thumb video").first()
+    await thumb.waitFor({ timeout: 10_000 }).catch(() => {})
+    const loop = await thumb.evaluate((video) => ({ muted: video.muted, loop: video.loop, autoplay: video.autoplay })).catch(() => null)
+    check(loop?.muted && loop?.loop && loop?.autoplay, `장소 화면에서는 소리 없이 반복해 튼다 ${JSON.stringify(loop)}`)
+    await section.locator(".report-list li .report-thumb").first().click()
+    const big = page.locator(".bb .sheet .media-view video")
+    await big.waitFor({ timeout: 5_000 }).catch(() => {})
+    const opened = await big.evaluate((video) => ({ muted: video.muted, controls: video.controls })).catch(() => null)
+    check(opened && !opened.muted && opened.controls, `누르면 크게 열어 소리와 함께 본다 ${JSON.stringify(opened)}`)
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "크게 본 영상도 뒤로 가기로 닫힌다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
@@ -1361,6 +1643,129 @@ const scenarios = {
     await page.waitForFunction(() => document.querySelector(".bb .sheet .alert-notice"), null, { timeout: 5_000 }).catch(() => {})
     check((await sheet.locator(".alert-notice").innerText().catch(() => "")).includes("홈 화면에 추가"), "홈 화면에 추가하는 법을 알린다")
     check(alerts.server.keyRequests === 0 && alerts.server.registers.length === 0, "구독하지 않는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 다른 사람이 올린 사진을 크게 열어 신고한다. 로그인하지 않았으면 로그인 창이 먼저 뜬다. 사유는 내용이 부적절한 것만 있다.
+   * 같은 사진을 두 번 신고하면 이미 신고했다고 알린다.
+   */
+  async reportFlag(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+    const reports = fakeReports({
+      origin: BASE,
+      nickname: "별지기",
+      seedImage: STAR_PHOTO,
+      seed: [
+        {
+          nickname: "지나가는 사람",
+          nightDate: addDays(tonight, -1),
+          outcome: "CLEAR",
+          text: "은하수가 잘 보였어요",
+          media: [
+            {
+              mediaId: 9001,
+              kind: "PHOTO",
+              url: "https://img.fake-r2.test/seed/9001.jpg",
+              thumbUrl: "https://img.fake-r2.test/seed/9001-s.jpg",
+              contentType: "image/jpeg",
+              width: 3000,
+              height: 2000,
+              durationSeconds: null,
+              shot: { camera: "Galaxy S24 Ultra", lens: null, iso: 1600, exposureSeconds: 10, fNumber: 1.7, focalLengthMm: 6.3 },
+              gear: { name: "S24 Ultra 맨손", body: "Galaxy S24 Ultra", lens: null, extras: null },
+              hidden: false,
+            },
+          ],
+        },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const section = page.locator(".bb .place-view .spot-reports")
+    await section.waitFor({ timeout: 15_000 })
+    const item = section.locator(".report-list li").first()
+    await item.locator(".report-thumb").waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await item.locator(".report-gear").innerText().catch(() => "")).includes("S24 Ultra 맨손"), "다른 사람의 사진 옆에 장비가 보인다")
+    check((await item.locator(".report-text").innerText().catch(() => "")) === "은하수가 잘 보였어요", "짧은 글은 접지 않고 다 보인다")
+    await item.locator(".report-thumb").first().click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.locator(".media-view").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "신고" }).click()
+    await page.getByLabel("이메일").waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await page.getByLabel("이메일").isVisible().catch(() => false), "로그인하지 않고 신고하면 로그인 창이 뜬다")
+    await page.getByLabel("이메일").fill("star@example.com")
+    await page.getByLabel("비밀번호").fill("password1!")
+    await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 10_000 }).catch(() => {})
+
+    await item.locator(".report-thumb").first().click()
+    await sheet.locator(".media-view").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "신고" }).click()
+    const reasons = await sheet.getByRole("group", { name: "신고 사유" }).innerText().catch(() => "")
+    check(
+      ["관계없는 사진", "광고", "욕설", "불쾌한 사진"].every((label) => reasons.includes(label)) && !reasons.includes("장비"),
+      `사유는 내용이 부적절한 것만 고른다 (${reasons.replace(/\s+/g, " ")})`,
+    )
+    await sheet.getByRole("button", { name: "광고", exact: true }).click()
+    await page.getByText("신고했어요").first().waitFor({ timeout: 5_000 }).catch(() => {})
+    check(reports.server.flags.length === 1 && reports.server.flags[0].mediaId === 9001 && reports.server.flags[0].reason === "AD", `고른 사유로 신고한다 ${JSON.stringify(reports.server.flags)}`)
+    check(await page.getByText("신고했어요").first().isVisible().catch(() => false), "신고했다고 알린다")
+    await sheet.getByRole("button", { name: "신고" }).click()
+    await sheet.getByRole("button", { name: "욕설", exact: true }).click()
+    await page.getByText("이미 신고한 사진이에요").first().waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await page.getByText("이미 신고한 사진이에요").first().isVisible().catch(() => false), "같은 사진을 또 신고하면 이미 신고했다고 알린다")
+    // 두 번째 신고의 409는 브라우저가 실패한 요청으로 적는다. 화면이 받아 처리하는 응답이다
+    const unexpected = errors.filter((message) => !/status of 409/.test(message))
+    check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 계정 메뉴의 '내 장비'에서 장비 묶음을 만들고 고치고 지운다. 시트는 뒤로 가기로 닫힌다 */
+  async gearSets(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const account = page.locator(".bb .acct.on")
+    await account.waitFor({ timeout: 30_000 })
+    await account.click()
+    await page.getByRole("menuitem", { name: "내 장비" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByRole("button", { name: "묶음 더하기" }).click()
+    await sheet.getByLabel("이름").fill("A7M4 + 14mm")
+    await sheet.getByLabel("본체").fill("Sony A7M4")
+    await sheet.getByLabel("렌즈").fill("14mm f/1.8")
+    await sheet.getByLabel("그 밖의 장비").fill("삼각대")
+    check((await sheet.getByLabel("이름").getAttribute("maxlength")) === "40", "장비 칸은 40자까지다")
+    await sheet.getByRole("button", { name: "저장" }).click()
+    await sheet.locator(".gear-list li").first().waitFor({ timeout: 5_000 }).catch(() => {})
+    const row = await sheet.locator(".gear-list li").first().innerText().catch(() => "")
+    check(row.includes("A7M4 + 14mm") && row.includes("Sony A7M4 · 14mm f/1.8 · 삼각대"), `만든 묶음이 목록에 보인다 (${row.replace(/\s+/g, " ")})`)
+    check(reports.server.gears[0]?.extras === "삼각대", "묶음을 서버에 저장한다")
+
+    await sheet.getByRole("button", { name: "고치기" }).click()
+    await sheet.getByLabel("이름").fill("A7M4 + 20mm")
+    await sheet.getByLabel("렌즈").fill("20mm f/1.8")
+    await sheet.getByRole("button", { name: "저장" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .gear-list li")?.textContent?.includes("20mm"), null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.gears[0]?.name === "A7M4 + 20mm" && (await sheet.locator(".gear-list li").first().innerText()).includes("A7M4 + 20mm"), "고친 묶음이 보인다")
+    await sheet.getByRole("button", { name: "지우기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .gear-list li").length === 0, null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.gears.length === 0 && (await sheet.locator(".gear-list li").count()) === 0, "지운 묶음은 목록에서 빠진다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "장비 시트도 뒤로 가기로 닫힌다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
