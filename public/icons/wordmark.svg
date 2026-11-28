@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 4 252 88" role="img" aria-label="별볼일">
+<g fill="none" stroke="#F1ECE2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M22 14 V46 H44 V14 M22 32 H44 M74 12 V50 M58 25 H74 M58 37 H74 M24 60 H74 V72 H26 V84 H76"/>
+<g transform="translate(92 0)"><path d="M26 10 V30 H56 V10 M26 20 H56 M18 50 H82 M24 62 H74 V73 H26 V84 H76 M50 50 L64 40"/><path d="M62 41.5 L69 36.5" stroke-width="11" stroke-linecap="butt"/></g>
+<g transform="translate(184 0)"><circle cx="36" cy="30" r="15"/><path d="M74 10 V50 M24 62 H74 V73 H26 V84 H76"/></g>
+</g>
+<path transform="translate(92 0)" d="M84 15 Q85.4 20.6 91 22 Q85.4 23.4 84 29 Q82.6 23.4 77 22 Q82.6 20.6 84 15 Z" fill="#FFD27A"/>
+</svg>

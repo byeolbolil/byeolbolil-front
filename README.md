@@ -120,10 +120,11 @@ lib/
 public/
   sky/                      하늘 사진
   map/                      광해 지도 그림(어두운 하늘, 도시 빛무리, 위성 불빛)
-  icons/, sw.js, offline.html   설치용 아이콘, 서비스 워커, 연결이 없을 때의 화면
+  icon.svg, favicon.ico     파비콘
+  icons/, sw.js, offline.html   로고(워드마크)와 설치용 아이콘, 서비스 워커, 연결이 없을 때의 화면
 scripts/
   render_light_layers.py    광해 지도 자료 만들기
-  render_icons.py           아이콘 만들기
+  render-icons.mjs          로고와 아이콘 만들기 (워드마크, 파비콘, 설치용 아이콘)
   walkthrough.mjs           브라우저 점검
   scenarios.mjs             쓰는 흐름 시나리오 점검
   api-tape.mjs, fixtures/   두 점검이 트는 백엔드 응답 녹화본
