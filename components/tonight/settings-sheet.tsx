@@ -1,6 +1,8 @@
 "use client"
 
+import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, type AlertLevel } from "@/lib/tonight/alerts"
 import { MAX_TRAVEL_OPTIONS, MIN_CLEAR_HOURS_RANGE, PREFER_BEFORE_OPTIONS, type Settings } from "@/lib/tonight/settings"
+import type { NightAlerts } from "@/lib/tonight/use-night-alerts"
 import { Sheet } from "./sheet"
 
 interface SettingsSheetProps {
@@ -10,6 +12,11 @@ interface SettingsSheetProps {
   /** 출발 좌표가 정해졌는지. 없으면 이동 시간 한도가 적용되지 않는다 */
   hasOrigin: boolean
   onChange: (patch: Partial<Settings>) => void
+  /** 좋은 밤 알림. 켜기는 로그인하지 않았으면 로그인 창을 먼저 띄운다(`onAlertsOn`) */
+  alerts: Pick<NightAlerts, "phase" | "minLevel" | "busy" | "notice">
+  onAlertsOn: () => void
+  onAlertsOff: () => void
+  onAlertLevel: (level: AlertLevel) => void
   onOpenOrigin: () => void
   onOpenSources: () => void
   onClose: () => void
@@ -24,6 +31,10 @@ export function SettingsSheet({
   originText,
   hasOrigin,
   onChange,
+  alerts,
+  onAlertsOn,
+  onAlertsOff,
+  onAlertLevel,
   onOpenOrigin,
   onOpenSources,
   onClose,
@@ -67,6 +78,38 @@ export function SettingsSheet({
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="q">
+        <div className="ql">좋은 밤에 알려 드릴까요?</div>
+        <div className="hint">북마크한 곳에 별 보기 좋은 밤이 오면 전날 저녁과 그날 오후에 알려요.</div>
+        <div className="seg" role="group" aria-label="좋은 밤 알림" aria-busy={alerts.busy}>
+          <button type="button" aria-pressed={alerts.phase !== "on"} disabled={alerts.busy} onClick={onAlertsOff}>
+            끄기
+          </button>
+          <button type="button" aria-pressed={alerts.phase === "on"} disabled={alerts.busy} onClick={onAlertsOn}>
+            켜기
+          </button>
+        </div>
+        {alerts.phase === "on" ? (
+          <div className="seg" role="group" aria-label="어떤 밤을 알릴까요?">
+            {ALERT_LEVEL_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={alerts.minLevel === option.value}
+                onClick={() => onAlertLevel(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {alerts.notice ? (
+          <p className="hint alert-notice" role="status">
+            {ALERT_NOTICE_TEXT[alerts.notice]}
+          </p>
+        ) : null}
       </div>
 
       <details className="adv">

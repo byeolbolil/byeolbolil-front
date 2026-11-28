@@ -9,6 +9,25 @@ import { authStore } from '@/lib/store/authStore';
 import type { components, paths } from '@/types/openapi';
 import type { AxiosError } from 'axios';
 import { requestReissue } from './reissue';
+import { apiClient } from './axios';
+
+/** 기기 구독 지우기를 기다리는 한도. 서비스 워커가 늦게 답해도 로그아웃이 붙잡히지 않게 한다 */
+const FORGET_DEVICE_TIMEOUT_MS = 3000;
+
+async function forgetThisDevice(): Promise<void> {
+  const forget = (async () => {
+    const push = await import('@/lib/tonight/push');
+    const device = await push.thisDeviceSubscription();
+    if (!device) return;
+    try {
+      await apiClient.delete('/api/v1/push/subscriptions', { data: { endpoint: device.endpoint } });
+    } catch {
+      // 서버에서 지우지 못해도 브라우저에서 끊으면 이 기기로는 오지 않는다
+    }
+    await push.unsubscribeThisDevice();
+  })().catch(() => undefined);
+  await Promise.race([forget, new Promise((resolve) => setTimeout(resolve, FORGET_DEVICE_TIMEOUT_MS))]);
+}
 
 // 타입 별칭
 type LoginRequest = components['schemas']['LoginRequest'];
@@ -183,6 +202,9 @@ export const authApi = {
    * Refresh Token을 무효화하고 로컬 상태를 초기화합니다.
    */
   async logout(): Promise<void> {
+    // 이 기기의 알림 구독을 먼저 지운다. 남겨 두면 다음 사람이 이 기기로 로그인하기 전까지 앞사람의 알림이 온다.
+    // 액세스 토큰이 있어야 지울 수 있으므로 로그아웃 요청보다 앞에 둔다
+    await forgetThisDevice();
     try {
       await api.post('/api/v1/auth/logout');
     } catch (error) {

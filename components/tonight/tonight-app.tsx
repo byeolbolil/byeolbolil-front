@@ -10,6 +10,7 @@ import type { PickedPlace } from "@/lib/tonight/geocode"
 import { isUnsavedCustom, joinParts, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
 import { ORIGIN_NAME_MAX, originLabel, resolveOrigin, roundCoordinate, toNightQuery, type Coordinates } from "@/lib/tonight/settings"
 import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
+import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
 import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
@@ -67,6 +68,7 @@ type AfterLogin =
   | { kind: "saveSpot"; spotId: number; name: string }
   | { kind: "savePick" }
   | { kind: "report"; spotId: number; name: string }
+  | { kind: "alerts" }
   | { kind: "none" }
 
 /**
@@ -109,6 +111,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const authProvider = authStore((state) => state.user?.authProvider)
   const { isInitializing } = useAuthInit()
   const { toast } = useToast()
+  const alerts = useNightAlerts(isAuthenticated, settings, settingsState.hydrated && !isInitializing)
   // 저장된 토큰이 있으면 시작할 때의 재발급이 끝난 뒤에 추천을 받는다. 그래야 내 장소가 처음부터 들어간다.
   const hadToken = useRef<boolean | null>(null)
   if (hadToken.current === null) hadToken.current = authStore.getState().accessToken !== null
@@ -573,6 +576,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
     reloadNights()
     if (after?.kind === "savePick") showSheet("save")
+    // 알림을 켜려다 로그인했으면 설정으로 돌려보낸다. 권한 창은 켜기를 다시 눌렀을 때 띄워야 브라우저가 막지 않는다
+    if (after?.kind === "alerts") showSheet("settings")
     if (after?.kind === "report") openReport(after)
   }
   /** 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다 */
@@ -1031,6 +1036,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           originText={originText}
           hasOrigin={origin !== null}
           onChange={settingsState.update}
+          alerts={alerts}
+          onAlertsOn={() => (isAuthenticated ? void alerts.enable() : askLogin({ kind: "alerts" }))}
+          onAlertsOff={() => {
+            if (isAuthenticated && alerts.phase === "on") void alerts.disable()
+          }}
+          onAlertLevel={(level) => void alerts.changeLevel(level)}
           onOpenOrigin={openOrigin}
           onOpenSources={openSources}
           onClose={closeSheet}
@@ -1072,7 +1083,13 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       ) : null}
       {sheet === "login" ? (
         <LoginSheet
-          reason={afterLogin?.kind === "saveSpot" || afterLogin?.kind === "savePick" ? "save" : undefined}
+          reason={
+            afterLogin?.kind === "saveSpot" || afterLogin?.kind === "savePick"
+              ? "save"
+              : afterLogin?.kind === "alerts"
+                ? "alerts"
+                : undefined
+          }
           onClose={() => {
             showSheet(null)
             setAfterLogin(null)

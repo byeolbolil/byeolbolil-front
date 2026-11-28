@@ -63,6 +63,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
+  // 개발 서버에서도 알림을 켜면 등록된다(lib/tonight/push.ts). 그때 캐시가 고친 코드를 가리지 않게 로컬에서는 캐시하지 않는다
+  if (self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1") return
   // 예보와 계정 관련 응답은 항상 네트워크에서 받는다
   if (url.pathname.startsWith("/api/")) return
 
@@ -77,4 +79,45 @@ self.addEventListener("fetch", (event) => {
   if (isStaticAsset(url)) {
     event.respondWith(staleWhileRevalidate(request))
   }
+})
+
+/*
+ * 좋은 밤 알림(백엔드 저장소 docs/API.md "좋은 밤 알림"). 서버가 보낸 본문은 { title, body, url, tag, kind, date }다.
+ * 같은 밤의 알림은 tag가 같아서, 예고 뒤에 온 확정이나 취소가 기기에 남은 예고를 대신한다.
+ */
+self.addEventListener("push", (event) => {
+  let message = {}
+  try {
+    message = event.data ? event.data.json() : {}
+  } catch {
+    message = { body: event.data ? event.data.text() : "" }
+  }
+  const title = message.title || "별볼일"
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: message.body || "",
+      tag: message.tag || undefined,
+      renotify: Boolean(message.tag),
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: message.url || "/" },
+    }),
+  )
+})
+
+/** 누르면 그 장소의 그 밤을 연다. 이미 열린 창이 있으면 새 창을 띄우지 않고 그 창을 그 주소로 옮긴다 */
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+      const open = windows.find((client) => new URL(client.url).origin === self.location.origin)
+      if (open) {
+        // navigate는 이 서비스 워커가 맡은 창에서만 된다. 맡지 않은 창이면 새 창으로 연다
+        const moved = await open.navigate(target).catch(() => null)
+        if (moved) return moved.focus()
+      }
+      return self.clients.openWindow(target)
+    }),
+  )
 })
