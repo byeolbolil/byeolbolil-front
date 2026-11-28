@@ -31,6 +31,8 @@ interface PlaceViewProps {
   date: string
   /** 날짜 칸으로 밤을 고를 때 */
   onDateChange: (date: string) => void
+  /** 카드 아래에 놓는 다녀온 사람들의 후기. 명소에만 있다 */
+  reports?: ReactNode
 }
 
 /**
@@ -39,7 +41,7 @@ interface PlaceViewProps {
  * 고르므로, 두 줄은 각자 위의 제목("○○의 이번 주", "○요일 밤 후보")으로 구분한다.
  * 고른 밤의 값은 이 장소의 이번 주 응답에서 가져온다. 처음 고른 밤은 목록에서 받은 값을 그대로 쓴다.
  */
-export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange }: PlaceViewProps) {
+export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange, reports }: PlaceViewProps) {
   const week = useWeek({ lat: place.latitude, lon: place.longitude }, criteria)
   const weekPlace = week.week?.places[0]
   const levels = useMemo(() => {
@@ -103,6 +105,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
               : "이 밤의 하늘을 살펴보는 중이에요."}
         </p>
       )}
+      {reports}
     </div>
   )
 }
