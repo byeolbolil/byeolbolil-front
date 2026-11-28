@@ -21,14 +21,6 @@ function starPath(cx: number, cy: number, outer: number, inner: number): string 
 
 export const STAR_PATH = starPath(12, 12, 11, 4.6)
 
-export function BrandMark() {
-  return (
-    <svg viewBox="-10 -10 20 20" aria-hidden="true">
-      <path d="M0,-9 L2.2,-2.2 L9,0 L2.2,2.2 L0,9 L-2.2,2.2 L-9,0 L-2.2,-2.2 Z" fill="var(--star)" />
-    </svg>
-  )
-}
-
 export function StarIcon({ filled }: { filled: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">

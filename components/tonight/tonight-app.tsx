@@ -25,7 +25,6 @@ import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
   BookmarkIcon,
-  BrandMark,
   CalendarIcon,
   ChevronIcon,
   CloseIcon,
@@ -836,8 +835,7 @@ export function TonightApp() {
     <div className="bb">
       <header className="top">
         <div className="brand">
-          <BrandMark />
-          별볼일
+          <img src="/icons/wordmark.svg" alt="별볼일" width={72} height={25} />
         </div>
         <button type="button" className="where" title="출발 위치 바꾸기" onClick={openOrigin}>
           <PinIcon />
