@@ -950,6 +950,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       <header className="top">
         <div className="brand">
           <img src="/icons/wordmark.svg" alt="별볼일" width={86} height={30} />
+          <span className="slogan">오늘 밤, 별 볼 일 있나요?</span>
         </div>
         <button type="button" className="where" title="출발 위치 바꾸기" onClick={openOrigin}>
           <PinIcon />

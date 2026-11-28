@@ -53,6 +53,10 @@
       width: auto;
       height: 30px;
     }
+    /* 슬로건은 머리에 자리가 남는 넓은 화면에서만 보인다 */
+    .slogan {
+      display: none;
+    }
   }
   .where {
     margin-left: auto;
@@ -3705,8 +3709,18 @@
   }
   .bb .top .brand {
     margin-right: 10px;
+    gap: 16px;
     img {
       height: 34px;
+    }
+    .slogan {
+      display: block;
+      padding-left: 16px;
+      border-left: 1px solid var(--hair);
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--ink-2);
     }
   }
 }
