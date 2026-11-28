@@ -1,14 +1,16 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
-import { hourIndexAtFraction, moonUpRange, windowIndexRange } from "@/lib/tonight/hours"
+import { bandCellWidth, hourIndexAtFraction, moonUpRange, windowIndexRange } from "@/lib/tonight/hours"
 import { hourOf, koreanHour } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { hourSkyText } from "@/lib/tonight/wording"
 
 // 그림의 치수(viewBox 단위). 왼쪽과 오른쪽에 여백 PAD를 두고 한 시간을 CELL 너비로 그린다.
+// 칸이 MIN_CELLS보다 적은 짧은 밤은 칸을 넓혀서, 띠를 화면 너비로 늘려도 보통 밤보다 높아지지 않게 한다.
 const PAD = 8
 const CELL = 46
+const MIN_CELLS = 12
 const TOP = 18
 const BAND_HEIGHT = 50
 const HEIGHT = 72
@@ -35,7 +37,8 @@ interface NightBandProps {
 export function NightBand({ place, showScore, onScrub }: NightBandProps) {
   const { hours } = place
   const count = hours.length
-  const width = PAD * 2 + count * CELL
+  const cell = bandCellWidth(count, CELL, MIN_CELLS)
+  const width = PAD * 2 + count * cell
   const gradientId = useId()
   const bandRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<HTMLDivElement>(null)
@@ -65,7 +68,7 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
     const rect = plotRef.current?.getBoundingClientRect()
     if (!rect || rect.width === 0) return 0
     const x = ((event.clientX - rect.left) / rect.width) * width
-    return hourIndexAtFraction((x - PAD) / (count * CELL), count)
+    return hourIndexAtFraction((x - PAD) / (count * cell), count)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -91,7 +94,7 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
 
   const best = windowIndexRange(hours, place.bestWindow)
   const moon = moonUpRange(hours)
-  const centerPercent = (index: number) => ((PAD + (index + 0.5) * CELL) / width) * 100
+  const centerPercent = (index: number) => ((PAD + (index + 0.5) * cell) / width) * 100
   const labels = hours
     .map((hour, index) => ({ index, hour: hourOf(hour.time) }))
     .filter(({ hour }) => hour % 3 === 0)
@@ -128,9 +131,9 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
                 <stop offset="1" stopColor="var(--dusk)" />
               </linearGradient>
             </defs>
-            <rect x={PAD} y={TOP} width={count * CELL} height={BAND_HEIGHT} rx={12} fill={`url(#${gradientId})`} />
+            <rect x={PAD} y={TOP} width={count * cell} height={BAND_HEIGHT} rx={12} fill={`url(#${gradientId})`} />
             {hours.map((hour, index) => {
-              const cx = PAD + index * CELL + CELL / 2
+              const cx = PAD + index * cell + cell / 2
               const cy = TOP + BAND_HEIGHT / 2
               if (hour.clear) {
                 const spots = STAR_SPOTS.slice(0, 2 + (((index * 7 + place.id) % 5) % 3))
@@ -160,9 +163,9 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
             })}
             {best ? (
               <rect
-                x={PAD + best[0] * CELL + 1.5}
+                x={PAD + best[0] * cell + 1.5}
                 y={TOP + 1.5}
-                width={(best[1] - best[0] + 1) * CELL - 3}
+                width={(best[1] - best[0] + 1) * cell - 3}
                 height={BAND_HEIGHT - 3}
                 rx={11}
                 fill="none"
@@ -173,8 +176,8 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
             {moon ? (
               <>
                 <line
-                  x1={PAD + moon[0] * CELL + 6}
-                  x2={PAD + (moon[1] + 1) * CELL - 6}
+                  x1={PAD + moon[0] * cell + 6}
+                  x2={PAD + (moon[1] + 1) * cell - 6}
                   y1={8}
                   y2={8}
                   stroke="var(--star)"
@@ -182,7 +185,7 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
                   strokeWidth={2}
                   strokeLinecap="round"
                 />
-                <g transform={`translate(${PAD + moon[0] * CELL + 6},8)`}>
+                <g transform={`translate(${PAD + moon[0] * cell + 6},8)`}>
                   <circle r={6} fill="var(--night-1)" />
                   <path d="M3.5,-5 A5.5,5.5 0 1 0 3.5,5 A4.2,4.2 0 1 1 3.5,-5Z" fill="var(--star)" />
                 </g>

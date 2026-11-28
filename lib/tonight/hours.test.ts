@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { makeHours, makePlace, recordedNight } from "./__fixtures__"
 import {
   average,
+  bandCellWidth,
   clearRuns,
   hourAt,
   hourIndexAtFraction,
@@ -198,5 +199,22 @@ describe("선호 시각의 위치", () => {
     expect(preferBeforeIndex(hours, "2026-11-24", "11:59")).toBeNull()
     expect(preferBeforeIndex(hours, "2026-11-24", "18:00")).toBeNull()
     expect(preferBeforeIndex([], "2026-11-24", "02:00")).toBeNull()
+  })
+})
+
+describe("bandCellWidth", () => {
+  it("칸이 기준 수 이상이면 정한 너비 그대로다", () => {
+    expect(bandCellWidth(12, 46, 12)).toBe(46)
+    expect(bandCellWidth(14, 46, 12)).toBe(46)
+  })
+
+  it("칸이 적은 짧은 밤은 칸을 넓혀 띠 전체 너비를 기준 수일 때와 같게 한다", () => {
+    expect(bandCellWidth(11, 46, 12) * 11).toBeCloseTo(46 * 12)
+    expect(bandCellWidth(3, 46, 12)).toBe(184)
+    expect(bandCellWidth(1, 46, 12)).toBe(552)
+  })
+
+  it("칸이 없으면 정한 너비를 돌려준다", () => {
+    expect(bandCellWidth(0, 46, 12)).toBe(46)
   })
 })

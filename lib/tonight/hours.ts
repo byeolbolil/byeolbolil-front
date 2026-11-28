@@ -17,6 +17,15 @@ export function hourIndexAtFraction(fraction: number, count: number): number {
   return Math.min(count - 1, Math.max(0, Math.floor(fraction * count)))
 }
 
+/**
+ * 밤 띠에서 한 시간 칸의 너비(그림 단위). 띠는 화면 너비에 맞춰 늘어나므로, 칸이 적은 밤을 같은 너비로 그리면 그림이
+ * 좁아져서 늘렸을 때 높이가 함께 커진다. 칸이 minCells보다 적으면 칸을 넓혀 minCells개일 때의 그림 비율을 지킨다.
+ */
+export function bandCellWidth(count: number, cell: number, minCells: number): number {
+  if (count <= 0 || count >= minCells) return cell
+  return (cell * minCells) / count
+}
+
 /** 여러 장소의 칸 시각을 모아 시간순으로 늘어놓는다. 지도의 시간 슬라이더가 이 목록을 쓴다. */
 export function hourTimeline(places: readonly Pick<NightPlace, "hours">[]): string[] {
   const byInstant = new Map<number, string>()
