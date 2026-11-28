@@ -12,8 +12,10 @@
  * 그래서 그날 날씨와 상관없이 같은 밤으로 돈다. 화면이 새 API를 부르면 가볼 만한 곳이 여럿인 밤에
  * `--record`를 붙여 실제 백엔드로 다시 녹화한다(scripts/api-tape.mjs). 로그인 관련 호출은 브라우저 안에서 401로 답한다.
  */
+import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { apiTape } from "./api-tape.mjs"
+import { fakeAlerts } from "./fake-alerts.mjs"
 import { fakeReports } from "./fake-reports.mjs"
 
 const args = process.argv.slice(2)
@@ -43,7 +45,8 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
     ...VIEWPORTS[kind],
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
-    permissions: ["geolocation"],
+    // 알림 권한은 미리 준다. 권한 창은 브라우저가 띄우는 것이라 시나리오가 누를 수 없다
+    permissions: ["geolocation", "notifications"],
     geolocation: ORIGIN,
   })
   await tape.attach(context)
@@ -57,6 +60,8 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   )
   // 관측 후기는 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 후기가 없는 명소로 답한다
   await fakeReports({ origin: BASE }).setup(context)
+  // 알림도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 알림을 켠 적 없는 사람으로 답한다
+  await fakeAlerts({ origin: BASE }).setup(context)
   // 녹화본에 없는 상황(가볼 만한 곳이 없는 밤 같은)은 응답을 고쳐서 만든다
   if (setup) await setup(context)
   const page = await context.newPage()
@@ -238,6 +243,38 @@ const waitFieldError = (page, text) =>
   page
     .waitForFunction((want) => document.querySelector(".bb .sheet .field-error")?.textContent?.includes(want), text, { timeout: 5_000 })
     .catch(() => {})
+
+/** 알림 시나리오에서 북마크해 둔 곳 */
+const SAVED_SPOT = { bookmarkId: 1, type: "SPOT", spotId: 1, name: "강릉 안반데기", latitude: 37.6263, longitude: 128.7394, address: "강원 강릉시", memo: null }
+
+/**
+ * 기준을 바꾼 추천 요청에 녹화본의 기본 기준 응답을 준다. 녹화본은 기본 기준으로만 녹화돼 있어서, 기준을 바꾸는 흐름에서
+ * 추천이 비지 않게 한다. 추천 내용은 보지 않고 다른 API로 무엇이 나가는지만 볼 때 쓴다.
+ */
+async function answerAsDefaultCriteria(context, changed) {
+  const responses = JSON.parse(readFileSync("scripts/fixtures/scenarios-api.json", "utf8")).responses
+  await context.route("**/api/v1/recommendations/**", (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() !== "GET" || !url.search.includes(changed)) return route.fallback()
+    const saved = responses[`GET ${url.pathname}${url.search.replace(changed, "preferBefore=02%3A00")}`]
+    if (!saved) return route.fallback()
+    return route.fulfill({
+      status: saved.status,
+      contentType: saved.contentType,
+      headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+      body: saved.body,
+    })
+  })
+}
+
+/** 머리의 설정 버튼으로 설정 시트를 연다 */
+async function openSettings(page) {
+  await page.getByRole("button", { name: "설정", exact: true }).first().click()
+  const sheet = page.locator(".bb .sheet")
+  await sheet.waitFor({ timeout: 5_000 })
+  return sheet
+}
 
 const PLACE = ".bb .place-view .nights"
 const LIST = ".bb .side .nights"
@@ -1188,6 +1225,142 @@ const scenarios = {
     await sheet.getByRole("button", { name: "이대로 시작" }).click()
     await page.waitForFunction(() => document.querySelector(".bb .sheet")?.textContent?.includes("언제 다녀왔나요?"), null, { timeout: 5_000 }).catch(() => {})
     check((await sheet.innerText().catch(() => "")).includes("언제 다녀왔나요?"), "닉네임을 정하면 후기 시트가 이어서 열린다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 좋은 밤 알림을 켜고 끈다. 켜면 이 기기를 구독해 서버에 등록하고 화면 설정의 기준을 함께 저장한다. 켠 채로 화면 설정을
+   * 바꾸면 알림 설정에도 들어가고, 로그아웃하면 이 기기의 구독을 지운다.
+   */
+  async alertsOnOff(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await alerts.setup(context)
+        await answerAsDefaultCriteria(context, "preferBefore=00%3A00")
+        await context.route("**/api/v1/bookmarks**", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+            body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: [SAVED_SPOT] }),
+          }),
+        )
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const sheet = await openSettings(page)
+    const toggle = sheet.getByRole("group", { name: "좋은 밤 알림" })
+    check((await toggle.getByRole("button", { name: "끄기" }).getAttribute("aria-pressed")) === "true", "처음에는 알림이 꺼져 있다")
+    check((await sheet.getByRole("group", { name: "어떤 밤을 알릴까요?" }).count()) === 0, "꺼져 있으면 기준 등급을 고르는 칸이 없다")
+
+    await toggle.getByRole("button", { name: "켜기" }).click()
+    await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="어떤 밤을 알릴까요?"]'), null, { timeout: 10_000 }).catch(() => {})
+    check((await toggle.getByRole("button", { name: "켜기" }).getAttribute("aria-pressed")) === "true", "켜기를 누르면 켜진다")
+    check(alerts.server.registers.length === 1 && alerts.server.registers[0].keys?.p256dh, "이 기기의 구독을 서버에 등록한다")
+    const first = alerts.server.puts.at(-1)
+    check(first?.enabled === true && first.minLevel === "GOOD" && first.minClearHours === 3 && first.preferBefore === "02:00", `화면 설정의 기준을 함께 저장한다 ${JSON.stringify(first)}`)
+
+    await sheet.getByRole("button", { name: "아주 좋은 밤만" }).click()
+    await settle(page, 400)
+    check(alerts.server.puts.at(-1)?.minLevel === "STRONG", "기준 등급을 바꾸면 저장한다")
+
+    await sheet.getByRole("button", { name: "자정", exact: true }).click()
+    await settle(page, 1500)
+    check(alerts.server.puts.at(-1)?.preferBefore === "00:00", "켠 채로 화면 설정을 바꾸면 알림 설정의 기준도 바뀐다")
+    check(alerts.server.puts.at(-1)?.minLevel === "STRONG", "기준을 맞출 때 고른 등급을 그대로 둔다")
+
+    await toggle.getByRole("button", { name: "끄기" }).click()
+    await settle(page, 400)
+    check(alerts.server.puts.at(-1)?.enabled === false, "끄기를 누르면 서버에서도 끈다")
+
+    await toggle.getByRole("button", { name: "켜기" }).click()
+    await settle(page, 800)
+    check(alerts.server.registers.length === 2, "다시 켜면 같은 구독을 다시 등록한다")
+    check((await page.evaluate(() => window.__push.subscribes)) === 1, "이미 구독한 기기는 새로 구독하지 않는다")
+
+    await page.keyboard.press("Escape")
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 })
+    await page.locator(".bb .acct.on").click()
+    await page.getByRole("menuitem", { name: "로그아웃" }).click()
+    await page.getByText("로그아웃했어요").first().waitFor({ timeout: 10_000 })
+    check(alerts.server.deletes.length === 1 && alerts.server.deletes[0] === alerts.server.registers[0].endpoint, "로그아웃하면 이 기기의 구독을 서버에서 지운다")
+    check((await page.evaluate(() => window.__push.unsubscribes)) === 1, "브라우저의 구독도 끊는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 로그인하지 않고 켜기를 누르면 로그인 창이 먼저 뜨고, 로그인하면 설정으로 돌아온다. 권한은 그 뒤 켜기를 다시 누를 때 묻는다 */
+  async alertsNeedLogin(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+    const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await alerts.setup(context)
+      },
+    })
+    const sheet = await openSettings(page)
+    await sheet.getByRole("group", { name: "좋은 밤 알림" }).getByRole("button", { name: "켜기" }).click()
+    await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+    check((await page.locator(".bb .sheet").innerText()).includes("좋은 밤을 알려"), "로그인 창이 왜 로그인해야 하는지 알린다")
+    check(alerts.server.keyRequests === 0 && (await page.evaluate(() => window.__push.subscribes)) === 0, "로그인하기 전에는 구독하지 않는다")
+    await page.getByLabel("이메일").fill("star@example.com")
+    await page.getByLabel("비밀번호").fill("password1!")
+    await page.locator(".bb .sheet form").getByRole("button", { name: "로그인" }).click()
+    await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="좋은 밤 알림"]'), null, { timeout: 10_000 }).catch(() => {})
+    check((await page.locator('.bb .sheet [aria-label="좋은 밤 알림"]').count()) === 1, "로그인하면 설정 시트로 돌아온다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 북마크한 곳이 없으면 켜지 않고 먼저 북마크하라고 알린다 */
+  async alertsNoPlaces(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await alerts.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const sheet = await openSettings(page)
+    await sheet.getByRole("group", { name: "좋은 밤 알림" }).getByRole("button", { name: "켜기" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .alert-notice"), null, { timeout: 5_000 }).catch(() => {})
+    check((await sheet.locator(".alert-notice").innerText().catch(() => "")).includes("먼저 장소를 북마크"), "저장한 장소가 없으면 저장하라고 알린다")
+    check(alerts.server.registers.length === 0 && alerts.server.puts.length === 0, "켜지 않는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 홈 화면에 추가하지 않은 아이폰 사파리에서는 권한을 묻지 않고 홈 화면에 추가하는 법을 알린다 */
+  async alertsIphoneTab(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const alerts = fakeAlerts({ origin: BASE, device: "iphone-tab" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await alerts.setup(context)
+        await context.route("**/api/v1/bookmarks**", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+            body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: [SAVED_SPOT] }),
+          }),
+        )
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const sheet = await openSettings(page)
+    await sheet.getByRole("group", { name: "좋은 밤 알림" }).getByRole("button", { name: "켜기" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .alert-notice"), null, { timeout: 5_000 }).catch(() => {})
+    check((await sheet.locator(".alert-notice").innerText().catch(() => "")).includes("홈 화면에 추가"), "홈 화면에 추가하는 법을 알린다")
+    check(alerts.server.keyRequests === 0 && alerts.server.registers.length === 0, "구독하지 않는다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

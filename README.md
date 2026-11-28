@@ -83,7 +83,9 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면에서 관측 후기를 남기고 고치고 지우기(로그인과 회원,
 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`),
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, shortNight)으로 하나만 돌릴 수 있다.
+좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
+서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -209,4 +211,9 @@ scripts/
 - 주소에 해시가 들어 있는 빌드 산출물(`/_next/static/`)은 캐시에서 먼저 답한다.
 - 사진, 광해 지도 이미지, 아이콘은 캐시로 먼저 답하고 뒤에서 새로 받아 둔다.
 
-개발 서버에서는 서비스 워커를 등록하지 않는다.
+개발 서버에서는 서비스 워커를 등록하지 않는다. 다만 좋은 밤 알림을 켜면 구독하려고 그 자리에서 등록하므로, 서비스 워커는
+`localhost`에서 아무것도 캐시하지 않는다.
+
+서비스 워커는 좋은 밤 알림(백엔드 저장소 `docs/API.md` "좋은 밤 알림")도 받는다. `push`에서 본문의 `title`, `body`를 띄우고
+`tag`로 같은 밤의 앞선 알림을 대신한다. 알림을 누르면(`notificationclick`) 이미 열린 창을 본문의 `url`로 옮기고, 열린 창이
+없으면 새 창으로 연다. 아이폰과 아이패드는 홈 화면에 추가해 연 앱에서만 받는다(iOS 16.4부터).
