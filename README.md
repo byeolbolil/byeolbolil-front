@@ -83,7 +83,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면에서 관측 후기를 남기고 고치고 지우기(로그인과 회원,
 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`),
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, shortNight)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을

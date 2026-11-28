@@ -1191,6 +1191,27 @@ const scenarios = {
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
+
+  /**
+   * 볼 수 있는 시간이 몇 시간뿐인 밤에도 밤 띠가 보통 밤보다 높아지지 않는다. 띠는 화면 너비로 늘어나는데, 칸이 적은 밤을
+   * 같은 칸 너비로 그리면 그림이 좁아져 띠가 두세 배로 높아지던 버그를 다시 밟는다. 녹화본의 밤은 칸이 적은 밤이다.
+   */
+  async shortNight(browser, kind) {
+    const { context, page, errors } = await open(browser, kind)
+    const band = page.locator(".bb .band svg:visible").first()
+    await band.waitFor({ timeout: 15_000 })
+    const { width, height, cells } = await band.evaluate((svg) => {
+      const rect = svg.getBoundingClientRect()
+      const axis = svg.closest(".band")?.querySelectorAll(".band-axis span").length ?? 0
+      return { width: rect.width, height: rect.height, cells: axis }
+    })
+    // 칸 12개짜리 밤의 비율: 높이 72, 너비 8 * 2 + 12 * 46
+    const limit = (width * 72) / (8 * 2 + 12 * 46) + 1
+    console.log(`  밤 띠 ${Math.round(width)}x${Math.round(height)}px, 눈금 ${cells}개`)
+    check(height <= limit, `밤 띠 높이가 칸 12개짜리 밤보다 높지 않다 (${Math.round(height)}px, 한도 ${Math.round(limit)}px)`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
 }
 
 const browser = await chromium.launch({
