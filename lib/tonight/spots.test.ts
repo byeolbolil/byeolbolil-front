@@ -10,9 +10,6 @@ const BYEOLMARO = {
   longitude: 128.49547,
   description: "봉래산 정상의 시민천문대예요.",
   guide: "예약한 회차의 셔틀버스로만 올라가요. 2024년 3월부터 개인 차량은 정상에 갈 수 없어요.",
-  isParkingAvailable: false,
-  isRestroomAvailable: true,
-  isCarAccess: false,
 }
 
 function envelope(data: unknown) {
