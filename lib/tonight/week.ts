@@ -45,11 +45,18 @@ export interface WeekNight {
 }
 
 export interface WeekPlace {
-  /** 저장한 장소면 북마크 ID. 좌표로 물은 위치에는 없다 */
+  /** 명소 ID로 물었으면 SPOT, 저장한 장소면 BOOKMARK. 좌표로 물은 위치에는 없다 */
+  type?: "SPOT" | "BOOKMARK"
+  /** SPOT이면 명소 ID, BOOKMARK면 북마크 ID. 좌표로 물은 위치에는 없다 */
   id?: number
   spotId?: number
   name?: string
   address?: string
+  /** 명소 ID로 물었을 때 명소의 종류 */
+  kind?: "OPEN_SITE" | "FACILITY"
+  /** 명소 ID로 물었을 때 올겨울 길이 막히는 기간(둘 다 그날을 포함). 이 기간의 밤은 `nights`에 없다 */
+  closedFrom?: string
+  closedUntil?: string
   latitude: number
   longitude: number
   /** 하늘 전체의 인공 불빛이 자연 밤하늘 밝기의 몇 배인지. 자료가 없는 곳에는 없다 */
@@ -94,6 +101,13 @@ function criteriaParams(criteria: Criteria): URLSearchParams {
 /** 좌표 하나의 이번 주를 묻는 주소. 좌표는 소수 다섯째 자리(약 1m)까지만 보낸다 */
 export function weekUrl(position: Coordinates, criteria: Criteria = {}): string {
   const params = new URLSearchParams({ lat: position.lat.toFixed(5), lon: position.lon.toFixed(5) })
+  for (const [key, value] of criteriaParams(criteria)) params.set(key, value)
+  return `${WEEK_PATH}?${params.toString()}`
+}
+
+/** 명소 하나의 이번 주를 묻는 주소. 좌표로 물을 때와 달리 명소에 계산해 둔 불빛과 겨울 통제가 들어간다 */
+export function spotWeekUrl(spotId: number, criteria: Criteria = {}): string {
+  const params = new URLSearchParams({ spotId: String(spotId) })
   for (const [key, value] of criteriaParams(criteria)) params.set(key, value)
   return `${WEEK_PATH}?${params.toString()}`
 }
@@ -172,6 +186,11 @@ async function getWeek(url: string, accessToken: string | null, signal?: AbortSi
 /** 좌표 하나의 이번 주. 로그인과 상관없다 */
 export function fetchWeek(position: Coordinates, criteria: Criteria, signal?: AbortSignal): Promise<WeekOutlook> {
   return getWeek(weekUrl(position, criteria), null, signal)
+}
+
+/** 명소 하나의 이번 주. 없는 명소나 목록에서 뺀 명소면 404로 던진다 */
+export function fetchSpotWeek(spotId: number, criteria: Criteria, signal?: AbortSignal): Promise<WeekOutlook> {
+  return getWeek(spotWeekUrl(spotId, criteria), null, signal)
 }
 
 /**
@@ -278,4 +297,35 @@ export function placeOnNight(place: NightPlace, weekPlace: WeekPlace, night: Wee
     forecastSource: weekPlace.forecastSource ?? place.forecastSource,
     forecastIssuedAt: weekPlace.forecastIssuedAt,
   }
+}
+
+/**
+ * 주소로 들어온 장소를 그 밤의 추천에서 찾지 못했을 때(이동 시간 한도 밖, 천문대 같은 체험 시설, 명소가 아닌 자리)
+ * 장소 화면에 띄울 모습. 명소면 명소로, 그 밖의 자리는 저장하지 않은 곳(북마크할 수 있는 곳)으로 둔다.
+ */
+export function entryPlaceOf(place: WeekPlace, night: WeekNight, name: string): NightPlace {
+  const spot = place.spotId !== undefined
+  return placeOnNight(
+    {
+      type: "SPOT",
+      // 저장하지 않은 자리는 명소 ID와 겹치지 않게 음수를 쓴다(place.ts의 unsavedPlace와 같다)
+      id: spot ? place.spotId! : -1,
+      ...(spot ? { spotId: place.spotId } : {}),
+      name,
+      address: place.address,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      skyBrightness: place.skyBrightness,
+      skyClass: place.skyClass,
+      skyRank: place.skyRank,
+      level: night.level,
+      pattern: night.pattern,
+      notes: night.notes,
+      moonBrightness: night.moonBrightness,
+      forecastSource: place.forecastSource ?? "OPEN_METEO",
+      hours: night.hours,
+    },
+    place,
+    night,
+  )
 }

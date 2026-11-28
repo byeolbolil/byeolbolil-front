@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { recordedNight } from "./__fixtures__"
-import { bestNight, dayLabel, myWeekUrl, nightPlaceOf, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight } from "./week"
+import { bestNight, dayLabel, entryPlaceOf, myWeekUrl, nightPlaceOf, spotWeekUrl, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight } from "./week"
 
 function night(date: string, level: WeekNight["level"], hours = 0): WeekNight {
   return {
@@ -147,5 +147,28 @@ describe("내 장소를 장소 화면에 넘길 값", () => {
   it("그 밤의 예보가 없으면 별 보기 어려운 밤으로 둔다", () => {
     const night = { ...recordedNight(), date: "2026-11-30" }
     expect(nightPlaceOf(weekPlace(), night)).toMatchObject({ level: "NO", hours: [] })
+  })
+})
+
+describe("명소로 묻는 이번 주", () => {
+  it("명소 ID와 기준을 쿼리로 보낸다", () => {
+    expect(spotWeekUrl(13, { minClearHours: 3, preferBefore: "02:00" })).toBe(
+      "/api/v1/recommendations/week?spotId=13&minClearHours=3&preferBefore=02%3A00",
+    )
+  })
+
+  it("주소로 들어온 명소는 명소로, 그 밖의 자리는 저장하지 않은 곳으로 띄운다", () => {
+    const tonight = night("2026-11-29", "STRONG", 5)
+    const spot = entryPlaceOf(
+      { type: "SPOT", id: 13, spotId: 13, name: "제천 덕주산성", latitude: 36.86, longitude: 128.09, nights: [tonight] },
+      tonight,
+      "제천 덕주산성",
+    )
+    expect(spot).toMatchObject({ type: "SPOT", id: 13, spotId: 13, name: "제천 덕주산성", level: "STRONG", bestWindow: tonight.bestWindow })
+
+    const custom = entryPlaceOf({ latitude: 37.55, longitude: 126.91, nights: [tonight] }, tonight, "마포구 근처")
+    expect(custom).toMatchObject({ type: "SPOT", name: "마포구 근처", level: "STRONG" })
+    expect(custom.spotId).toBeUndefined()
+    expect(custom.id).toBeLessThan(0)
   })
 })

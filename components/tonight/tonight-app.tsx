@@ -20,7 +20,8 @@ import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
 import { useHistoryLayers } from "@/lib/tonight/history-layers"
-import { fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
+import { entryNight, type Entry } from "@/lib/tonight/share-url"
+import { entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
@@ -85,10 +86,17 @@ type Tab = "tonight" | "map"
 /** 저장하는 좌표의 자릿수. 소수 다섯째 자리는 약 1m다 */
 const roundPosition = (value: number) => Math.round(value * 1e5) / 1e5
 
+/** 좌표로 들어온 자리의 지역 이름을 아직 모를 때 부르는 이름 */
+const ENTRY_UNNAMED = "공유받은 위치"
+
+/** 주소로 들어온 장소를 여는 단계. 그 장소의 이번 주를 받는 중이거나, 그 밤의 추천이 오기를 기다린다 */
+type EntryStep = { status: "fetching" } | { status: "waiting"; date: string; place: WeekPlace }
+
 /**
  * 메인 화면. 설정과 출발 위치를 읽어 오늘 밤 추천을 받고, 탭에 따라 화면을 바꾼다.
+ * `entry`가 있으면(`/s/...`, `/at/...` 주소로 들어오면) 그 장소의 그 밤을 장소 화면에 띄우고 시작한다.
  */
-export function TonightApp() {
+export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const settingsState = useSettings()
   const settings = useMemo(() => settingsOf(settingsState), [settingsState])
   const isAuthenticated = authStore((state) => state.isAuthenticated)
@@ -224,7 +232,9 @@ export function TonightApp() {
 
   const locating = geo.status === "checking" || geo.status === "locating"
   const ready = settingsState.hydrated && !locating && (!hadToken.current || !isInitializing)
-  const night = useNight(selectedDate, query, ready)
+  /** 주소로 들어온 장소. 처음 볼 밤을 정할 때까지 추천을 받지 않아서, 오늘 밤을 받았다가 그 밤으로 바뀌지 않게 한다 */
+  const [entryStep, setEntryStep] = useState<EntryStep | null>(entry ? { status: "fetching" } : null)
+  const night = useNight(selectedDate, query, ready && entryStep?.status !== "fetching")
   const data = night.data
   // 밤 고르기에 그릴 밤마다의 등급. 추천과 따로 받아서, 늦게 오거나 받지 못해도 추천을 막지 않는다
   const nightSummary = useNightSummary(query, ready)
@@ -302,6 +312,8 @@ export function TonightApp() {
   const scrollToRestore = useRef<number | null>(null)
   const detailOpen = useRef(false)
   detailOpen.current = detailKey !== null
+  /** 장소 화면에 떠 있는 것이 주소로 들어와 띄운 장소인지 */
+  const entryShown = useRef(false)
 
   // 장소 화면과 시트는 열 때 브라우저 기록을 한 칸씩 쌓는다. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 맨 위의 것을 닫는다.
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
@@ -324,7 +336,9 @@ export function TonightApp() {
    * 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 고르기 전으로 돌아오게 한다. 이어서 다른 곳을 고를 때는 더 쌓지 않는다.
    */
   const showDetail = (key: string) => {
-    if (!detailOpen.current) {
+    // 주소로 들어와 띄운 장소는 기록을 쌓지 않았다. 거기서 다른 곳을 고르면 그때 처음 고른 것처럼 쌓는다
+    if (!detailOpen.current || entryShown.current) {
+      entryShown.current = false
       listScroll.current = scrollPosition()
       cameFrom.current = tab
       layers.open("detail")
@@ -343,6 +357,7 @@ export function TonightApp() {
   }
   /** 고른 장소를 풀고 가장 좋은 곳으로 돌아간다. `restore`면 고르기 전에 보던 탭과 자리로 돌아간다 */
   const leaveDetail = useCallback((restore: boolean) => {
+    entryShown.current = false
     scrollToRestore.current = restore ? listScroll.current : null
     if (restore && cameFrom.current) setChosenTab(cameFrom.current)
     listScroll.current = null
@@ -365,6 +380,63 @@ export function TonightApp() {
     // 스크롤할 곳은 화면 너비로만 정해지고, 돌아온 순간에만 옮기면 된다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailKey])
+
+  // 주소로 들어왔으면 그 장소의 이번 주를 받아 처음 볼 밤을 정한다. 없는 명소이거나 받지 못하면 목록으로 시작한다
+  useEffect(() => {
+    if (!entry || entryStep?.status !== "fetching" || !ready) return
+    const controller = new AbortController()
+    const criteria = { minClearHours: query.minClearHours, preferBefore: query.preferBefore }
+    const request =
+      entry.kind === "spot"
+        ? fetchSpotWeek(entry.spotId, criteria, controller.signal)
+        : fetchWeek({ lat: entry.lat, lon: entry.lon }, criteria, controller.signal)
+    request
+      .then((outlook) => {
+        const place = outlook.places[0]
+        if (!place) {
+          setEntryStep(null)
+          return
+        }
+        const date = entryNight(entry.date, place.nights) ?? outlook.startDate
+        setKnownTonight(outlook.startDate)
+        setSelectedDate(date === outlook.startDate ? null : date)
+        setEntryStep({ status: "waiting", date, place })
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        console.warn("[entry] 주소의 장소를 열지 못했습니다:", error)
+        setEntryStep(null)
+      })
+    return () => controller.abort()
+    // 들어올 때 한 번만 받는다. 기준은 그때의 설정을 쓴다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry, entryStep?.status, ready])
+  // 좌표로 들어온 자리의 이름. 명소가 아니면 지역 이름으로 부른다
+  const entryArea = useAreaName(entry?.kind === "at" ? { lat: entry.lat, lon: entry.lon } : null)
+  // 그 밤의 추천이 오면 장소 화면을 띄운다. 들어온 화면이라 기록을 쌓지 않아서, 뒤로 가면 사이트를 나간다
+  useEffect(() => {
+    if (entryStep?.status !== "waiting" || !data || night.stale || data.date !== entryStep.date) return
+    const { place: weekPlace, date } = entryStep
+    setEntryStep(null)
+    const listedPlace =
+      weekPlace.spotId !== undefined
+        ? data.places.find((place) => place.spotId === weekPlace.spotId)
+        : data.places.find((place) => samePosition(place, weekPlace))
+    const weekNight = weekPlace.nights.find((item) => item.date === date)
+    const name = weekPlace.name ?? (entryArea ? `${entryArea} 근처` : ENTRY_UNNAMED)
+    const shown = listedPlace ?? (weekNight ? entryPlaceOf(weekPlace, weekNight, name) : null)
+    if (!shown) return
+    entryShown.current = true
+    setDetailKey(placeKey(shown))
+    setDetailSpotId(shown.spotId ?? null)
+    setDetailSnapshot(shown)
+    setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
+  }, [entryStep, data, night.stale, entryArea])
+  // 지역 이름이 장소 화면을 띄운 뒤에 오면 그때 이름을 붙인다
+  useEffect(() => {
+    if (!entryArea || detailSnapshot?.name !== ENTRY_UNNAMED) return
+    setDetailSnapshot({ ...detailSnapshot, name: `${entryArea} 근처` })
+  }, [entryArea, detailSnapshot])
 
   const selectDate = (date: string) => {
     setSelectedDate(date === tonightDate ? null : date)
