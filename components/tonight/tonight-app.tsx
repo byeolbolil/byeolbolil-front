@@ -48,6 +48,8 @@ import { PasswordSheet } from "./password-sheet"
 import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
 import { PlaceView } from "./place-view"
+import { ReportSheet } from "./report-sheet"
+import { SpotReports } from "./spot-reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
 import { SavePlaceSheet } from "./save-place-sheet"
@@ -58,10 +60,14 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
-type AfterLogin = { kind: "saveSpot"; spotId: number; name: string } | { kind: "savePick" } | { kind: "none" }
+type AfterLogin =
+  | { kind: "saveSpot"; spotId: number; name: string }
+  | { kind: "savePick" }
+  | { kind: "report"; spotId: number; name: string }
+  | { kind: "none" }
 
 /**
  * 소셜 로그인으로 페이지를 떠났다 돌아올 때 이어 갈 것. 떠나기 직전에 sessionStorage에 남기고, 돌아와서 한 번 읽고 지운다.
@@ -171,13 +177,16 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [sheet, setSheet] = useState<SheetKind | null>(null)
   /** 로그인 창을 열면서 미뤄 둔 일 */
   const [afterLogin, setAfterLogin] = useState<AfterLogin | null>(null)
+  /** 후기 시트를 연 명소. 남기거나 지우면 `reportRevision`을 늘려 장소 화면의 후기를 다시 받는다 */
+  const [reportSpot, setReportSpot] = useState<{ spotId: number; name: string } | null>(null)
+  const [reportRevision, setReportRevision] = useState(0)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
   const [resumed, setResumed] = useState<AfterLogin | null>(null)
   /** 소셜로 방금 가입해서 닉네임을 정하게 해야 하는지. 로그인 확인이 끝나면 닉네임 시트를 연다 */
   const [welcome, setWelcome] = useState(false)
   /** 닉네임 시트를 처음 정하는 모양(기본 닉네임 그대로 시작할 수 있는)으로 열었는지 */
   const [nicknameWelcome, setNicknameWelcome] = useState(false)
-  /** 첫 닉네임 시트에 밀려 미룬, 고른 위치 저장. 시트를 닫으면 이어서 연다 */
+  /** 첫 닉네임 시트에 밀려 미룬 일(고른 위치 저장, 후기). 시트를 닫으면 이어서 연다 */
   const afterWelcome = useRef<AfterLogin | null>(null)
   // 소셜 회원은 제공자에 다시 로그인한 뒤 서버가 ?withdrawn=1이나 ?withdrawal=failed를 붙여 첫 화면으로 돌려보낸다
   useEffect(() => {
@@ -564,6 +573,16 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
     reloadNights()
     if (after?.kind === "savePick") showSheet("save")
+    if (after?.kind === "report") openReport(after)
+  }
+  /** 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다 */
+  const openReport = (spot: { spotId: number; name: string }) => {
+    if (!authStore.getState().isAuthenticated) {
+      askLogin({ kind: "report", spotId: spot.spotId, name: spot.name })
+      return
+    }
+    setReportSpot({ spotId: spot.spotId, name: spot.name })
+    showSheet("report")
   }
   const finishLogin = () => {
     const after = afterLogin
@@ -577,8 +596,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (!resumed || isInitializing) return
     setResumed(null)
     if (!isAuthenticated) return
-    // 첫 닉네임 시트와 저장 시트가 겹치지 않게, 고른 위치 저장은 닉네임을 정한 뒤로 미룬다
-    if (welcome && resumed.kind === "savePick") {
+    // 첫 닉네임 시트와 겹치지 않게, 시트를 여는 일(고른 위치 저장, 후기)은 닉네임을 정한 뒤로 미룬다.
+    // 후기 시트는 닉네임과 함께 보이므로 닉네임을 먼저 정해야 하기도 하다
+    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report")) {
       afterWelcome.current = resumed
       void continueAfterLogin({ kind: "none" })
     } else {
@@ -601,6 +621,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     setNicknameWelcome(false)
     const after = afterWelcome.current
     afterWelcome.current = null
+    if (after?.kind === "report") {
+      openReport(after)
+      return
+    }
     showSheet(after?.kind === "savePick" ? "save" : null)
   }
   /** 소셜 로그인으로 떠나기 직전에 보던 것과 하려던 일을 남긴다 */
@@ -859,6 +883,18 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onDateChange={(date) => {
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
             }}
+            reports={
+              shownPlace.spotId !== undefined && tonightDate ? (
+                <SpotReports
+                  spotId={shownPlace.spotId}
+                  tonight={tonightDate}
+                  revision={reportRevision}
+                  onWrite={() => {
+                    if (shownPlace.spotId !== undefined) openReport({ spotId: shownPlace.spotId, name: shownPlace.name })
+                  }}
+                />
+              ) : null
+            }
           />
         ) : (
           // 가볼 만한 곳이 없는 밤. 그 사정과 다른 밤을 먼저 알린다
@@ -1035,7 +1071,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       ) : null}
       {sheet === "login" ? (
         <LoginSheet
-          reason={afterLogin && afterLogin.kind !== "none" ? "save" : undefined}
+          reason={afterLogin?.kind === "saveSpot" || afterLogin?.kind === "savePick" ? "save" : undefined}
           onClose={() => {
             showSheet(null)
             setAfterLogin(null)
@@ -1072,6 +1108,22 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             showSheet(null)
             toast(WITHDRAWN_TOAST)
           }}
+        />
+      ) : null}
+      {sheet === "report" && reportSpot && tonightDate ? (
+        <ReportSheet
+          spotId={reportSpot.spotId}
+          name={reportSpot.name}
+          tonight={tonightDate}
+          onDone={(kind) => {
+            showSheet(null)
+            setReportRevision((value) => value + 1)
+            toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportSpot.name })
+          }}
+          onFailed={() =>
+            toast({ title: "후기를 남기지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+          }
+          onClose={closeSheet}
         />
       ) : null}
       {sheet === "save" && pick ? (

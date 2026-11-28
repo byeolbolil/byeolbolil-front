@@ -3725,3 +3725,57 @@
   color: var(--ink-3);
   font-weight: 400;
 }
+
+/* 장소 화면 아래의 다녀온 사람들의 후기. 후기가 없으면 버튼만 남는다 */
+.bb .spot-reports {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+.bb .report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bb .report-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.bb .report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.bb .report-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.bb .report-head small,
+.bb .report-conditions {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.bb .report-list li[data-outcome="CLEAR"] .report-head b {
+  color: var(--star);
+}
+.bb .report-write {
+  align-self: flex-start;
+}
+/* 후기 시트의 밤 칸. 이미 남긴 밤에는 작은 점을 찍는다 */
+.bb .sheet .seg button[data-reported="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}

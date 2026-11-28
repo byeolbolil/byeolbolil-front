@@ -16,6 +16,7 @@
 import { mkdirSync } from "node:fs"
 import { chromium } from "playwright"
 import { apiTape } from "./api-tape.mjs"
+import { fakeReports } from "./fake-reports.mjs"
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -44,6 +45,14 @@ const check = (condition, message) => {
 }
 const flat = (text) => text.replace(/\s*\n\s*/g, " | ")
 
+/** 녹화한 시각의 "오늘 밤"에서 days만큼 옮긴 날짜. 새벽 4시 전이면 전날이 오늘 밤이다 */
+function walkTonight(days) {
+  const kst = new Date(tape.recordedAt.getTime() + 9 * 3600_000)
+  if (kst.getUTCHours() < 4) kst.setUTCDate(kst.getUTCDate() - 1)
+  kst.setUTCDate(kst.getUTCDate() + days)
+  return kst.toISOString().slice(0, 10)
+}
+
 async function walk(browser, kind) {
   console.log(`\n== ${kind}`)
   const context = await browser.newContext({
@@ -62,6 +71,14 @@ async function walk(browser, kind) {
       body: JSON.stringify({ success: false, status: 401, message: "walkthrough" }),
     }),
   )
+  // 관측 후기는 녹화하지 않는다. 장소 화면 아래에 후기 몇 줄이 보이도록 다른 사람의 후기를 깔아 둔다
+  await fakeReports({
+    origin: BASE,
+    seed: [
+      { nickname: "밤하늘 산책", nightDate: walkTonight(-1), outcome: "CLEAR", conditions: ["STREETLIGHTS"] },
+      { nickname: "은하수", nightDate: walkTonight(-3), outcome: "CLOUDED" },
+    ],
+  }).setup(context)
   const page = await context.newPage()
   const consoleErrors = []
   const requests = []
