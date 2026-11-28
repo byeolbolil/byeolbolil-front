@@ -15,6 +15,7 @@ import {
   youtubeSearchUrl,
   type PlaceVideo,
 } from "@/lib/tonight/links"
+import { amenityLines, checkedOnText, safeAmenities } from "@/lib/tonight/amenities"
 import { AlertIcon, CarIcon, ChevronIcon, ClockIcon, ExternalIcon, PinIcon, PlayIcon } from "./icons"
 
 interface PlaceAboutProps {
@@ -32,6 +33,8 @@ interface PlaceAboutProps {
   points?: unknown
   /** 이 명소에서 별을 본 유튜브 영상. 응답에서 온 값을 그대로 넘긴다 */
   videos?: unknown
+  /** 화장실, 주차, 밤샘. 응답에서 온 값을 그대로 넘긴다 */
+  amenities?: unknown
   /** 시설이면 안내 줄이 가는 법이 아니라 운영 시간과 예약 방법이다 */
   facility?: boolean
 }
@@ -41,17 +44,31 @@ interface PlaceAboutProps {
  * 그곳에서 찍은 영상을 보여 주고, 마지막에 더 읽을 글과 검색을 둔다. 찾아보지 않아도 되게 미리 조사한 내용이 먼저다.
  * 직접 저장한 내 장소처럼 적어 둔 내용이 없으면 아무것도 그리지 않는다.
  */
-export function PlaceAbout({ name, description, guide, caution, links, points, videos, facility = false }: PlaceAboutProps) {
+export function PlaceAbout({ name, description, guide, caution, links, points, videos, amenities, facility = false }: PlaceAboutProps) {
   const references = safeLinks(links)
   const spots = safePoints(points)
   const clips = safeVideos(videos)
+  const basics = safeAmenities(amenities)
+  const basicLines = basics ? amenityLines(basics) : []
+  const checked = basics ? checkedOnText(basics.checkedOn) : null
   // 직접 저장한 내 장소에는 적어 둔 것이 없다. 검색만 덩그러니 보이지 않게 통째로 그리지 않는다
-  if (!description && !guide && !caution && references.length === 0 && spots.length === 0 && clips.length === 0) {
+  if (!description && !guide && !caution && basicLines.length === 0 && references.length === 0 && spots.length === 0 && clips.length === 0) {
     return null
   }
   return (
     <div className="about">
       {description ? <p className="about-desc">{description}</p> : null}
+      {basicLines.length > 0 ? (
+        <dl className="about-amenities">
+          {basicLines.map((line) => (
+            <div key={line.label}>
+              <dt>{line.label}</dt>
+              <dd>{line.text}</dd>
+            </div>
+          ))}
+          {checked ? <p>{checked}</p> : null}
+        </dl>
+      ) : null}
       {guide || caution || spots.length > 0 ? (
         <ul className="about-facts">
           {guide ? (

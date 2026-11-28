@@ -60,7 +60,13 @@ export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOp
   const score = average(basis, (hour) => hour.score)
   const humidity = average(basis, (hour) => hour.relativeHumidity)
   const hasAbout = Boolean(
-    place.description || place.guide || place.caution || place.links?.length || place.points?.length || place.videos?.length,
+    place.description ||
+      place.guide ||
+      place.caution ||
+      place.amenities ||
+      place.links?.length ||
+      place.points?.length ||
+      place.videos?.length,
   )
   const tabs: Array<{ value: CardTab; label: string }> = [
     { value: "tonight", label: nightLabel },
@@ -218,6 +224,7 @@ export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOp
             links={place.links}
             points={place.points}
             videos={place.videos}
+            amenities={place.amenities}
           />
         ) : null}
       </div>

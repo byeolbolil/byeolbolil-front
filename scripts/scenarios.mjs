@@ -915,6 +915,33 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 장소 탭의 편의 정보. 서버가 확인한 항목만 줄로 보이고, 확인하지 못한 항목(여기서는 주차)은 줄이 없다.
+   * 녹화본에는 편의 정보가 없어서 응답을 고쳐 만든다
+   */
+  async amenities(browser, kind) {
+    const amenities = { restroom: "LOCKED_AT_NIGHT", overnight: "NO_CAMPING_COOKING", checkedOn: "2026-11-26" }
+    const setup = (context) =>
+      context.route(/\/api\/v1\/recommendations\/(tonight|nights\/)/, async (route) => {
+        const body = await tape.json(route)
+        if (body?.data?.places?.length) body.data.places[0].amenities = amenities
+        await route.fulfill({ json: body, headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" } })
+      })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    const tabs = page.locator(".bb .card-tabs").first()
+    await tabs.getByRole("tab", { name: "장소" }).click()
+    const box = page.locator(".bb .about-amenities").first()
+    await box.waitFor({ timeout: 10_000 })
+    const text = (await box.innerText()).replace(/\s+/g, " ")
+    check(text.includes("화장실 밤에는 잠겨요"), `화장실 줄이 보인다: ${text}`)
+    check(text.includes("밤샘 야영과 취사는 안 돼요"), "밤샘 줄이 보인다")
+    check(!text.includes("주차"), "확인하지 못한 주차는 줄이 없다")
+    check(text.includes("2026.11.26 확인"), "확인한 날이 보인다")
+    check((await box.locator("svg").count()) === 0, "아이콘 없이 짧은 줄로 보인다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 로그인 창에서 개인정보처리방침을 열고, 돌아가기로 첫 화면에 온다 */
   async privacy(browser, kind) {
     const { setup } = fakeMembers({ nickname: "", loggedIn: false })
