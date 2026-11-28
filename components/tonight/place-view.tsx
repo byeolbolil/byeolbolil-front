@@ -10,6 +10,7 @@ import { placeOnNight } from "@/lib/tonight/week"
 import { HeroCard } from "./hero-card"
 import { MoonIcon } from "./icons"
 import { NightPicker } from "./night-picker"
+import { ShareButton } from "./share-button"
 
 interface PlaceViewProps {
   /** 목록이나 지도에서 고른 장소. `placeDate` 밤의 값이 들어 있다 */
@@ -90,6 +91,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           eyebrow={nightName(date, tonight)}
           nightLabel={nightName(date, tonight)}
           save={save}
+          share={<ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />}
           onOpenMoon={onOpenMoon}
           onOpenGuide={onOpenGuide}
           milkyWayNext={milkyWayNext}
