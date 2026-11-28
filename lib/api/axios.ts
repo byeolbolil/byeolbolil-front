@@ -96,6 +96,9 @@ apiClient.interceptors.response.use(
     return response;
   },
   async (error: AxiosError) => {
+    // 화면을 떠나며 일부러 끊은 요청이다. 오류가 아니므로 알리지 않고 부른 쪽에만 돌려준다
+    if (axios.isCancel(error)) return Promise.reject(error);
+
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     // Network Error 처리 (CORS, 서버 미실행 등)
