@@ -103,6 +103,8 @@ async function getJson(path: string): Promise<unknown> {
 
 /** 공유 주소의 카드 값을 받는다. 무엇을 받지 못해도 던지지 않고 아는 것만 담는다 */
 export async function loadShareCard(entry: Entry, now: Date = new Date()): Promise<ShareCard> {
+  // 기준(맑아야 할 시간, 이 시각 전)은 보내지 않아 기본 기준으로 매긴다. 보낸 사람이 기준을 바꿨다면 그가 본 등급과
+  // 다를 수 있다. 주소를 누구에게나 같게 두고 카드를 함께 캐시하려는 선택이다(백엔드 docs/decisions.md 2026-11-29)
   const weekPath =
     entry.kind === "spot"
       ? `/api/v1/recommendations/week?spotId=${entry.spotId}`
