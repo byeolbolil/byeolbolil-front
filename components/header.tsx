@@ -28,11 +28,8 @@ export function Header() {
   return (
     <header className="border-b border-border">
       <div className="container mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-        <Link href="/" className="flex items-center gap-2 text-[22px] font-bold tracking-tight hover:opacity-80">
-          <svg viewBox="-10 -10 20 20" className="h-5 w-5" aria-hidden="true">
-            <path d="M0,-9 L2.2,-2.2 L9,0 L2.2,2.2 L0,9 L-2.2,2.2 L-9,0 L-2.2,-2.2 Z" fill="var(--star)" />
-          </svg>
-          별볼일
+        <Link href="/" className="flex items-center hover:opacity-80">
+          <img src="/icons/wordmark.svg" alt="별볼일" width={72} height={25} className="block h-[25px] w-auto" />
         </Link>
         {isAuthenticated && user?.nickname ? (
           <div className="flex items-center gap-4">

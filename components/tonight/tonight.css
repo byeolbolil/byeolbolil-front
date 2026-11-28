@@ -47,9 +47,11 @@
     font-size: 22px;
     letter-spacing: -0.01em;
     margin: 0;
-    svg {
-      width: 20px;
-      height: 20px;
+    /* 로고는 public/icons/wordmark.svg (scripts/render-icons.mjs가 만든다) */
+    img {
+      display: block;
+      width: auto;
+      height: 25px;
     }
   }
   .where {
