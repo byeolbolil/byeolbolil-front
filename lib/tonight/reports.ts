@@ -1,7 +1,8 @@
 /**
- * 관측 후기. 다녀온 사람이 그 밤을 넷 가운데 하나로 고르고 현장 사정을 여럿 고른다. 글과 사진은 없다.
- * API는 백엔드 저장소 docs/API.md "관측 후기"에 있다.
+ * 관측 후기. 다녀온 사람이 그 밤을 넷 가운데 하나로 고르고 현장 사정을 여럿 고른다. 원하면 그 밤의 사진과 영상을
+ * 세 개까지 붙이고 글을 함께 적는다. API는 백엔드 저장소 docs/API.md "관측 후기"에 있다.
  */
+import type { ReportMedia } from "./media"
 import { addDays, daysBetween, shortDate, weekdayOf } from "./time"
 
 export type ReportOutcome = "CLEAR" | "PARTLY" | "CLOUDED" | "NO_ACCESS"
@@ -14,6 +15,10 @@ export interface SpotReport {
   nickname: string
   outcome: ReportOutcome
   conditions: ReportCondition[]
+  /** 사진과 함께 적은 글. 남의 후기에서는 보이는 사진이 있고 가려진 사진이 없을 때만 온다 */
+  text: string | null
+  /** 붙은 사진과 영상. 올린 순서대로 */
+  media: ReportMedia[]
 }
 
 export interface SpotReports {

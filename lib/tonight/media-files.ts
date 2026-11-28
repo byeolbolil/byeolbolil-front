@@ -1,0 +1,212 @@
+/**
+ * 고른 사진과 영상을 올릴 모양으로 만든다. 브라우저에서만 돈다.
+ *
+ * 사진: 줄이기 전에 촬영 정보(EXIF)를 읽고, 긴 변 2048px JPEG와 긴 변 480px 작은 사진으로 다시 그린다. 캔버스로 다시
+ * 저장하므로 위치 정보를 포함한 EXIF가 모두 빠진다. 촬영 정보는 따로 읽어 서버에 보낸다.
+ * 영상: 서버가 변환하지 않으므로 이 브라우저에서 실제로 재생되는지 시험하고, 첫 화면을 떠서 작은 사진으로 쓴다.
+ */
+import {
+  PHOTO_LONG_EDGE,
+  PHOTO_MAX_BYTES,
+  PHOTO_UNREADABLE_TEXT,
+  THUMB_LONG_EDGE,
+  THUMB_MAX_BYTES,
+  VIDEO_PROBLEM_TEXT,
+  fitWithin,
+  shotFromExif,
+  videoProblem,
+  videoTypeOf,
+  type MediaKind,
+  type ShotInfo,
+} from "./media"
+
+export interface PreparedMedia {
+  kind: MediaKind
+  /** 올릴 본 파일. 사진은 다시 저장한 JPEG, 영상은 고른 원본 */
+  main: Blob
+  contentType: string
+  /** 목록용 작은 사진. 영상이면 첫 화면 */
+  thumb: Blob
+  width: number
+  height: number
+  durationSeconds: number | null
+  shot: ShotInfo | null
+}
+
+/** 올릴 수 없는 파일. 문구는 화면에 그대로 보여 준다 */
+export class MediaProblem extends Error {}
+
+// 촬영 정보로 읽는 칸. 묶음(IFD)마다 고르고 위치(GPS) 묶음은 읽지 않는다. 가벼운 묶음의 exifr는 칸 이름만 늘어놓은
+// 배열을 받지 못해 이렇게 나눠 적는다
+const EXIF_OPTIONS = {
+  ifd0: ["Make", "Model"],
+  exif: ["LensModel", "ISO", "ISOSpeedRatings", "ExposureTime", "FNumber", "FocalLength"],
+  gps: false,
+  ifd1: false,
+  interop: false,
+}
+
+/** 촬영 정보를 읽는다. 읽지 못하면 없는 것으로 친다 */
+export async function readShot(file: Blob): Promise<ShotInfo | null> {
+  try {
+    const { default: exifr } = await import("exifr/dist/lite.esm.mjs")
+    const raw = (await exifr.parse(file, EXIF_OPTIONS as never)) as Record<string, unknown> | undefined
+    return shotFromExif(raw ?? null)
+  } catch {
+    return null
+  }
+}
+
+async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
+  try {
+    // 휴대폰 사진은 EXIF의 회전 값을 따라 세워서 그린다
+    return await createImageBitmap(file, { imageOrientation: "from-image" })
+  } catch {
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image
+    } catch {
+      throw new MediaProblem(PHOTO_UNREADABLE_TEXT)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+}
+
+function sizeOf(source: ImageBitmap | HTMLImageElement | HTMLVideoElement): { width: number; height: number } {
+  if (source instanceof HTMLVideoElement) return { width: source.videoWidth, height: source.videoHeight }
+  if (source instanceof HTMLImageElement) return { width: source.naturalWidth, height: source.naturalHeight }
+  return { width: source.width, height: source.height }
+}
+
+function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality))
+}
+
+/** 긴 변을 맞춰 JPEG로 그린다. 한도를 넘으면 품질을 낮춰 다시 저장한다 */
+async function drawJpeg(
+  source: ImageBitmap | HTMLImageElement | HTMLVideoElement,
+  longEdge: number,
+  maxBytes: number,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const { width, height } = fitWithin(sizeOf(source).width, sizeOf(source).height, longEdge)
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext("2d")
+  if (!context) throw new MediaProblem(PHOTO_UNREADABLE_TEXT)
+  context.drawImage(source, 0, 0, width, height)
+  for (const quality of [0.9, 0.82, 0.74, 0.66, 0.58, 0.5, 0.4]) {
+    const blob = await toBlob(canvas, quality)
+    if (blob && blob.size <= maxBytes) return { blob, width, height }
+  }
+  throw new MediaProblem("사진을 3MB 안으로 줄이지 못했어요.")
+}
+
+export async function preparePhoto(file: File): Promise<PreparedMedia> {
+  // 다시 그리면 EXIF가 사라지므로 먼저 읽는다
+  const shot = await readShot(file)
+  const image = await decode(file)
+  try {
+    const main = await drawJpeg(image, PHOTO_LONG_EDGE, PHOTO_MAX_BYTES)
+    const thumb = await drawJpeg(image, THUMB_LONG_EDGE, THUMB_MAX_BYTES)
+    return {
+      kind: "PHOTO",
+      main: main.blob,
+      contentType: "image/jpeg",
+      thumb: thumb.blob,
+      width: main.width,
+      height: main.height,
+      durationSeconds: null,
+      shot,
+    }
+  } finally {
+    if ("close" in image) image.close()
+  }
+}
+
+function waitFor(target: EventTarget, event: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new MediaProblem(VIDEO_PROBLEM_TEXT.unplayable))
+    }, timeoutMs)
+    const done = () => {
+      cleanup()
+      resolve()
+    }
+    const fail = () => {
+      cleanup()
+      reject(new MediaProblem(VIDEO_PROBLEM_TEXT.unplayable))
+    }
+    const cleanup = () => {
+      clearTimeout(timer)
+      target.removeEventListener(event, done)
+      target.removeEventListener("error", fail)
+    }
+    target.addEventListener(event, done, { once: true })
+    target.addEventListener("error", fail, { once: true })
+  })
+}
+
+/** 길이를 적지 않은 영상(브라우저가 녹화한 것 같은)은 끝으로 넘겨 봐야 길이를 안다 */
+async function durationOf(video: HTMLVideoElement): Promise<number> {
+  if (Number.isFinite(video.duration)) return video.duration
+  const changed = waitFor(video, "durationchange", 5_000).catch(() => {})
+  video.currentTime = Number.MAX_SAFE_INTEGER
+  await changed
+  const duration = video.duration
+  return Number.isFinite(duration) ? duration : 0
+}
+
+export async function prepareVideo(file: File): Promise<PreparedMedia> {
+  const contentType = videoTypeOf(file)
+  const early = videoProblem(contentType, file.size, null)
+  if (early) throw new MediaProblem(VIDEO_PROBLEM_TEXT[early])
+
+  const url = URL.createObjectURL(file)
+  const video = document.createElement("video")
+  video.muted = true
+  video.playsInline = true
+  video.preload = "auto"
+  try {
+    const loaded = waitFor(video, "loadeddata", 10_000)
+    video.src = url
+    // 휴대폰 브라우저는 재생을 시작하기 전에는 첫 화면을 읽지 않는다. 소리 없는 재생은 누르지 않아도 되므로 바로 건다
+    const played = video.play().then(
+      () => true,
+      () => false,
+    )
+    await loaded
+    // 소리만 있거나 그림을 풀지 못하는 형식(아이폰의 HEVC를 못 푸는 브라우저 같은)은 화면 크기가 0이다
+    if (!video.videoWidth || !video.videoHeight || !(await played)) throw new MediaProblem(VIDEO_PROBLEM_TEXT.unplayable)
+    video.pause()
+
+    const duration = await durationOf(video)
+    const tooLong = videoProblem(contentType, file.size, duration)
+    if (tooLong) throw new MediaProblem(VIDEO_PROBLEM_TEXT[tooLong])
+
+    // 첫 화면을 떠서 작은 사진으로 쓴다
+    const seeked = waitFor(video, "seeked", 5_000)
+    video.currentTime = 0
+    await seeked
+    const poster = await drawJpeg(video, THUMB_LONG_EDGE, THUMB_MAX_BYTES)
+    return {
+      kind: "VIDEO",
+      main: file,
+      contentType,
+      thumb: poster.blob,
+      width: video.videoWidth,
+      height: video.videoHeight,
+      durationSeconds: Math.round(duration * 100) / 100,
+      shot: null,
+    }
+  } finally {
+    video.removeAttribute("src")
+    video.load()
+    URL.revokeObjectURL(url)
+  }
+}
