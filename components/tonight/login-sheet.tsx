@@ -29,8 +29,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PASSWORD = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*]).{8,}$/
 
 interface LoginSheetProps {
-  /** 시트를 연 까닭. 저장하려다 연 것이면 로그인하면 바로 저장된다고 한 줄 알린다 */
-  reason?: "save"
+  /** 시트를 연 까닭. 저장하려다 연 것이면 로그인하면 바로 저장된다고, 알림을 켜려다 연 것이면 로그인해야 켤 수 있다고 한 줄 알린다 */
+  reason?: "save" | "alerts"
   onClose: () => void
   /** 이메일로 로그인하거나 가입을 마쳤을 때 */
   onDone: () => void
@@ -183,6 +183,7 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
     <Sheet title={mode === "login" ? "로그인" : mode === "reset" ? "비밀번호 찾기" : "가입하기"} onClose={onClose}>
       <div className="login">
         {reason === "save" ? <p className="login-why">로그인하면 바로 북마크돼요</p> : null}
+        {reason === "alerts" ? <p className="login-why">로그인하면 북마크한 곳의 좋은 밤을 알려 드려요</p> : null}
         <div className="login-social">
           {PROVIDERS.map((provider) => (
             <button
