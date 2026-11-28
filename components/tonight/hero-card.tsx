@@ -5,11 +5,12 @@ import { cloudFact, levelReason, moonFact, skyFact } from "@/lib/tonight/facts"
 import { directionsUrl, joinParts, regionOf, travelText } from "@/lib/tonight/place"
 import { spotPhoto } from "@/lib/tonight/spot-photos"
 import { windowText } from "@/lib/tonight/time"
+import { eventFact, milkyWayFact } from "@/lib/tonight/sky-events"
 import type { NightPlace } from "@/lib/tonight/types"
 import { levelText } from "@/lib/tonight/wording"
 import { average, windowHours } from "@/lib/tonight/hours"
 import { CloudSky, HumidityDrop, MoonPhase, ScoreRing } from "./gauges"
-import { CameraIcon, ChevronIcon, MoonIcon, PinIcon, SkyIcon } from "./icons"
+import { CameraIcon, ChevronIcon, MeteorIcon, MilkyWayIcon, MoonIcon, PinIcon, SkyIcon } from "./icons"
 import { NightBand } from "./night-band"
 import { PlaceAbout } from "./place-about"
 import { Rating } from "./rating"
@@ -27,6 +28,8 @@ interface HeroCardProps {
   onOpenMoon?: () => void
   /** 길찾기 옆의 별 사진 찍는 법. 갈 곳을 정한 뒤에 필요한 것이라 여기에 둔다 */
   onOpenGuide?: () => void
+  /** 은하수 중심이 다시 보이기 시작하는 밤. 그 밤에 뜨지 않을 때 "언제부터"를 적는다. 모르면 비워 둔다 */
+  milkyWayNext?: string | null
 }
 
 type CardTab = "tonight" | "place"
@@ -37,7 +40,7 @@ type CardTab = "tonight" | "place"
  * 명소는 이름 아래에 실제로 차를 대고 보는 지점을 적는다. "합천 황매산"만으로는 어디로 가야 할지 알 수 없다.
  * 사진을 구하지 못한 장소는 다른 곳의 사진을 빌려 쓰지 않고, 오늘 밤 조건으로 그린 하늘 그림을 보여준다.
  */
-export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOpenMoon, onOpenGuide }: HeroCardProps) {
+export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOpenMoon, onOpenGuide, milkyWayNext }: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const [tab, setTab] = useState<CardTab>("tonight")
   const photo = spotPhoto(place)
@@ -47,6 +50,8 @@ export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOp
   const moon = moonFact(place)
   const cloud = cloudFact(place)
   const sky = skyFact(place)
+  const milkyWay = milkyWayFact(place, milkyWayNext)
+  const events = (place.events ?? []).map((event) => ({ id: event.id, ...eventFact(event) }))
   // 요약 옆의 작은 그림에 쓰는 값. 추천 시간이 없으면 어두운 시간 전체로 본다
   const inWindow = windowHours(place.hours, place.bestWindow)
   const basis = inWindow.length > 0 ? inWindow : place.hours.filter((hour) => hour.dark)
@@ -163,6 +168,24 @@ export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOp
                   <span>{sky.detail}</span>
                 </div>
               </li>
+              {milkyWay ? (
+                <li>
+                  <MilkyWayIcon />
+                  <div>
+                    <b>{milkyWay.title}</b>
+                    <span>{milkyWay.detail}</span>
+                  </div>
+                </li>
+              ) : null}
+              {events.map((event) => (
+                <li key={event.id} className="event">
+                  <MeteorIcon />
+                  <div>
+                    <b>{event.title}</b>
+                    <span>{event.detail}</span>
+                  </div>
+                </li>
+              ))}
               {place.notes.includes("DEW") ? (
                 <li>
                   <HumidityDrop humidity={humidity} />

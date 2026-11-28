@@ -5,6 +5,7 @@
  * localhost만 허용해서, 브라우저가 백엔드를 직접 부르면 Vercel 미리보기 도메인에서 막힌다.
  */
 import { knownNotes, knownSky } from "./clean"
+import { knownEvents, knownMilkyWay, type MilkyWay, type SkyEvent } from "./sky-events"
 import type { NightMoon, NightQuery, NightRecommendation, NightSummary, RecommendationLevel, SkyClass } from "./types"
 
 const BASE_PATH = "/api/v1/recommendations"
@@ -58,10 +59,28 @@ export function unwrapNight(body: unknown): NightRecommendation {
   }
   const places = data.places.filter(isRecord).map((place) => {
     // 이전 응답에 있던 Bortle 등급은 받지 않는다. 하늘 밝기로 바뀌었다
-    const { bortleClass: _bortleClass, skyBrightness: _skyBrightness, skyClass: _skyClass, skyRank: _skyRank, ...rest } = place
-    return { ...rest, ...knownSky(place), notes: knownNotes(place.notes) }
+    const {
+      bortleClass: _bortleClass,
+      skyBrightness: _skyBrightness,
+      skyClass: _skyClass,
+      skyRank: _skyRank,
+      milkyWay: _milkyWay,
+      events: _events,
+      ...rest
+    } = place
+    return { ...rest, ...knownSky(place), ...knownSkyNight(place), notes: knownNotes(place.notes) }
   })
   return { ...data, places } as unknown as NightRecommendation
+}
+
+/** 밤 하나에 붙는 은하수와 현상. 모양이 맞는 것만 남기고, 없거나 비었으면 필드를 두지 않는다 */
+export function knownSkyNight(item: Record<string, unknown>): { milkyWay?: MilkyWay; events?: SkyEvent[] } {
+  const result: { milkyWay?: MilkyWay; events?: SkyEvent[] } = {}
+  const milkyWay = knownMilkyWay(item.milkyWay)
+  if (milkyWay) result.milkyWay = milkyWay
+  const events = knownEvents(item.events)
+  if (events.length > 0) result.events = events
+  return result
 }
 
 const LEVELS: readonly string[] = ["STRONG", "GOOD", "MAYBE", "NO"]
@@ -83,6 +102,8 @@ export function unwrapNightSummary(body: unknown): NightSummary {
     const known = typeof item.level === "string" && LEVELS.includes(item.level)
     const night: NightSummary["nights"][number] = known ? { date: item.date, level: item.level as RecommendationLevel } : { date: item.date }
     if (typeof item.goodCount === "number" && Number.isInteger(item.goodCount) && item.goodCount >= 0) night.goodCount = item.goodCount
+    const events = knownEvents(item.events)
+    if (events.length > 0) night.events = events
     nights.push(night)
   }
   return { startDate: data.startDate, nights }
@@ -178,10 +199,16 @@ export interface MoonCalendarNight {
   /** 어두운 구간 가운데 달이 지평선 아래에 있는 구간. 시간순이고, 달이 밤새 떠 있으면 비어 있다 */
   moonless: MoonSpan[]
   moonlessMinutes: number
+  /** 은하수 중심이 보이는 시간. 그 밤에 뜨지 않으면 없다 */
+  milkyWay?: MilkyWay
+  /** 그 밤을 보라고 권하는 유성우와 월식 */
+  events?: SkyEvent[]
 }
 
 export interface MoonCalendar {
   startDate: string
+  /** 오늘 밤부터 처음으로 은하수 중심이 보이는 밤. 한 해 안에 보이지 않으면 없다 */
+  milkyWayNextDate?: string
   nights: MoonCalendarNight[]
 }
 
@@ -217,11 +244,16 @@ export function unwrapMoon(body: unknown): MoonCalendar {
       },
       moonless: Array.isArray(item.moonless) ? item.moonless.filter(isSpan) : [],
       moonlessMinutes: typeof item.moonlessMinutes === "number" ? item.moonlessMinutes : 0,
+      ...knownSkyNight(item),
     }
     if (isSpan(item.dark)) night.dark = item.dark
     nights.push(night)
   }
-  return { startDate: data.startDate, nights }
+  return {
+    startDate: data.startDate,
+    ...(typeof data.milkyWayNextDate === "string" ? { milkyWayNextDate: data.milkyWayNextDate } : {}),
+    nights,
+  }
 }
 
 /** 한 좌표의 앞으로 6주의 달. 예보를 보지 않는 가벼운 요청이다 */

@@ -72,9 +72,9 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 요청 쿼리가 바뀌었는지, 지도 표식과 목록의 선택이 맞는지, 콘솔 오류가 없는지도 확인한다. 인증 API 호출은 브라우저 안에서 막는다.
 
 `pnpm scenarios`는 여러 화면을 오가는 흐름을 따라 한다. 시트와 뒤로 가기, 장소 화면과 후보 목록과 지도가 같은 밤을
-말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함),
+말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사(로그인과 회원 API는 브라우저 안에서 흉내 낸다)를 본다.
-`--only 이름`(back, nights, mapTab, longPress, cloudTimes, moon, emptyNight, nickname, welcome, register)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을

@@ -1,8 +1,10 @@
 "use client"
 
 import { useMemo, type ReactNode } from "react"
+import { eventNames, MILKY_WAY_LOST_SKY } from "@/lib/tonight/sky-events"
 import { nightName } from "@/lib/tonight/time"
 import type { NightPlace, NightQuery, RecommendationLevel } from "@/lib/tonight/types"
+import { useMilkyWayNext } from "@/lib/tonight/use-sky-events"
 import { useWeek } from "@/lib/tonight/use-week"
 import { placeOnNight } from "@/lib/tonight/week"
 import { HeroCard } from "./hero-card"
@@ -47,9 +49,17 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
     if (!map.has(placeDate)) map.set(placeDate, place.level)
     return map
   }, [weekPlace, placeDate, place.level])
+  // 날짜 칸에 붙일 유성우와 월식. 이번 주를 받기 전에도 처음 고른 밤의 현상은 안다
+  const events = useMemo(
+    () => eventNames([...(weekPlace?.nights ?? []), ...(weekPlace?.nights.some((item) => item.date === placeDate) ? [] : [{ date: placeDate, events: place.events }])]),
+    [weekPlace, placeDate, place.events],
+  )
   const tonight = dates[0] ?? placeDate
   const night = date === placeDate ? null : weekPlace?.nights.find((item) => item.date === date)
   const shown = date === placeDate ? place : night && weekPlace ? placeOnNight(place, weekPlace, night) : null
+  // 은하수가 뜨지 않는 밤에만 언제부터 다시 보이는지 묻는다. 하늘이 밝아 은하수 줄을 숨기는 곳에서는 묻지 않는다
+  const asksNext = shown !== null && !shown.milkyWay && (shown.skyBrightness ?? 0) < MILKY_WAY_LOST_SKY
+  const milkyWayNext = useMilkyWayNext(asksNext ? { lat: place.latitude, lon: place.longitude } : null)
 
   return (
     <div className="place-view">
@@ -64,7 +74,14 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
         ) : null}
       </div>
       {dates.length > 0 ? (
-        <NightPicker dates={dates} selected={date} onSelect={onDateChange} levels={levels} settled={week.status !== "loading"} />
+        <NightPicker
+          dates={dates}
+          selected={date}
+          onSelect={onDateChange}
+          levels={levels}
+          settled={week.status !== "loading"}
+          events={events}
+        />
       ) : null}
       {shown ? (
         <HeroCard
@@ -75,6 +92,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           save={save}
           onOpenMoon={onOpenMoon}
           onOpenGuide={onOpenGuide}
+          milkyWayNext={milkyWayNext}
         />
       ) : (
         <p className="calm">

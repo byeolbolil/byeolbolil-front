@@ -231,6 +231,18 @@ const waitFieldError = (page, text) =>
 const PLACE = ".bb .place-view .nights"
 const LIST = ".bb .side .nights"
 
+/** 녹화한 시각의 "오늘 밤". 앱처럼 새벽 4시 전이면 전날이다 */
+function tapeTonight() {
+  const kst = new Date(tape.recordedAt.getTime() + 9 * 3600_000)
+  if (kst.getUTCHours() < 4) kst.setUTCDate(kst.getUTCDate() - 1)
+  return kst.toISOString().slice(0, 10)
+}
+function addDays(date, days) {
+  const day = new Date(`${date}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
 const scenarios = {
   /** 시트는 뒤로 가기로 닫히고, 닫은 뒤에는 뒤로 가기가 헛돌지 않는다 */
   async back(browser, kind) {
@@ -457,6 +469,83 @@ const scenarios = {
     check((await sheetCount(page)) === 0, "뒤로 가기로 닫힌다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
+  },
+
+  /**
+   * 두 주 안의 유성우는 목록 위에 한 줄로 알리고, 누르면 그 밤을 연다. 예보가 닿는 밤이면 후보 목록이 그 밤으로 바뀌고,
+   * 닿지 않으면 월령 달력이 그 날짜를 고른 채 열린다. 녹화한 날에는 두 주 안의 현상이 없을 수 있어서 현상 응답을 만들어 준다.
+   * 장소 카드에는 은하수 줄이 늘 있다(뜨지 않는 철에는 언제부터 다시 보이는지 적는다).
+   */
+  async skyEvents(browser, kind) {
+    const tonight = tapeTonight()
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const upcoming = (night, withinForecast) => ({
+      success: true,
+      status: 200,
+      data: {
+        startDate: tonight,
+        events: [
+          {
+            night,
+            withinForecast,
+            event: { id: "test-geminids", type: "METEOR_SHOWER", name: "쌍둥이자리 유성우", peak: `${addDays(night, 1)}T00:00:00+09:00`, zhr: 150 },
+          },
+        ],
+      },
+    })
+    const near = addDays(tonight, 2)
+    const nearSetup = async (context) => {
+      await context.route("**/api/v1/recommendations/events**", (route) => route.fulfill({ json: upcoming(near, true), headers: cors }))
+      // 밤 고르기의 그 밤 칸에도 현상을 붙인다
+      await context.route(/\/api\/v1\/recommendations\/nights(\?|$)/, async (route) => {
+        const body = await tape.json(route)
+        for (const night of body?.data?.nights ?? []) {
+          if (night.date === near) night.events = [upcoming(near, true).data.events[0].event]
+        }
+        await route.fulfill({ json: body, headers: cors })
+      })
+    }
+    {
+      const { context, page, errors } = await open(browser, kind, { setup: nearSetup })
+      const notice = page.locator(".bb .event-notice")
+      await notice.waitFor({ timeout: 30_000 })
+      const text = await notice.innerText()
+      check(text.includes("쌍둥이자리 유성우") && text.includes("이상적인 하늘에서 시간당 150개"), `목록 위에 다가오는 유성우를 알린다: ${text.replace(/\n/g, " ")}`)
+      check((await page.locator(`${LIST} button`).nth(2).getAttribute("data-event")) !== null, "그 밤의 날짜 칸에 현상 표시가 있다")
+      // 하늘 등급 칸("은하수가 보이는 하늘")과 헷갈리지 않게 은하수 줄의 문구로 찾는다. 뜨지 않는 철이면 다시 보이는 날을 기다린다
+      const milkyWay = page.locator(".bb .place-view .quick li", { hasText: /^은하수(는 안 떠요| 보여요)/ })
+      await page
+        .waitForFunction(() => /다시 보여요|보여요\n/.test(document.querySelector(".bb .place-view .quick")?.textContent ?? ""), null, { timeout: 10_000 })
+        .catch(() => {})
+      const milkyWayText = (await milkyWay.count()) > 0 ? (await milkyWay.first().innerText()).replace(/\n/g, " ") : ""
+      check(/^은하수 보여요 |^은하수는 안 떠요 .*다시 보여요$/.test(milkyWayText), `장소 카드에 은하수 줄이 있다: ${milkyWayText}`)
+      const expected = await nightAt(page, LIST, 2)
+      await notice.click()
+      await settle(page, 2500)
+      check((await pressedNight(page, LIST)) === expected, `안내를 누르면 후보 목록이 그 밤(${expected})으로 바뀐다: ${await pressedNight(page, LIST)}`)
+      check((await sheetCount(page)) === 0, "예보가 닿는 밤이라 달력은 열지 않는다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+
+    const far = addDays(tonight, 10)
+    const farSetup = (context) =>
+      context.route("**/api/v1/recommendations/events**", (route) => route.fulfill({ json: upcoming(far, false), headers: cors }))
+    {
+      const { context, page, errors } = await open(browser, kind, { setup: farSetup })
+      const notice = page.locator(".bb .event-notice")
+      await notice.waitFor({ timeout: 30_000 })
+      await notice.click()
+      await page.waitForSelector(".bb .mc-grid")
+      const [, m, d] = far.split("-").map(Number)
+      const pressed = await page.locator(".bb .mc-grid button[aria-pressed=\"true\"]").getAttribute("aria-label")
+      check(pressed?.startsWith(`${m}월 ${d}일`) === true, `예보가 닿지 않는 밤은 월령 달력이 그 날짜를 고른 채 열린다: ${pressed}`)
+      await page.goBack()
+      await settle(page, 600)
+      check((await sheetCount(page)) === 0, "뒤로 가기로 달력이 닫힌다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 
   /** 닉네임을 바꾸면 머리의 이름이 바로 달라지고, 새로 고쳐도 남는다. 규칙에 어긋나거나 남이 쓰는 닉네임은 보내지 않는다 */

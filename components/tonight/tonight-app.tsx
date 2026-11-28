@@ -10,10 +10,12 @@ import type { PickedPlace } from "@/lib/tonight/geocode"
 import { isUnsavedCustom, joinParts, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
 import { ORIGIN_NAME_MAX, originLabel, resolveOrigin, roundCoordinate, toNightQuery, type Coordinates } from "@/lib/tonight/settings"
 import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
+import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { useAreaName } from "@/lib/tonight/use-area-name"
 import { useSkyAt } from "@/lib/tonight/use-sky-at"
+import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
@@ -28,6 +30,7 @@ import {
   ChevronIcon,
   CloseIcon,
   MapTabIcon,
+  MeteorIcon,
   PinIcon,
   SettingsIcon,
   TonightTabIcon,
@@ -229,6 +232,8 @@ export function TonightApp() {
     () => nightLevels(nightSummary.summary, night.stale ? null : data),
     [nightSummary.summary, night.stale, data],
   )
+  // 밤 고르기의 칸에 붙일 유성우와 월식. 밤 요약에 이름만 온다
+  const nightEvents = useMemo(() => eventNames(nightSummary.summary?.nights ?? []), [nightSummary.summary])
   /** 내 장소가 바뀌면 후보가 달라지므로 추천과 밤마다의 등급을 함께 다시 받는다 */
   const reloadNights = () => {
     night.reload()
@@ -568,7 +573,19 @@ export function TonightApp() {
   const openOrigin = useCallback(() => showSheet("origin"), [showSheet])
   const openSources = useCallback(() => showSheet("sources"), [showSheet])
   const openGuide = useCallback(() => showSheet("guide"), [showSheet])
-  const openMoon = useCallback(() => showSheet("moon"), [showSheet])
+  // 월령 달력을 열 때 먼저 고를 밤. 목록 화면의 현상 안내에서 예보가 닿지 않는 밤을 누르면 그 날짜로 연다
+  const [moonDate, setMoonDate] = useState<string | null>(null)
+  const openMoon = useCallback(() => {
+    setMoonDate(null)
+    showSheet("moon")
+  }, [showSheet])
+  const openMoonAt = useCallback(
+    (date: string) => {
+      setMoonDate(date)
+      showSheet("moon")
+    },
+    [showSheet],
+  )
   const closeSheet = useCallback(() => showSheet(null), [showSheet])
 
   /** 장소 카드에 붙이는 저장 버튼 */
@@ -643,16 +660,32 @@ export function TonightApp() {
       ? { position: { lat: roundCoordinate(origin.lat), lon: roundCoordinate(origin.lon) }, name: originText }
       : { position: { lat: 36.5, lon: 127.8 }, name: "남한 가운데쯤" }
 
+  // 두 주 안의 유성우나 월식. 출발지(1km로 줄여서)에서 본 값을 받고, 출발지가 없으면 자리 없이 받는다
+  const upcoming = useUpcomingEvents(
+    origin ? { lat: roundCoordinate(origin.lat), lon: roundCoordinate(origin.lon) } : null,
+    ready && tonightDate !== null,
+  )
+  const notice = tonightDate ? nextNotice(upcoming, tonightDate) : null
+  const openEvent = (item: UpcomingEvent) => {
+    // 예보가 닿는 밤이면 그 밤의 후보를, 아니면 월령 달력의 그 날짜를 연다
+    if (item.withinForecast && dates.includes(item.night)) openNight(item.night)
+    else openMoonAt(item.night)
+  }
+
   // 후보 목록의 밤 고르기. 오늘 밤 탭의 목록 위에 둔다
   const nightPicker =
     dates.length > 0 && shownDate ? (
-      <NightPicker
-        dates={dates}
-        selected={shownDate}
-        onSelect={selectDate}
-        levels={levels}
-        settled={nightSummary.summary !== null}
-      />
+      <>
+        {notice ? <EventNotice item={notice} onOpen={() => openEvent(notice)} /> : null}
+        <NightPicker
+          dates={dates}
+          selected={shownDate}
+          onSelect={selectDate}
+          levels={levels}
+          settled={nightSummary.summary !== null}
+          events={nightEvents}
+        />
+      </>
     ) : null
 
   const mapTab = (
@@ -668,6 +701,7 @@ export function TonightApp() {
           onSelect={selectDate}
           levels={levels}
           settled={nightSummary.summary !== null}
+          events={nightEvents}
         />
       ) : null}
       <MapPanel
@@ -905,6 +939,7 @@ export function TonightApp() {
           position={moonBasis.position}
           placeName={moonBasis.name}
           forecastDates={dates}
+          initialDate={moonDate}
           onOpenNight={openNight}
           onClose={closeSheet}
         />
@@ -973,5 +1008,24 @@ export function TonightApp() {
         />
       ) : null}
     </div>
+  )
+}
+
+/**
+ * 목록 화면 위의 한 줄. 두 주 안에 유성우나 월식이 있으면 이름과 밤을 알리고, 누르면 그 밤을 연다.
+ * ZHR은 이상적인 하늘의 값이라고 붙여 그대로 적는다. 실제로 보일 수를 셈하지 않는다(백엔드 docs/SCORING.md).
+ */
+function EventNotice({ item, onOpen }: { item: UpcomingEvent; onOpen: () => void }) {
+  return (
+    <button type="button" className="event-notice" onClick={onOpen}>
+      <MeteorIcon />
+      <span>
+        <b>
+          {item.event.name} · {eventNightName(item.night)}
+        </b>
+        {item.event.zhr !== undefined ? <small>{zhrText(item.event.zhr)}</small> : null}
+      </span>
+      <ChevronIcon />
+    </button>
   )
 }
