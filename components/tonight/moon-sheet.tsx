@@ -14,7 +14,9 @@ import {
   type NightFrame,
 } from "@/lib/tonight/moon-calendar"
 import type { Coordinates } from "@/lib/tonight/settings"
+import { eventFact, milkyWayFact } from "@/lib/tonight/sky-events"
 import { MoonPhase } from "./gauges"
+import { MeteorIcon, MilkyWayIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface MoonSheetProps {
@@ -24,6 +26,8 @@ interface MoonSheetProps {
   placeName: string
   /** 예보가 있는 밤. 이 밤을 고르면 그 밤의 예보로 가는 버튼을 보여 준다 */
   forecastDates: readonly string[]
+  /** 먼저 고를 밤. 목록 화면의 현상 안내에서 예보가 닿지 않는 밤을 눌렀을 때 그 날짜다. 없으면 오늘 밤이다 */
+  initialDate?: string | null
   onOpenNight: (date: string) => void
   onClose: () => void
 }
@@ -37,9 +41,9 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"]
  * 띠는 하늘이 어두운 동안 옅은 달빛 색으로, 그 가운데 달이 없는 동안 푸른빛으로 칠해서, 얼마나 길게와 언제를 함께 보여 준다.
  * 칸을 누르면 아래에 그 밤의 달 없는 구간과 달이 뜨고 지는 시각을 적는다. 날씨는 보지 않는다.
  */
-export function MoonSheet({ position, placeName, forecastDates, onOpenNight, onClose }: MoonSheetProps) {
+export function MoonSheet({ position, placeName, forecastDates, initialDate = null, onOpenNight, onClose }: MoonSheetProps) {
   const [state, setState] = useState<State>({ status: "loading" })
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initialDate)
   const { lat, lon } = position
 
   useEffect(() => {
@@ -58,7 +62,9 @@ export function MoonSheet({ position, placeName, forecastDates, onOpenNight, onC
       {state.status === "ready" && state.calendar.nights.length > 0 ? (
         <Calendar
           calendar={state.calendar}
-          selected={selected ?? state.calendar.nights[0].date}
+          selected={
+            selected && state.calendar.nights.some((item) => item.date === selected) ? selected : state.calendar.nights[0].date
+          }
           onSelect={setSelected}
           placeName={placeName}
           forecastDates={forecastDates}
@@ -91,6 +97,9 @@ function Calendar({
   const night = nights.find((item) => item.date === selected) ?? nights[0]
   const spans = moonlessSpansText(night)
   const moonTimes = moonTimesText(night.moon)
+  // 달력은 하늘 밝기를 모르므로 은하수 줄을 숨기지 않는다. 다시 보이는 날은 달력 응답이 함께 준다
+  const milkyWay = milkyWayFact(night, calendar.milkyWayNextDate)
+  const events = (night.events ?? []).map((event) => ({ id: event.id, ...eventFact(event) }))
 
   return (
     <div className="moon-cal">
@@ -111,17 +120,27 @@ function Calendar({
               // 달이 바뀌는 날과 첫 칸에만 몇 월인지 적는다
               const label = day === 1 || cell.date === startDate ? `${month}/${day}` : String(day)
               const minutes = durationText(cell.moonlessMinutes)
+              const names = (cell.events ?? []).map((event) => event.name)
               return (
                 <button
                   key={cell.date}
                   type="button"
                   aria-pressed={cell.date === night.date}
-                  aria-label={`${calendarNightName(cell.date, startDate)}, ${moonPhaseName(cell.moon)}, ${
-                    minutes ? `달 없이 ${minutes}` : "밤새 달이 떠 있어요"
-                  }`}
+                  aria-label={[
+                    calendarNightName(cell.date, startDate),
+                    moonPhaseName(cell.moon),
+                    minutes ? `달 없이 ${minutes}` : "밤새 달이 떠 있어요",
+                    ...names,
+                  ].join(", ")}
                   data-today={cell.date === startDate ? "1" : undefined}
+                  data-event={names.length > 0 ? "" : undefined}
                   onClick={() => onSelect(cell.date)}
                 >
+                  {names.length > 0 ? (
+                    <span className="nt-event" aria-hidden="true">
+                      <MeteorIcon />
+                    </span>
+                  ) : null}
                   <span className="mc-day">{label}</span>
                   <MoonPhase moon={cell.moon} brightness={0} up size={30} />
                   <NightStrip night={cell} frame={frame} />
@@ -156,6 +175,22 @@ function Calendar({
           <MoonPhase moon={night.moon} brightness={0} up size={28} />
           <span>{[moonPhaseName(night.moon), moonTimes].filter(Boolean).join(" · ")}</span>
         </div>
+        {events.map((event) => (
+          <div className="mc-moon mc-event" key={event.id}>
+            <MeteorIcon />
+            <span>
+              <b>{event.title}</b> · {event.detail}
+            </span>
+          </div>
+        ))}
+        {milkyWay ? (
+          <div className="mc-moon">
+            <MilkyWayIcon />
+            <span>
+              {milkyWay.title} · {milkyWay.detail}
+            </span>
+          </div>
+        ) : null}
         {forecastDates.includes(night.date) ? (
           <button type="button" className="btn" onClick={() => onOpenNight(night.date)}>
             이 밤 예보 보기

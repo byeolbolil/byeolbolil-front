@@ -1,7 +1,7 @@
 import { nightName, nightTabLabel, shortDate } from "@/lib/tonight/time"
 import type { RecommendationLevel } from "@/lib/tonight/types"
 import { levelStars, levelText } from "@/lib/tonight/wording"
-import { CloudIcon, StarIcon } from "./icons"
+import { CloudIcon, MeteorIcon, StarIcon } from "./icons"
 
 interface NightPickerProps {
   /** 고를 수 있는 날짜들. 첫 번째가 오늘 밤이다 */
@@ -17,13 +17,15 @@ interface NightPickerProps {
    * 칸 모양은 장소 화면의 날짜 칸(그 장소의 일곱 밤, 별)과 같고, 아래 줄이 말하는 것이 달라서 둘이 구분된다
    */
   counts?: ReadonlyMap<string, number>
+  /** 밤마다 보라고 권하는 유성우와 월식의 이름. 현상이 없는 밤은 들어 있지 않다. 칸의 모서리에 작게 표시한다 */
+  events?: ReadonlyMap<string, readonly string[]>
 }
 
 /**
  * 어느 밤을 볼지 고른다. 오늘 밤부터 7일이다. 칸마다 밤의 이름 아래에 날짜를 적고, 그 밤에 가장 좋은 곳의 등급을
  * 별의 수로(별 보기 어려운 밤은 구름으로) 그려서 눌러 보기 전에 어느 밤이 좋은지 알 수 있게 한다.
  */
-export function NightPicker({ dates, selected, onSelect, levels, settled, counts }: NightPickerProps) {
+export function NightPicker({ dates, selected, onSelect, levels, settled, counts, events }: NightPickerProps) {
   const tonight = dates[0]
   return (
     <div className={counts ? "nights night-counts" : "nights"} role="group" aria-label={counts ? "후보를 볼 밤" : "이 장소의 밤"}>
@@ -41,18 +43,25 @@ export function NightPicker({ dates, selected, onSelect, levels, settled, counts
             : settled
               ? "정보 없음"
               : null
-        const label = [`${nightName(date, tonight)} ${spokenDate(date)}`, summary].filter(Boolean).join(", ")
+        const names = events?.get(date)
+        const label = [`${nightName(date, tonight)} ${spokenDate(date)}`, summary, ...(names ?? [])].filter(Boolean).join(", ")
         return (
           <button
             key={date}
             type="button"
             data-level={level ?? "NONE"}
             data-count={count}
+            data-event={names ? "" : undefined}
             aria-pressed={date === selected}
             aria-label={label}
             title={label}
             onClick={() => onSelect(date)}
           >
+            {names ? (
+              <span className="nt-event" aria-hidden="true">
+                <MeteorIcon />
+              </span>
+            ) : null}
             <span className="nt-name">{nightTabLabel(date, tonight)}</span>
             <span className="nt-date">{shortDate(date)}</span>
             <span className="nt-mark" aria-hidden="true">

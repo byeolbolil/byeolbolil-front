@@ -61,6 +61,26 @@ export function SkyIcon() {
   )
 }
 
+/** 은하수. 비스듬한 띠와 그 안의 별 몇 개 */
+export function MilkyWayIcon() {
+  return (
+    <svg {...STROKE}>
+      <path d="M3 17c4-1 6-4 9-7s5-5 9-6M3 20c5-1 8-4 11-7s5-4 7-4.5" />
+      <path d="M9 12.5h.01M14 9h.01M16.5 12h.01" strokeWidth={2.6} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** 별똥별. 유성우와 월식 같은 날짜가 정해진 현상에 쓴다 */
+export function MeteorIcon() {
+  return (
+    <svg {...STROKE} strokeLinecap="round">
+      <path d="M4 4l9 9M7 3l6 6M3 8l5 5" opacity={0.55} />
+      <circle cx="16.5" cy="16.5" r="3.2" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export function ChevronIcon() {
   return (
     <svg {...STROKE} strokeWidth={2}>

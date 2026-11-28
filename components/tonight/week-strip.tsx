@@ -6,7 +6,7 @@ import type { NightHour } from "@/lib/tonight/types"
 import { dayLabel, type WeekNight } from "@/lib/tonight/week"
 import { levelStars, levelText, noteText } from "@/lib/tonight/wording"
 import { MoonPhase } from "./gauges"
-import { CloudIcon, StarIcon } from "./icons"
+import { CloudIcon, MeteorIcon, StarIcon } from "./icons"
 
 interface WeekStripProps {
   /** 오늘 밤부터 7일의 날짜 */
@@ -40,16 +40,23 @@ export function WeekStrip({ dates, nights, tonight, selected, onSelect }: WeekSt
           )
         }
         const stars = levelStars(night.level)
+        const names = (night.events ?? []).map((event) => event.name)
         return (
           <button
             key={date}
             type="button"
             className="wk"
             data-level={night.level}
+            data-event={names.length > 0 ? "" : undefined}
             aria-pressed={selected === date}
-            aria-label={`${nightName(date, tonight)}, ${levelText(night.level)}`}
+            aria-label={[nightName(date, tonight), levelText(night.level), ...names].join(", ")}
             onClick={() => onSelect(date)}
           >
+            {names.length > 0 ? (
+              <span className="nt-event" aria-hidden="true">
+                <MeteorIcon />
+              </span>
+            ) : null}
             <span className="wk-day">{label}</span>
             <span className="wk-mark" aria-hidden="true">
               {stars === 0 ? <CloudIcon /> : Array.from({ length: stars }, (_, index) => <StarIcon key={index} filled />)}

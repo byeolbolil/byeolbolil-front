@@ -171,6 +171,21 @@
     button[aria-pressed="true"] .nt-name {
       font-weight: 600;
     }
+    button[data-event] {
+      position: relative;
+    }
+  }
+  /* 유성우나 월식이 있는 밤. 등급 표시를 가리지 않게 칸의 오른쪽 위에 작게 둔다 */
+  .nt-event {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    display: flex;
+    color: var(--star);
+  }
+  .nt-event svg {
+    width: 9px;
+    height: 9px;
   }
   .nt-name {
     font-size: 13px;
@@ -500,6 +515,10 @@
     color: var(--ink);
     font-weight: 600;
     border-bottom-color: var(--star);
+  }
+  /* 유성우와 월식은 문장이 길어서 한 줄을 다 쓴다 */
+  .quick li.event {
+    grid-column: 1 / -1;
   }
   .quick li {
     display: flex;
@@ -3533,6 +3552,69 @@
   gap: 6px;
   margin-top: 4px;
   font-size: 13px;
+  color: var(--ink-3);
+}
+.bb .wk[data-event],
+.bb .mc-row button[data-event] {
+  position: relative;
+}
+/* 달력 상세의 은하수와 현상 줄. 달 그림과 같은 크기로 아이콘을 맞춘다 */
+.bb .mc-moon > svg {
+  width: 28px;
+  height: 18px;
+  flex: none;
+  color: var(--ink-2);
+}
+.bb .mc-event > svg {
+  color: var(--star);
+}
+.bb .mc-event b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* 목록 위의 유성우, 월식 안내. 누르면 그 밤을 연다 */
+.bb .event-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: var(--night-2);
+  color: var(--ink-2);
+  padding: 10px 12px;
+  margin: 0 0 8px;
+  text-align: left;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.bb .event-notice > svg:first-child {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--star);
+}
+.bb .event-notice > svg:last-child {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-left: auto;
+  transform: rotate(-90deg);
+  color: var(--ink-3);
+}
+.bb .event-notice span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.bb .event-notice b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bb .event-notice small {
+  font-size: 12px;
   color: var(--ink-3);
 }
 .bb .mc-detail .btn {
