@@ -29,7 +29,7 @@ export function Header() {
     <header className="border-b border-border">
       <div className="container mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
         <Link href="/" className="flex items-center hover:opacity-80">
-          <img src="/icons/wordmark.svg" alt="별볼일" width={72} height={25} className="block h-[25px] w-auto" />
+          <img src="/icons/wordmark.svg" alt="별볼일" width={97} height={34} className="block h-[34px] w-auto" />
         </Link>
         {isAuthenticated && user?.nickname ? (
           <div className="flex items-center gap-4">
