@@ -179,7 +179,7 @@ export function TonightApp() {
   const [welcome, setWelcome] = useState(false)
   /** 닉네임 시트를 처음 정하는 모양(기본 닉네임 그대로 시작할 수 있는)으로 열었는지 */
   const [nicknameWelcome, setNicknameWelcome] = useState(false)
-  /** 첫 닉네임 시트에 밀려 미룬, 고른 위치 저장. 시트를 닫으면 이어서 연다 */
+  /** 첫 닉네임 시트에 밀려 미룬 일(고른 위치 저장, 후기). 시트를 닫으면 이어서 연다 */
   const afterWelcome = useRef<AfterLogin | null>(null)
   // 소셜 회원은 제공자에 다시 로그인한 뒤 서버가 ?withdrawn=1이나 ?withdrawal=failed를 붙여 첫 화면으로 돌려보낸다
   useEffect(() => {
@@ -519,8 +519,9 @@ export function TonightApp() {
     if (!resumed || isInitializing) return
     setResumed(null)
     if (!isAuthenticated) return
-    // 첫 닉네임 시트와 저장 시트가 겹치지 않게, 고른 위치 저장은 닉네임을 정한 뒤로 미룬다
-    if (welcome && resumed.kind === "savePick") {
+    // 첫 닉네임 시트와 겹치지 않게, 시트를 여는 일(고른 위치 저장, 후기)은 닉네임을 정한 뒤로 미룬다.
+    // 후기 시트는 닉네임과 함께 보이므로 닉네임을 먼저 정해야 하기도 하다
+    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report")) {
       afterWelcome.current = resumed
       void continueAfterLogin({ kind: "none" })
     } else {
@@ -543,6 +544,10 @@ export function TonightApp() {
     setNicknameWelcome(false)
     const after = afterWelcome.current
     afterWelcome.current = null
+    if (after?.kind === "report") {
+      openReport(after)
+      return
+    }
     showSheet(after?.kind === "savePick" ? "save" : null)
   }
   /** 소셜 로그인으로 떠나기 직전에 보던 것과 하려던 일을 남긴다 */

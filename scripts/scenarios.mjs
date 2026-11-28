@@ -105,7 +105,11 @@ async function cloudLayer(page) {
  * `loggedIn`이면 저장된 로그인이 있는 사람으로 시작한다. 재발급은 서버처럼 리프레시 토큰을 한 번 쓰면 바꾸므로,
  * 앞 재발급이 끝나기 전에 온 재발급은 옛 토큰을 들고 온 것으로 보고 401로 답한다.
  */
-function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO", withdrawal = "ok" }) {
+/**
+ * 회원 API를 흉내 낸다. `socialSignup`이면 소셜 로그인 버튼이 곧 가입이 되어, 서버가 로그인시키고
+ * 콜백으로 welcome=1을 붙여 돌려보낸 것처럼 한다.
+ */
+function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO", withdrawal = "ok", socialSignup = false }) {
   const server = { nickname, loggedIn, patches: [], registers: [], codes: [], reissues: 0, rejected: 0, withdrawals: [], password: "password1!", failures: 0, resetCodes: [] }
   let rotating = false
   const cors = {
@@ -199,6 +203,10 @@ function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO"
       return json(route, { authorizationUrl: `/oauth2/authorization/${provider.toLowerCase()}?withdraw=scenarios-ticket` })
     })
     await context.route("**/oauth2/authorization/**", (route) => {
+      if (socialSignup && !route.request().url().includes("withdraw=")) {
+        server.loggedIn = true
+        return route.fulfill({ status: 302, headers: { location: `${BASE}/oauth/callback?welcome=1` } })
+      }
       server.withdrawals.push(route.request().url())
       if (withdrawal === "ok") server.loggedIn = false
       const back = withdrawal === "ok" ? "/?withdrawn=1" : "/?withdrawal=failed"
@@ -1005,6 +1013,35 @@ const scenarios = {
     await sheet.getByRole("button", { name: "지우기" }).click()
     await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .spot-reports .report-list li").length === 1, null, { timeout: 5_000 }).catch(() => {})
     check(reports.server.deletes.length === 1 && (await items.count()) === 1, "지우면 장소 화면에서도 빠진다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 로그인하지 않고 '다녀왔어요'를 눌러 소셜로 처음 가입하면, 돌아와서 닉네임 시트가 먼저 뜨고 닫으면 후기 시트가 이어서 열린다.
+   * 닉네임 시트가 후기 시트를 덮어써서 후기 시트가 끝내 열리지 않던 버그를 다시 밟는다.
+   */
+  async reportWelcome(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기4821", loggedIn: false, socialSignup: true })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기4821" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const section = page.locator(".bb .place-view .spot-reports")
+    await section.waitFor({ timeout: 15_000 })
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.locator('[data-provider="kakao"]').click()
+
+    const input = page.locator(".bb .sheet #nickname")
+    await input.waitFor({ timeout: 90_000 })
+    check((await input.inputValue()) === "별지기4821", "처음 가입했으면 닉네임 시트가 먼저 뜬다")
+    await sheet.getByRole("button", { name: "이대로 시작" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet")?.textContent?.includes("언제 다녀왔나요?"), null, { timeout: 5_000 }).catch(() => {})
+    check((await sheet.innerText().catch(() => "")).includes("언제 다녀왔나요?"), "닉네임을 정하면 후기 시트가 이어서 열린다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
