@@ -51,7 +51,7 @@
     img {
       display: block;
       width: auto;
-      height: 25px;
+      height: 30px;
     }
   }
   .where {
@@ -3705,6 +3705,9 @@
   }
   .bb .top .brand {
     margin-right: 10px;
+    img {
+      height: 34px;
+    }
   }
 }
 
