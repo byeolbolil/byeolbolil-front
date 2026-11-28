@@ -755,6 +755,34 @@
     max-width: 62ch;
   }
 
+  /* 편의 정보: 화장실, 주차, 밤샘을 아이콘 없이 짧은 줄로 적는다. 확인하지 못한 항목은 줄이 없다 */
+  .about-amenities {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--night-2);
+    border-radius: 14px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .about-amenities > div {
+    display: flex;
+    gap: 12px;
+  }
+  .about-amenities dt {
+    flex: none;
+    width: 3.2em;
+    color: var(--ink-3);
+  }
+  .about-amenities dd {
+    margin: 0;
+    min-width: 0;
+    color: var(--ink);
+  }
+  .about-amenities > p {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
   /* 가기 전에 알 것: 가는 법, 주의 사항, 서서 보는 자리를 한 판에 줄로 나눠 적는다 */
   .about-facts {
     list-style: none;

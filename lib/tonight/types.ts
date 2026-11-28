@@ -3,6 +3,7 @@
  * 백엔드 `NightRecommendationResponse`와 같은 모양이다. 값이 없으면 필드가 빠진다(null이 아니다).
  */
 
+import type { PlaceAmenities } from "./amenities"
 import type { MilkyWay, SkyEvent } from "./sky-events"
 
 export type PlaceType = "SPOT" | "BOOKMARK"
@@ -82,6 +83,8 @@ export interface NightPlace {
   points?: { name: string; access: string; latitude?: number; longitude?: number }[]
   /** 이 명소에서 별을 본 유튜브 영상. 찾지 못한 곳에는 없다. 쓰기 전에 safeVideos로 거른다 */
   videos?: { title: string; channel: string; url: string; thumbnailUrl: string; shortForm: boolean }[]
+  /** 화장실, 주차, 밤샘. 확인한 항목만 있고 하나도 없으면 값 자체가 없다. 쓰기 전에 safeAmenities로 거른다 */
+  amenities?: PlaceAmenities
   level: RecommendationLevel
   pattern: NightPattern
   notes: NightNote[]
