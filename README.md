@@ -83,7 +83,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면에서 관측 후기를 남기고 고치고 지우기(로그인과 회원,
 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을
 고르고 크게 보고 신고하기, 내 장비 묶음 관리(사진 저장소도 브라우저 안에서 흉내 내고, 사진은 `scripts/fixtures/star-photo.jpg`,
-영상은 그 자리에서 녹화한 것을 쓴다),
+영상은 그 자리에서 녹화한 MP4에 촬영 위치를 넣어 올린 파일에서 지워졌는지 본다),
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
 `--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, gearSets, shortNight)으로 하나만 돌릴 수 있다.
 

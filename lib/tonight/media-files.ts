@@ -4,6 +4,7 @@
  * 사진: 줄이기 전에 촬영 정보(EXIF)를 읽고, 긴 변 2048px JPEG와 긴 변 480px 작은 사진으로 다시 그린다. 캔버스로 다시
  * 저장하므로 위치 정보를 포함한 EXIF가 모두 빠진다. 촬영 정보는 따로 읽어 서버에 보낸다.
  * 영상: 서버가 변환하지 않으므로 이 브라우저에서 실제로 재생되는지 시험하고, 첫 화면을 떠서 작은 사진으로 쓴다.
+ * 원본을 올리되 파일 안의 위치 상자는 지운다(video-location.ts). 지우지 못하면 올리지 않는다.
  */
 import {
   PHOTO_LONG_EDGE,
@@ -19,10 +20,11 @@ import {
   type MediaKind,
   type ShotInfo,
 } from "./media"
+import { stripVideoLocation } from "./video-location"
 
 export interface PreparedMedia {
   kind: MediaKind
-  /** 올릴 본 파일. 사진은 다시 저장한 JPEG, 영상은 고른 원본 */
+  /** 올릴 본 파일. 사진은 다시 저장한 JPEG, 영상은 위치 상자만 지운 원본 */
   main: Blob
   contentType: string
   /** 목록용 작은 사진. 영상이면 첫 화면 */
@@ -194,9 +196,15 @@ export async function prepareVideo(file: File): Promise<PreparedMedia> {
     video.currentTime = 0
     await seeked
     const poster = await drawJpeg(video, THUMB_LONG_EDGE, THUMB_MAX_BYTES)
+    let main: Blob
+    try {
+      main = await stripVideoLocation(file)
+    } catch {
+      throw new MediaProblem(VIDEO_PROBLEM_TEXT.location)
+    }
     return {
       kind: "VIDEO",
-      main: file,
+      main,
       contentType,
       thumb: poster.blob,
       width: video.videoWidth,

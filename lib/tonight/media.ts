@@ -169,7 +169,7 @@ export function matchingGear(shot: ShotInfo | null, saved: readonly GearSet[]): 
   )
 }
 
-export type VideoProblem = "type" | "size" | "long" | "unplayable"
+export type VideoProblem = "type" | "size" | "long" | "unplayable" | "location"
 
 /** 올리기 전에 볼 영상의 문제. 재생 시험은 media-files.ts가 따로 한다 */
 export function videoProblem(type: string, size: number, durationSeconds: number | null): VideoProblem | null {
@@ -184,6 +184,7 @@ export const VIDEO_PROBLEM_TEXT: Record<VideoProblem, string> = {
   size: "영상은 50MB까지 올릴 수 있어요.",
   long: "영상은 30초까지 올릴 수 있어요. 잘라서 다시 골라 주세요.",
   unplayable: "이 영상은 브라우저에서 재생되지 않아요. 호환 형식(H.264 MP4)으로 다시 저장해서 골라 주세요.",
+  location: "영상의 위치 정보를 지우지 못해 올리지 않았어요. 다른 앱으로 다시 저장해서 골라 주세요.",
 }
 
 export const PHOTO_UNREADABLE_TEXT = "이 사진은 브라우저에서 열 수 없어요. JPEG로 저장해서 다시 골라 주세요."

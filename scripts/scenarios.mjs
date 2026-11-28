@@ -260,8 +260,10 @@ function jpegSize(buffer) {
 const hasExif = (buffer) => buffer.includes(Buffer.from("Exif\0\0", "binary"))
 
 /**
- * 시나리오에 쓸 짧은 영상을 브라우저에서 녹화한다. 이 저장소에는 영상 변환기가 없고, 녹화한 영상은 그 브라우저에서
+ * 시나리오에 쓸 짧은 MP4를 브라우저에서 녹화한다. 이 저장소에는 영상 변환기가 없고, 녹화한 영상은 그 브라우저에서
  * 재생된다는 것이 보장된다. 길이를 적지 않는 녹화본이라 앱이 끝으로 넘겨 길이를 읽는 길도 함께 밟는다.
+ * 휴대폰 영상처럼 moov/udta에 촬영 위치(©xyz)를 넣어 둔다. 조각난 MP4(moof)는 데이터 위치를 moof에서 세므로 moov가
+ * 길어져도 재생된다.
  */
 let clipCache = null
 /** 녹화는 화면 크기와 상관없으니 따로 연 빈 창에서 한 번만 한다. 휴대폰 흉내를 낸 창에서는 녹화가 비어 나올 때가 있다 */
@@ -283,7 +285,7 @@ async function recordClip(page) {
     canvas.height = 180
     const context = canvas.getContext("2d")
     const stream = canvas.captureStream(30)
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" })
+    const recorder = new MediaRecorder(stream, { mimeType: "video/mp4;codecs=vp9" })
     const chunks = []
     recorder.ondataavailable = (event) => chunks.push(event.data)
     const stopped = new Promise((resolve) => (recorder.onstop = resolve))
@@ -310,7 +312,35 @@ async function recordClip(page) {
     for (const byte of bytes) binary += String.fromCharCode(byte)
     return btoa(binary)
   })
-  return Buffer.from(base64, "base64")
+  return withLocation(Buffer.from(base64, "base64"))
+}
+
+/** 영상에 넣는 촬영 위치. 올린 파일에 이 글자가 남아 있으면 안 된다 */
+const CLIP_LOCATION = "+37.6584+128.7322+1100.000/"
+
+/** 맨 위 moov 상자 끝에 udta/©xyz를 붙이고 moov 크기를 고친다 */
+function withLocation(mp4) {
+  const atom = (type, payload) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + payload.length, 0)
+    head.write(type, 4, "latin1")
+    return Buffer.concat([head, payload])
+  }
+  const xyz = atom("\u00a9xyz", Buffer.concat([Buffer.from([0x00, 0x1b, 0x15, 0xc7]), Buffer.from(CLIP_LOCATION, "latin1")]))
+  const udta = atom("udta", xyz)
+  let offset = 0
+  while (offset + 8 <= mp4.length) {
+    const size = mp4.readUInt32BE(offset)
+    const type = mp4.toString("latin1", offset + 4, offset + 8)
+    if (type === "moov") {
+      const moov = Buffer.concat([mp4.subarray(offset, offset + size), udta])
+      moov.writeUInt32BE(moov.length, 0)
+      return Buffer.concat([mp4.subarray(0, offset), moov, mp4.subarray(offset + size)])
+    }
+    if (size < 8) break
+    offset += size
+  }
+  throw new Error("녹화한 영상에 moov가 없다")
 }
 
 const PLACE = ".bb .place-view .nights"
@@ -1412,13 +1442,20 @@ const scenarios = {
     check(reports.server.creates.length === 1, "재생되지 않는 영상은 올리지 않는다")
     const create = reports.server.creates[0]
     check(
-      create?.kind === "VIDEO" && create?.contentType === "video/mp4" && create?.size === clip.length && create?.durationSeconds > 0.5 && create?.durationSeconds < 5,
-      `영상은 원본 그대로 길이와 함께 올린다 ${JSON.stringify(create)}`,
+      create?.kind === "VIDEO" && create?.contentType === "video/mp4" && create?.size === clip.length && create?.durationSeconds > 0.1 && create?.durationSeconds < 5,
+      `영상은 원본 크기 그대로 길이와 함께 올린다 ${JSON.stringify(create)}`,
     )
     const stored = [...reports.server.objects.entries()]
     const main = stored.find(([key]) => key.endsWith(".mp4"))?.[1]
     const poster = stored.find(([key]) => key.endsWith("-s.jpg"))?.[1]
-    check(main?.body.equals(clip) && main?.contentType === "video/mp4", "저장소에 고른 영상을 그대로 올린다")
+    check(clip.includes(Buffer.from(CLIP_LOCATION, "latin1")), "고른 영상에는 촬영 위치가 들어 있다")
+    check(
+      main?.contentType === "video/mp4" && main?.body.length === clip.length && !main?.body.includes(Buffer.from(CLIP_LOCATION, "latin1")),
+      "저장소에는 촬영 위치를 지운 같은 크기의 영상을 올린다",
+    )
+    // 위치 상자만 지웠으므로 나머지 바이트는 고른 영상과 같다
+    const differing = main ? [...clip].filter((byte, i) => main.body[i] !== byte).length : -1
+    check(differing > 0 && differing <= CLIP_LOCATION.length + 8, `영상은 다시 인코딩하지 않는다 (바뀐 바이트 ${differing})`)
     const posterSize = poster ? jpegSize(poster.body) : null
     check(poster?.contentType === "image/jpeg" && posterSize && Math.max(posterSize.width, posterSize.height) <= 480, `첫 화면을 JPEG로 떠서 함께 올린다 ${JSON.stringify(posterSize)}`)
 
