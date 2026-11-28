@@ -28,6 +28,8 @@ interface HeroCardProps {
   onOpenMoon?: () => void
   /** 길찾기 옆의 별 사진 찍는 법. 갈 곳을 정한 뒤에 필요한 것이라 여기에 둔다 */
   onOpenGuide?: () => void
+  /** 길찾기 옆의 공유 버튼 */
+  share?: ReactNode
   /** 은하수 중심이 다시 보이기 시작하는 밤. 그 밤에 뜨지 않을 때 "언제부터"를 적는다. 모르면 비워 둔다 */
   milkyWayNext?: string | null
 }
@@ -40,7 +42,7 @@ type CardTab = "tonight" | "place"
  * 명소는 이름 아래에 실제로 차를 대고 보는 지점을 적는다. "합천 황매산"만으로는 어디로 가야 할지 알 수 없다.
  * 사진을 구하지 못한 장소는 다른 곳의 사진을 빌려 쓰지 않고, 오늘 밤 조건으로 그린 하늘 그림을 보여준다.
  */
-export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOpenMoon, onOpenGuide, milkyWayNext }: HeroCardProps) {
+export function HeroCard({ place, eyebrow, save, share, nightLabel = "오늘 밤", onOpenMoon, onOpenGuide, milkyWayNext }: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const [tab, setTab] = useState<CardTab>("tonight")
   const photo = spotPhoto(place)
@@ -200,6 +202,7 @@ export function HeroCard({ place, eyebrow, save, nightLabel = "오늘 밤", onOp
               <a className="btn primary" href={directionsUrl(place)} target="_blank" rel="noopener noreferrer">
                 길찾기
               </a>
+              {share}
               {onOpenGuide ? (
                 <button type="button" className="btn" onClick={onOpenGuide}>
                   <CameraIcon />

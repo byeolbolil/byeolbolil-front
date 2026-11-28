@@ -37,7 +37,7 @@ const check = (condition, message) => {
 }
 
 /** 새 창에서 첫 화면을 연다. 뒤로 가기로 사이트를 떠나는지 알 수 있게 빈 페이지를 먼저 연다 */
-async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1" } = {}) {
+async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "" } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
     locale: "ko-KR",
@@ -65,7 +65,7 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   })
   page.on("pageerror", (error) => errors.push(String(error)))
   await page.goto("about:blank")
-  await page.goto(BASE, { waitUntil: "domcontentloaded" })
+  await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" })
   await page.waitForSelector(ready, { timeout: 90_000 })
   // 장소 화면의 일곱 밤 등급이 올 때까지 기다린다
   await page
@@ -243,6 +243,27 @@ function addDays(date, days) {
   return day.toISOString().slice(0, 10)
 }
 
+/** 공유 버튼이 넘긴 주소를 남긴다. `native`면 휴대폰의 공유 창이 있는 것처럼, 아니면 없어서 복사하는 것처럼 꾸민다 */
+async function captureShare(context, native) {
+  await context.addInitScript((hasShare) => {
+    window.__shared = null
+    if (hasShare) {
+      navigator.share = async (data) => {
+        window.__shared = data.url
+      }
+    } else {
+      Object.defineProperty(navigator, "share", { value: undefined, configurable: true })
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => { window.__shared = text } },
+        configurable: true,
+      })
+    }
+  }, native)
+}
+/** 장소 화면의 이름이 `name`이 될 때까지 기다린다 */
+const waitHero = (page, name) =>
+  page.waitForFunction((expected) => document.querySelector(".bb .tonight .sky-text h1")?.textContent?.trim() === expected, name, { timeout: 60_000 }).catch(() => {})
+
 const scenarios = {
   /** 시트는 뒤로 가기로 닫히고, 닫은 뒤에는 뒤로 가기가 헛돌지 않는다 */
   async back(browser, kind) {
@@ -292,6 +313,104 @@ const scenarios = {
     check(page.url() === "about:blank", "그 뒤의 뒤로 가기는 사이트를 떠난다(시트와 장소 화면의 기록을 한 번에 되돌렸다)")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
+  },
+
+  /**
+   * 공유 주소로 들어온다. 그 명소의 그 밤이 장소 화면에 뜨고, 뒤로 가면 사이트를 나가고, 장소 화면을 닫아도 목록은 그 밤에
+   * 남는다. 장소 화면의 공유 버튼은 같은 주소를 넘긴다(넓은 화면은 공유 창이 없어 복사한다)
+   */
+  async share(browser, kind) {
+    const native = kind === "mobile"
+    const { context, page, errors } = await open(browser, kind, {
+      path: "/s/13/2026-11-29",
+      setup: (context) => captureShare(context, native),
+    })
+    await waitHero(page, "제천 덕주산성")
+    check((await heroName(page)) === "제천 덕주산성", `주소의 명소가 장소 화면에 뜬다: ${await heroName(page)}`)
+    check((await pressedNight(page, PLACE)) === "내일 밤", `장소 화면은 주소의 밤이다: ${await pressedNight(page, PLACE)}`)
+    check((await pressedNight(page, LIST)) === "내일 밤", `목록도 주소의 밤이다: ${await pressedNight(page, LIST)}`)
+    check(page.url() === `${BASE}/s/13/2026-11-29`, "들어온 주소는 그대로다")
+
+    await page.getByRole("button", { name: "공유", exact: true }).first().click()
+    await settle(page, 600)
+    const shared = await page.evaluate(() => window.__shared)
+    check(shared === `${BASE}/s/13/2026-11-29`, `공유 버튼은 이 명소의 이 밤 주소를 넘긴다: ${shared}`)
+    if (!native) {
+      check(await page.getByText("주소를 복사했어요").first().isVisible(), "공유 창이 없으면 주소를 복사했다고 알린다")
+    }
+
+    // 다른 밤을 골라 공유하면 그 밤의 주소다. 화면 안에서 밤을 바꿔도 주소창은 그대로다
+    await page.locator(`${PLACE} button`).nth(3).click()
+    await settle(page, 1500)
+    await page.getByRole("button", { name: "공유", exact: true }).first().click()
+    await settle(page, 600)
+    const later = await page.evaluate(() => window.__shared)
+    check(later === `${BASE}/s/13/2026-12-01`, `다른 밤을 고르고 공유하면 그 밤의 주소다: ${later}`)
+    check(page.url() === `${BASE}/s/13/2026-11-29`, "화면 안에서 밤을 바꿔도 주소창은 바뀌지 않는다")
+
+    // 장소 화면을 닫으면(그 밤의 1위를 누르면) 목록은 그대로 주소의 밤이다
+    const top = (await page.locator(".bb .side .row").first().locator(".row-name").innerText()).split("\n")[0].trim()
+    await page.locator(".bb .side .row").first().click()
+    await settle(page)
+    check((await heroName(page)) === top, `닫으면 그 밤의 1위 "${top}"가 뜬다: ${await heroName(page)}`)
+    check((await pressedNight(page, LIST)) === "내일 밤", `닫아도 목록은 주소의 밤이다: ${await pressedNight(page, LIST)}`)
+    await page.goBack()
+    await settle(page, 600)
+    check(page.url() === "about:blank", "주소로 들어온 화면에서 뒤로 가면 사이트를 나간다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 지난 밤의 주소, 없는 명소의 주소, 좌표 주소 */
+  async shareFallback(browser, kind) {
+    {
+      const { context, page, errors } = await open(browser, kind, { path: "/s/13/2026-11-20" })
+      await waitHero(page, "제천 덕주산성")
+      check((await heroName(page)) === "제천 덕주산성", "지난 밤의 주소도 그 명소를 띄운다")
+      check((await pressedNight(page, PLACE)) === "오늘 밤", `지난 밤의 주소는 오늘 밤을 연다: ${await pressedNight(page, PLACE)}`)
+      await page.goBack()
+      await settle(page, 600)
+      check(page.url() === "about:blank", "주소로 띄운 장소 화면에서 바로 뒤로 가도 사이트를 나간다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+    {
+      const { context, page, errors } = await open(browser, kind, { path: "/s/99999" })
+      await settle(page, 2000)
+      check((await heroName(page)) === "평창 육백마지기", `없는 명소의 주소는 목록을 연다(1위가 뜬다): ${await heroName(page)}`)
+      // 없는 명소의 404는 화면이 처리한 것이라 오류로 보지 않는다
+      const others = errors.filter((text) => !/status of 404/.test(text))
+      check(others.length === 0, `콘솔 오류가 없다 ${others.join(" / ")}`)
+      await context.close()
+    }
+    {
+      // 버그: 겨울 통제로 그 밤의 평가가 빠진 명소의 주소는 말없이 오늘 밤의 그 명소를 열었다
+      const { context, page, errors } = await open(browser, kind, { path: "/s/2/2026-11-30" })
+      await waitHero(page, "태안 운여해변")
+      check((await heroName(page)) === "태안 운여해변", `길이 막힌 밤의 주소는 그 밤의 목록을 연다(그 밤의 1위가 뜬다): ${await heroName(page)}`)
+      const picker = kind === "mobile" ? ".bb main .nights" : LIST
+      check((await pressedNight(page, picker)) === "월요일 밤", `목록은 공유한 밤에 머문다: ${await pressedNight(page, picker)}`)
+      check(await page.getByText("이 밤은 길이 막혀 있어요").first().isVisible(), "길이 막힌 밤이라 장소 화면이 열리지 않았다고 알린다")
+      check(await page.getByText(/평창 육백마지기 · 4월 1일까지 통제해요/).first().isVisible(), "알림에 그 명소와 통제가 끝나는 날을 적는다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+    {
+      const { context, page, errors } = await open(browser, kind, {
+        path: "/at/36.4336,126.356/2026-11-29",
+        setup: (context) => captureShare(context, true),
+      })
+      await waitHero(page, "태안군 고남면 근처")
+      check((await heroName(page)) === "태안군 고남면 근처", `좌표 주소는 그 자리를 지역 이름으로 띄운다: ${await heroName(page)}`)
+      check((await pressedNight(page, PLACE)) === "내일 밤", `좌표 주소도 그 밤을 연다: ${await pressedNight(page, PLACE)}`)
+      check(await page.getByRole("button", { name: /북마크/ }).first().isVisible(), "명소가 아닌 자리라 북마크할 수 있다")
+      await page.getByRole("button", { name: "공유", exact: true }).first().click()
+      await settle(page, 600)
+      const shared = await page.evaluate(() => window.__shared)
+      check(shared === `${BASE}/at/36.4336,126.356/2026-11-29`, `좌표 자리의 공유 주소는 좌표 주소다: ${shared}`)
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 
   /** 넓은 화면: 장소 화면, 후보 목록, 지도가 같은 밤을 말한다 */

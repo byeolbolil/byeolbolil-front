@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { recordedNight } from "./__fixtures__"
-import { bestNight, dayLabel, myWeekUrl, nightPlaceOf, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight } from "./week"
+import { bestNight, closedOn, closedUntilText, dayLabel, entryDateOf, entryPlaceOf, myWeekUrl, nightPlaceOf, spotWeekUrl, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight, type WeekPlace } from "./week"
 
 function night(date: string, level: WeekNight["level"], hours = 0): WeekNight {
   return {
@@ -147,5 +147,69 @@ describe("내 장소를 장소 화면에 넘길 값", () => {
   it("그 밤의 예보가 없으면 별 보기 어려운 밤으로 둔다", () => {
     const night = { ...recordedNight(), date: "2026-11-30" }
     expect(nightPlaceOf(weekPlace(), night)).toMatchObject({ level: "NO", hours: [] })
+  })
+})
+
+describe("명소로 묻는 이번 주", () => {
+  it("명소 ID와 기준을 쿼리로 보낸다", () => {
+    expect(spotWeekUrl(13, { minClearHours: 3, preferBefore: "02:00" })).toBe(
+      "/api/v1/recommendations/week?spotId=13&minClearHours=3&preferBefore=02%3A00",
+    )
+  })
+
+  it("주소로 들어온 명소는 명소로, 그 밖의 자리는 저장하지 않은 곳으로 띄운다", () => {
+    const tonight = night("2026-11-29", "STRONG", 5)
+    const spot = entryPlaceOf(
+      { type: "SPOT", id: 13, spotId: 13, name: "제천 덕주산성", latitude: 36.86, longitude: 128.09, nights: [tonight] },
+      tonight,
+      "제천 덕주산성",
+    )
+    expect(spot).toMatchObject({ type: "SPOT", id: 13, spotId: 13, name: "제천 덕주산성", level: "STRONG", bestWindow: tonight.bestWindow })
+
+    const custom = entryPlaceOf({ latitude: 37.55, longitude: 126.91, nights: [tonight] }, tonight, "마포구 근처")
+    expect(custom).toMatchObject({ type: "SPOT", name: "마포구 근처", level: "STRONG" })
+    expect(custom.spotId).toBeUndefined()
+    expect(custom.id).toBeLessThan(0)
+  })
+})
+
+describe("주소로 처음 열 밤", () => {
+  const outlook = { startDate: "2026-11-28", dates: ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"] }
+  const place = (nights: string[], closed?: { closedFrom: string; closedUntil: string }): WeekPlace => ({
+    latitude: 37.6,
+    longitude: 128.7,
+    nights: nights.map((date) => ({ date }) as WeekNight),
+    ...closed,
+  })
+
+  it("평가가 있는 밤이면 그 밤이다", () => {
+    expect(entryDateOf("2026-11-29", outlook, place(["2026-11-28", "2026-11-29"]))).toBe("2026-11-29")
+  })
+
+  it("날짜가 없거나 지난 밤이거나 이번 주 밖이면 오늘 밤이다", () => {
+    const open = place(["2026-11-28", "2026-11-29"])
+    expect(entryDateOf(null, outlook, open)).toBe("2026-11-28")
+    expect(entryDateOf("2026-11-20", outlook, open)).toBe("2026-11-28")
+    expect(entryDateOf("2026-12-10", outlook, open)).toBe("2026-11-28")
+  })
+
+  it("예보가 닿지 않아 빠진 밤은 오늘 밤이다", () => {
+    expect(entryDateOf("2026-12-01", outlook, place(["2026-11-28"]))).toBe("2026-11-28")
+  })
+
+  it("이번 주 안인데 길이 막혀 빠진 밤이면 그 밤에 머문다", () => {
+    const closed = place(["2026-11-28", "2026-11-29"], { closedFrom: "2026-11-30", closedUntil: "2027-04-01" })
+    expect(entryDateOf("2026-11-30", outlook, closed)).toBe("2026-11-30")
+    expect(entryDateOf("2026-12-10", outlook, closed)).toBe("2026-11-28")
+  })
+
+  it("통제 기간은 처음과 끝 날을 포함한다", () => {
+    const closed = { closedFrom: "2026-11-30", closedUntil: "2027-04-01" }
+    expect(closedOn(closed, "2026-11-29")).toBe(false)
+    expect(closedOn(closed, "2026-11-30")).toBe(true)
+    expect(closedOn(closed, "2027-04-01")).toBe(true)
+    expect(closedOn(closed, "2027-04-02")).toBe(false)
+    expect(closedOn({}, "2026-11-30")).toBe(false)
+    expect(closedUntilText(closed)).toBe("4월 1일")
   })
 })

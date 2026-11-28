@@ -17,6 +17,13 @@
 | 설정 | 몇 시까지 볼 수 있는지, 얼마나 멀리 갈 수 있는지, 출발 위치, 고급 기준 |
 | 추천 기준과 출처 | 기준값마다 근거와 상태(출처 있음, 정책, 추정, 출처 없음) |
 
+장소와 밤은 주소로도 연다. `/s/{명소 ID}/{yyyy-MM-dd}`는 그 명소의 그 밤, `/at/{위도},{경도}/{yyyy-MM-dd}`는 그 자리의
+그 밤이고, 날짜가 없으면 오늘 밤이다. 지난 밤이나 예보가 닿지 않는 밤이면 오늘 밤을, 없는 명소나 깨진 주소면 목록을 연다.
+겨울 통제로 그 밤의 평가가 빠진 명소면 목록을 그 밤에 두고 길이 막혀 있다고 알린다.
+주소는 들어올 때와 공유할 때만 쓰고, 화면 안에서 장소나 밤을 바꿔도 주소는 그대로다. 장소 화면의 공유 버튼은 휴대폰의
+공유 창을 열고, 공유 창이 없는 브라우저에서는 주소를 복사한다. 메신저에 붙이면 그 밤의 등급과 맑은 시간이 미리보기 카드로
+보인다(`/og/...`가 그린다, 아래 "공유 카드").
+
 1080px 이상에서는 왼쪽에 지도, 가운데에 장소, 오른쪽에 그 밤의 목록이 놓이고, 그보다 좁으면 한 줄 화면에 아래의
 목록/지도 전환이 붙는다. 로그인은 보던 화면 위의 시트로 뜬다. `/login`, `/oauth/callback`은 이전 그대로다.
 
@@ -73,8 +80,9 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 
 `pnpm scenarios`는 여러 화면을 오가는 흐름을 따라 한다. 시트와 뒤로 가기, 장소 화면과 후보 목록과 지도가 같은 밤을
 말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
-닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사(로그인과 회원 API는 브라우저 안에서 흉내 낸다)를 본다.
-`--only 이름`(back, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register)으로 하나만 돌릴 수 있다.
+닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사(로그인과 회원 API는 브라우저 안에서 흉내 낸다),
+공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -92,6 +100,9 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 app/
   layout.tsx, globals.css   글꼴(Noto Sans KR), 다크 단일 테마의 색
   page.tsx                  메인 화면
+  s/[spotId]/[[...date]]/   명소와 밤을 여는 공유 주소. 제목과 설명(generateMetadata)
+  at/[coords]/[[...date]]/  좌표와 밤을 여는 공유 주소
+  og/                       공유 주소의 미리보기 카드(next/og). 페이지 주소 앞에 /og를 붙인 주소다
   manifest.ts               웹 앱 매니페스트
   login/, oauth/callback/   로그인 (이전 그대로)
 components/
@@ -105,6 +116,7 @@ components/
     my-section.tsx, place-view.tsx, save-place-sheet.tsx   내 장소 묶음, 장소 화면, 저장
     map/                    MapLibre 지도와 레이어
     tonight.css             화면 스타일
+  share/                    공유 주소의 페이지와 미리보기 카드
   auth/, ui/, header.tsx    인증 초기화, shadcn/ui, 로그인과 가이드 화면의 머리
   pwa/                      서비스 워커 등록
 lib/
@@ -168,6 +180,24 @@ scripts/
   | `sky-clear.jpg` | ["밤하늘의 은하수"](https://commons.wikimedia.org/wiki/File:%EB%B0%A4%ED%95%98%EB%8A%98%EC%9D%98_%EC%9D%80%ED%95%98%EC%88%98.jpg), 이원웅(INSOLMAE) | CC BY-SA 3.0 |
   | `sky-moon.jpg` | ["덕유산의 밤"](https://commons.wikimedia.org/wiki/File:%EB%8D%95%EC%9C%A0%EC%82%B0%EC%9D%98_%EB%B0%A4.jpg), Mg shin | CC BY-SA 3.0 |
   | `sky-cloudy.jpg` | ["Night Clouds"](https://commons.wikimedia.org/wiki/File:Night_Clouds_(11424694453).jpg), Bureau of Land Management Oregon and Washington | 퍼블릭 도메인 |
+
+## 공유 카드
+
+공유 주소의 미리보기 카드(1200×630)는 `app/og/`의 라우트 핸들러가 `next/og`로 그린다. 장소 이름, 날짜와 요일, 등급,
+추천 시간대, 달 모양, 예보를 받은 시각을 담는다. 서버가 백엔드의 `/week`(명소는 `spotId`, 좌표는 `lat`, `lon`)를 불러
+만들고, 카드와 페이지 제목은 한 시간 동안 다시 만들지 않는다. 메신저는 한 번 받은 미리보기를 한동안 그대로 쓰므로 카드에
+예보 시각을 적는다. 예보를 받지 못했으면 장소 이름과 날짜만 그린다.
+
+- 카드는 기본 기준(맑은 시간 3시간, 새벽 2시 전)으로 매긴다. 보낸 사람이 고급 기준을 바꿨다면 그가 본 등급과 다를 수
+  있다. 주소를 누구에게나 같게 두려는 선택이다(백엔드 `docs/decisions.md` 2026-11-29).
+
+- 한글 글꼴은 Google Fonts에 카드에 쓰는 글자만 담은 Noto Sans KR을 달라고 해서(`text=`) 받는다. Satori는 woff2를 읽지
+  못하고, 글꼴 파일을 저장소에 두면 한 벌에 수 MB다. 받지 못하면 한글이 빈칸으로 나온다.
+- 카드 PNG는 150KB 안팎이다. 카카오톡의 미리보기 이미지 제한(5MB)과 거리가 멀다.
+- `opengraph-image` 파일 규칙을 쓰지 않은 것은 선택적 캐치올(`[[...date]]`) 안에 둘 수 없고, 날짜 있는 경로와 없는 경로를
+  나눠 두면 개발 서버(Next 16.0.10, Turbopack)가 그 페이지를 닫을 때 메모리를 다 쓰고 죽었기 때문이다.
+- 카드 주소는 Next가 배포 주소를 앞에 붙인다(Vercel에서는 운영 또는 미리보기 주소). 서비스 워커는 페이지와 `/og` 그림을
+  캐시하지 않는다.
 
 ## 설치형 웹 앱 (PWA)
 
