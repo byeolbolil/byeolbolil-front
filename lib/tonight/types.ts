@@ -3,6 +3,8 @@
  * 백엔드 `NightRecommendationResponse`와 같은 모양이다. 값이 없으면 필드가 빠진다(null이 아니다).
  */
 
+import type { MilkyWay, SkyEvent } from "./sky-events"
+
 export type PlaceType = "SPOT" | "BOOKMARK"
 
 export type RecommendationLevel = "STRONG" | "GOOD" | "MAYBE" | "NO"
@@ -94,6 +96,10 @@ export interface NightPlace {
   moonBrightness: number
   /** 달의 모양과 뜨고 지는 시각. 이 값을 주기 전에 받아 둔 응답에는 없다 */
   moon?: NightMoon
+  /** 은하수 중심이 보이는 시간. 그 밤에 뜨지 않으면 없다 */
+  milkyWay?: MilkyWay
+  /** 그 밤을 보라고 권하는 유성우와 월식, 이 장소에서 보이는 구간. 현상이 없는 밤에는 없다 */
+  events?: SkyEvent[]
   forecastSource: ForecastSource
   forecastIssuedAt?: string
   hours: NightHour[]
@@ -123,7 +129,7 @@ export interface NightSummary {
   /** 오늘 밤의 날짜 */
   startDate: string
   /** 날짜순. 평가한 장소가 없는 밤은 `level`과 `goodCount`가 빠져 있다 */
-  nights: { date: string; level?: RecommendationLevel; goodCount?: number }[]
+  nights: { date: string; level?: RecommendationLevel; goodCount?: number; events?: SkyEvent[] }[]
 }
 
 /** 요청 쿼리. 모두 선택이고, 출발지는 위도와 경도를 함께 보내야 한다. */

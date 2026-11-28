@@ -6,7 +6,9 @@
  */
 import { authApi } from "@/lib/api/auth"
 import { authStore } from "@/lib/store/authStore"
+import { knownSkyNight } from "./api"
 import { knownNotes, knownSky } from "./clean"
+import type { MilkyWay, SkyEvent } from "./sky-events"
 import type { Coordinates } from "./settings"
 import { daysBetween, weekdayOf } from "./time"
 import type {
@@ -35,6 +37,10 @@ export interface WeekNight {
   bestWindow?: ClearWindow
   moonBrightness: number
   moon?: NightMoon
+  /** 은하수 중심이 보이는 시간. 그 밤에 뜨지 않으면 없다 */
+  milkyWay?: MilkyWay
+  /** 그 밤을 보라고 권하는 유성우와 월식, 이 장소에서 보이는 구간 */
+  events?: SkyEvent[]
   hours: NightHour[]
 }
 
@@ -124,7 +130,10 @@ export function unwrapWeek(body: unknown): WeekOutlook {
             (night): night is WeekNight =>
               isRecord(night) && typeof night.date === "string" && typeof night.level === "string" && Array.isArray(night.hours),
           )
-          .map((night) => ({ ...night, notes: knownNotes(night.notes) }))
+          .map((night) => {
+            const { milkyWay: _milkyWay, events: _events, ...rest } = night
+            return { ...rest, ...knownSkyNight(night as unknown as Record<string, unknown>), notes: knownNotes(night.notes) }
+          })
       : []
     const { bortleClass: _bortleClass, skyBrightness: _skyBrightness, skyClass: _skyClass, skyRank: _skyRank, ...rest } = item
     places.push({ ...(rest as unknown as WeekPlace), ...knownSky(item), nights })
@@ -263,6 +272,8 @@ export function placeOnNight(place: NightPlace, weekPlace: WeekPlace, night: Wee
     bestWindow: night.bestWindow,
     moonBrightness: night.moonBrightness,
     moon: night.moon,
+    milkyWay: night.milkyWay,
+    events: night.events,
     hours: night.hours,
     forecastSource: weekPlace.forecastSource ?? place.forecastSource,
     forecastIssuedAt: weekPlace.forecastIssuedAt,
