@@ -55,15 +55,6 @@ export function coordsEntry(coords: string, date?: string): Entry | null {
   return position === null ? null : { kind: "at", ...position, date: parseDate(date) }
 }
 
-/**
- * 처음 열 밤. 받은 날짜가 그 장소의 예보가 닿는 밤이면 그 밤이고, 지난 밤이거나 예보가 닿지 않는 밤이면 null(오늘 밤)이다.
- * 며칠 뒤에 눌러도 쓸모 있는 화면이 나오게 받은 날짜를 버린다.
- */
-export function entryNight(date: string | null, nights: readonly { date: string }[]): string | null {
-  if (date === null) return null
-  return nights.some((night) => night.date === date) ? date : null
-}
-
 function roundCoordinate(value: number): number {
   const factor = 10 ** COORDINATE_DIGITS
   return Math.round(value * factor) / factor

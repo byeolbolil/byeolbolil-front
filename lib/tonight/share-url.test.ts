@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { coordsEntry, coordsPath, entryNight, parseCoords, parseDate, parseSpotId, sharePath, spotEntry, spotPath } from "./share-url"
+import { coordsEntry, coordsPath, parseCoords, parseDate, parseSpotId, sharePath, spotEntry, spotPath } from "./share-url"
 
 describe("명소 주소", () => {
   it("날짜가 없으면 오늘 밤이다", () => {
@@ -70,26 +70,5 @@ describe("공유하는 주소", () => {
 
   it("직접 고른 자리는 좌표 주소다", () => {
     expect(sharePath({ latitude: 37.55, longitude: 126.91 }, "2026-11-29")).toBe("/at/37.55,126.91/2026-11-29")
-  })
-})
-
-describe("처음 열 밤", () => {
-  const nights = [{ date: "2026-11-28" }, { date: "2026-11-29" }, { date: "2026-11-30" }]
-
-  it("예보가 닿는 밤이면 그 밤이다", () => {
-    expect(entryNight("2026-11-29", nights)).toBe("2026-11-29")
-  })
-
-  it("지난 밤이면 오늘 밤(null)이다", () => {
-    expect(entryNight("2026-11-20", nights)).toBeNull()
-  })
-
-  it("예보가 닿지 않는 밤이나 겨울 통제로 빠진 밤이면 오늘 밤이다", () => {
-    expect(entryNight("2026-12-10", nights)).toBeNull()
-    expect(entryNight("2026-11-29", [{ date: "2026-11-28" }])).toBeNull()
-  })
-
-  it("날짜가 없으면 오늘 밤이다", () => {
-    expect(entryNight(null, nights)).toBeNull()
   })
 })

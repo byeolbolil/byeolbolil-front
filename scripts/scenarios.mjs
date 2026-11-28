@@ -384,6 +384,18 @@ const scenarios = {
       await context.close()
     }
     {
+      // 버그: 겨울 통제로 그 밤의 평가가 빠진 명소의 주소는 말없이 오늘 밤의 그 명소를 열었다
+      const { context, page, errors } = await open(browser, kind, { path: "/s/2/2026-11-30" })
+      await waitHero(page, "태안 운여해변")
+      check((await heroName(page)) === "태안 운여해변", `길이 막힌 밤의 주소는 그 밤의 목록을 연다(그 밤의 1위가 뜬다): ${await heroName(page)}`)
+      const picker = kind === "mobile" ? ".bb main .nights" : LIST
+      check((await pressedNight(page, picker)) === "월요일 밤", `목록은 공유한 밤에 머문다: ${await pressedNight(page, picker)}`)
+      check(await page.getByText("이 밤은 길이 막혀 있어요").first().isVisible(), "길이 막힌 밤이라 장소 화면이 열리지 않았다고 알린다")
+      check(await page.getByText(/평창 육백마지기 · 4월 1일까지 통제해요/).first().isVisible(), "알림에 그 명소와 통제가 끝나는 날을 적는다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+    {
       const { context, page, errors } = await open(browser, kind, {
         path: "/at/36.4336,126.356/2026-11-29",
         setup: (context) => captureShare(context, true),

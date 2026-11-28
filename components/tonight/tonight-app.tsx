@@ -20,8 +20,8 @@ import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
 import { useHistoryLayers } from "@/lib/tonight/history-layers"
-import { entryNight, type Entry } from "@/lib/tonight/share-url"
-import { entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
+import type { Entry } from "@/lib/tonight/share-url"
+import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
@@ -397,7 +397,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           setEntryStep(null)
           return
         }
-        const date = entryNight(entry.date, place.nights) ?? outlook.startDate
+        const date = entryDateOf(entry.date, outlook, place)
         setKnownTonight(outlook.startDate)
         setSelectedDate(date === outlook.startDate ? null : date)
         setEntryStep({ status: "waiting", date, place })
@@ -425,13 +425,19 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     const weekNight = weekPlace.nights.find((item) => item.date === date)
     const name = weekPlace.name ?? (entryArea ? `${entryArea} 근처` : ENTRY_UNNAMED)
     const shown = listedPlace ?? (weekNight ? entryPlaceOf(weekPlace, weekNight, name) : null)
-    if (!shown) return
+    if (!shown) {
+      // 겨울 통제로 그 밤의 평가가 없는 명소. 목록은 그 밤에 두고, 장소 화면 대신 왜 열리지 않았는지 알린다
+      if (closedOn(weekPlace, date)) {
+        toast({ title: "이 밤은 길이 막혀 있어요", description: `${name} · ${closedUntilText(weekPlace)}까지 통제해요. 그 밤의 다른 곳을 살펴보세요.` })
+      }
+      return
+    }
     entryShown.current = true
     setDetailKey(placeKey(shown))
     setDetailSpotId(shown.spotId ?? null)
     setDetailSnapshot(shown)
     setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
-  }, [entryStep, data, night.stale, entryArea])
+  }, [entryStep, data, night.stale, entryArea, toast])
   // 지역 이름이 장소 화면을 띄운 뒤에 오면 그때 이름을 붙인다
   useEffect(() => {
     if (!entryArea || detailSnapshot?.name !== ENTRY_UNNAMED) return

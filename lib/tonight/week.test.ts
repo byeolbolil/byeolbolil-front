@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { recordedNight } from "./__fixtures__"
-import { bestNight, dayLabel, entryPlaceOf, myWeekUrl, nightPlaceOf, spotWeekUrl, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight } from "./week"
+import { bestNight, closedOn, closedUntilText, dayLabel, entryDateOf, entryPlaceOf, myWeekUrl, nightPlaceOf, spotWeekUrl, unwrapWeek, WeekApiError, weekSummary, weekUrl, type WeekNight, type WeekPlace } from "./week"
 
 function night(date: string, level: WeekNight["level"], hours = 0): WeekNight {
   return {
@@ -170,5 +170,46 @@ describe("명소로 묻는 이번 주", () => {
     expect(custom).toMatchObject({ type: "SPOT", name: "마포구 근처", level: "STRONG" })
     expect(custom.spotId).toBeUndefined()
     expect(custom.id).toBeLessThan(0)
+  })
+})
+
+describe("주소로 처음 열 밤", () => {
+  const outlook = { startDate: "2026-11-28", dates: ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"] }
+  const place = (nights: string[], closed?: { closedFrom: string; closedUntil: string }): WeekPlace => ({
+    latitude: 37.6,
+    longitude: 128.7,
+    nights: nights.map((date) => ({ date }) as WeekNight),
+    ...closed,
+  })
+
+  it("평가가 있는 밤이면 그 밤이다", () => {
+    expect(entryDateOf("2026-11-29", outlook, place(["2026-11-28", "2026-11-29"]))).toBe("2026-11-29")
+  })
+
+  it("날짜가 없거나 지난 밤이거나 이번 주 밖이면 오늘 밤이다", () => {
+    const open = place(["2026-11-28", "2026-11-29"])
+    expect(entryDateOf(null, outlook, open)).toBe("2026-11-28")
+    expect(entryDateOf("2026-11-20", outlook, open)).toBe("2026-11-28")
+    expect(entryDateOf("2026-12-10", outlook, open)).toBe("2026-11-28")
+  })
+
+  it("예보가 닿지 않아 빠진 밤은 오늘 밤이다", () => {
+    expect(entryDateOf("2026-12-01", outlook, place(["2026-11-28"]))).toBe("2026-11-28")
+  })
+
+  it("이번 주 안인데 길이 막혀 빠진 밤이면 그 밤에 머문다", () => {
+    const closed = place(["2026-11-28", "2026-11-29"], { closedFrom: "2026-11-30", closedUntil: "2027-04-01" })
+    expect(entryDateOf("2026-11-30", outlook, closed)).toBe("2026-11-30")
+    expect(entryDateOf("2026-12-10", outlook, closed)).toBe("2026-11-28")
+  })
+
+  it("통제 기간은 처음과 끝 날을 포함한다", () => {
+    const closed = { closedFrom: "2026-11-30", closedUntil: "2027-04-01" }
+    expect(closedOn(closed, "2026-11-29")).toBe(false)
+    expect(closedOn(closed, "2026-11-30")).toBe(true)
+    expect(closedOn(closed, "2027-04-01")).toBe(true)
+    expect(closedOn(closed, "2027-04-02")).toBe(false)
+    expect(closedOn({}, "2026-11-30")).toBe(false)
+    expect(closedUntilText(closed)).toBe("4월 1일")
   })
 })

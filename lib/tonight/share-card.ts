@@ -7,10 +7,10 @@
  */
 import { unwrapAreaName } from "./geocode"
 import { moonPhaseName } from "./moon"
-import { entryNight, type Entry } from "./share-url"
+import type { Entry } from "./share-url"
 import { addDays, issuedAtText, weekdayOf, windowText } from "./time"
 import type { RecommendationLevel } from "./types"
-import { unwrapWeek, type WeekOutlook } from "./week"
+import { closedOn, entryDateOf, unwrapWeek, type WeekOutlook } from "./week"
 import { levelText } from "./wording"
 
 /** 카드와 제목을 다시 만들지 않는 시간(초) */
@@ -58,10 +58,10 @@ export function shareCardOf(entry: Entry, outlook: WeekOutlook | null, fallbackN
   if (!outlook || !place) {
     return { name: fallbackName, date: entry.date ?? tonightAt(now) }
   }
-  const date = entryNight(entry.date, place.nights) ?? outlook.startDate
+  const date = entryDateOf(entry.date, outlook, place)
   const name = place.name ?? fallbackName
   const night = place.nights.find((item) => item.date === date)
-  const closed = place.closedFrom !== undefined && place.closedUntil !== undefined && date >= place.closedFrom && date <= place.closedUntil
+  const closed = closedOn(place, date)
   if (!night) return { name, date, ...(closed ? { closed } : {}) }
   return {
     name,

@@ -299,6 +299,30 @@ export function placeOnNight(place: NightPlace, weekPlace: WeekPlace, night: Wee
   }
 }
 
+/** 그 밤이 이 장소의 겨울 통제 기간에 드는지. 기간의 처음과 끝 날을 모두 포함한다 */
+export function closedOn(place: Pick<WeekPlace, "closedFrom" | "closedUntil">, date: string): boolean {
+  return place.closedFrom !== undefined && place.closedUntil !== undefined && date >= place.closedFrom && date <= place.closedUntil
+}
+
+/** 통제가 끝나는 날. "4월 1일" */
+export function closedUntilText(place: Pick<WeekPlace, "closedUntil">): string {
+  if (!place.closedUntil) return ""
+  const [, m, d] = place.closedUntil.split("-").map(Number)
+  return `${m}월 ${d}일`
+}
+
+/**
+ * 주소의 날짜로 처음 열 밤. 그 밤의 평가가 있거나, 이번 주 안인데 길이 막혀 평가가 빠진 밤이면 그 밤이다.
+ * 날짜가 없거나 지난 밤이거나 예보가 닿지 않는 밤이면 오늘 밤이다. 막힌 밤을 오늘 밤으로 바꾸면 보낸 사람이 고른
+ * 밤과 다른 밤을 보여 주게 되므로 그 밤에 머물고, 화면과 카드가 길이 막혔다고 말한다.
+ */
+export function entryDateOf(date: string | null, outlook: Pick<WeekOutlook, "startDate" | "dates">, place: WeekPlace): string {
+  if (date === null) return outlook.startDate
+  if (place.nights.some((night) => night.date === date)) return date
+  if (outlook.dates.includes(date) && closedOn(place, date)) return date
+  return outlook.startDate
+}
+
 /**
  * 주소로 들어온 장소를 그 밤의 추천에서 찾지 못했을 때(이동 시간 한도 밖, 천문대 같은 체험 시설, 명소가 아닌 자리)
  * 장소 화면에 띄울 모습. 명소면 명소로, 그 밖의 자리는 저장하지 않은 곳(북마크할 수 있는 곳)으로 둔다.
