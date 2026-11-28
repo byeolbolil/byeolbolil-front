@@ -154,14 +154,14 @@ function waitFor(target: EventTarget, event: string, timeoutMs: number): Promise
   })
 }
 
-/** 길이를 적지 않은 영상(브라우저가 녹화한 것 같은)은 끝으로 넘겨 봐야 길이를 안다 */
+/** 길이를 적지 않은 영상(브라우저가 녹화한 것 같은)은 끝으로 넘겨 봐야 길이를 안다. 그래도 모르면 NaN이다 */
 async function durationOf(video: HTMLVideoElement): Promise<number> {
   if (Number.isFinite(video.duration)) return video.duration
   const changed = waitFor(video, "durationchange", 5_000).catch(() => {})
   video.currentTime = Number.MAX_SAFE_INTEGER
   await changed
   const duration = video.duration
-  return Number.isFinite(duration) ? duration : 0
+  return Number.isFinite(duration) ? duration : Number.NaN
 }
 
 export async function prepareVideo(file: File): Promise<PreparedMedia> {

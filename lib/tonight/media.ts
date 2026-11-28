@@ -169,13 +169,16 @@ export function matchingGear(shot: ShotInfo | null, saved: readonly GearSet[]): 
   )
 }
 
-export type VideoProblem = "type" | "size" | "long" | "unplayable" | "location"
+export type VideoProblem = "type" | "size" | "long" | "noDuration" | "unplayable" | "location"
 
 /** 올리기 전에 볼 영상의 문제. 재생 시험은 media-files.ts가 따로 한다 */
 export function videoProblem(type: string, size: number, durationSeconds: number | null): VideoProblem | null {
   if (!(VIDEO_TYPES as readonly string[]).includes(type.toLowerCase())) return "type"
   if (size > VIDEO_MAX_BYTES) return "size"
-  if (durationSeconds !== null && durationSeconds > VIDEO_MAX_SECONDS + VIDEO_DURATION_TOLERANCE) return "long"
+  if (durationSeconds === null) return null
+  // 끝까지 넘겨 봐도 길이를 모르면 30초를 넘는지 알 수 없다. 서버도 길이 없는 영상은 받지 않는다
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return "noDuration"
+  if (durationSeconds > VIDEO_MAX_SECONDS + VIDEO_DURATION_TOLERANCE) return "long"
   return null
 }
 
@@ -183,6 +186,7 @@ export const VIDEO_PROBLEM_TEXT: Record<VideoProblem, string> = {
   type: "영상은 MP4나 MOV만 올릴 수 있어요.",
   size: "영상은 50MB까지 올릴 수 있어요.",
   long: "영상은 30초까지 올릴 수 있어요. 잘라서 다시 골라 주세요.",
+  noDuration: "영상 길이를 읽지 못했어요. 다른 앱으로 다시 저장해서 골라 주세요.",
   unplayable: "이 영상은 브라우저에서 재생되지 않아요. 호환 형식(H.264 MP4)으로 다시 저장해서 골라 주세요.",
   location: "영상의 위치 정보를 지우지 못해 올리지 않았어요. 다른 앱으로 다시 저장해서 골라 주세요.",
 }

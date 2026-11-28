@@ -141,6 +141,12 @@ describe("videoProblem", () => {
     expect(videoProblem("video/mp4", 50 * 1024 * 1024 + 1, 1)).toBe("size")
     expect(videoProblem("video/mp4", 1, 30.51)).toBe("long")
   })
+  it("길이를 읽지 못했으면 올리기 전에 까닭을 준다", () => {
+    expect(videoProblem("video/mp4", 1, Number.NaN)).toBe("noDuration")
+    expect(videoProblem("video/mp4", 1, Number.POSITIVE_INFINITY)).toBe("noDuration")
+    expect(videoProblem("video/mp4", 1, 0)).toBe("noDuration")
+    expect(videoProblem("video/mp4", 1, 0.01)).toBeNull()
+  })
 })
 
 describe("kindOf와 videoTypeOf", () => {
