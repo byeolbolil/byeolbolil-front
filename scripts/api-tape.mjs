@@ -5,12 +5,12 @@
  * 따라 할 수 없고, 장마철에는 몇 주씩 그렇다. 녹화본을 틀면 언제 돌려도 같은 밤을 보고, 브라우저 시계도 녹화한 시각에
  * 맞춘다. 화면이 새 API를 부르거나 응답 모양이 바뀌면 `--record`로 다시 녹화한다(가볼 만한 곳이 여럿인 밤에).
  *
- * 로그인과 회원 API는 녹화하지 않는다. 각 스크립트가 브라우저 안에서 따로 흉내 낸다.
+ * 로그인과 회원, 북마크, 관측 후기 API는 녹화하지 않는다. 각 스크립트가 브라우저 안에서 따로 흉내 낸다.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 
-const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks)(\/|$)/
+const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks|spots\/\d+\/reports)(\/|$)/
 
 /** 로그인을 흉내 낸 창의 가짜 토큰은 실제 백엔드에 보내지 않는다. 녹화하는 응답은 모두 로그인 없이 받는 것이다 */
 function withoutToken(headers) {

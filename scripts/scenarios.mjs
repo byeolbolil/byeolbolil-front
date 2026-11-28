@@ -14,6 +14,7 @@
  */
 import { chromium } from "playwright"
 import { apiTape } from "./api-tape.mjs"
+import { fakeReports } from "./fake-reports.mjs"
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -54,6 +55,8 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
       body: JSON.stringify({ success: false, status: 401, message: "scenarios" }),
     }),
   )
+  // 관측 후기는 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 후기가 없는 명소로 답한다
+  await fakeReports({ origin: BASE }).setup(context)
   // 녹화본에 없는 상황(가볼 만한 곳이 없는 밤 같은)은 응답을 고쳐서 만든다
   if (setup) await setup(context)
   const page = await context.newPage()
@@ -927,6 +930,81 @@ const scenarios = {
     await page.getByRole("link", { name: "별볼일로 돌아가기" }).click()
     await page.waitForSelector(".bb .tonight .sky-text h1")
     check(true, "돌아가기를 누르면 첫 화면이 열린다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 다녀온 명소에 후기를 남긴다. 로그인하지 않았으면 로그인 창이 먼저 뜨고, 로그인하면 후기 시트가 이어서 열린다.
+   * 남긴 후기는 장소 화면에 닉네임과 함께 보이고, 다시 열면 고른 것이 그대로이며 지울 수 있다.
+   */
+  async report(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+    const reports = fakeReports({
+      origin: BASE,
+      nickname: "별지기",
+      seed: [{ nickname: "지나가는 사람", nightDate: addDays(tonight, -2), outcome: "CLEAR", conditions: ["STREETLIGHTS"] }],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const section = page.locator(".bb .place-view .spot-reports")
+    await section.waitFor({ timeout: 15_000 })
+    const items = section.locator(".report-list li")
+    check((await items.count()) === 1, "장소 화면 아래에 다른 사람이 남긴 후기가 보인다")
+    check((await items.first().innerText()).includes("지나가는 사람"), "후기에 닉네임이 붙는다")
+
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+    check((await sheet.innerText()).includes("로그인"), "로그인하지 않았으면 로그인 창이 먼저 뜬다")
+    await page.getByLabel("이메일").fill("star@example.com")
+    await page.getByLabel("비밀번호").fill("password1!")
+    await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet-head h2")?.textContent?.includes("다녀온 밤"), null, { timeout: 10_000 }).catch(() => {})
+    check((await sheet.innerText()).includes("언제 다녀왔나요?"), "로그인하면 후기 시트가 이어서 열린다")
+
+    // 저장하기 전에는 고른 것이 없어 남길 수 없다
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    check(await sheet.getByRole("button", { name: "남기기", exact: true }).isDisabled(), "별이 보였는지 고르기 전에는 남길 수 없다")
+    await sheet.getByRole("button", { name: "그럭저럭 보였어요" }).click()
+    await sheet.getByRole("button", { name: "길이 얼었어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await sheetCount(page)) === 0, "남기면 시트가 닫힌다")
+    const put = reports.server.puts[0]
+    check(
+      put?.nightDate === addDays(tonight, -1) && put?.outcome === "PARTLY" && put?.conditions?.join() === "ICY_ROAD",
+      `고른 밤과 고른 것으로 남긴다 ${JSON.stringify(put)}`,
+    )
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .spot-reports .report-list li").length === 2, null, { timeout: 5_000 }).catch(() => {})
+    const first = await items.first().innerText().catch(() => "")
+    check(first.includes("별지기") && first.includes("그럭저럭 보였어요") && first.includes("어젯밤"), `남긴 후기가 장소 화면 맨 위에 보인다 (${first.replace(/\s+/g, " ")})`)
+    check(first.includes("길이 얼었어요"), "현장 사정도 함께 보인다")
+
+    // 다시 열면 그 밤에 남긴 것이 골라져 있고 지울 수 있다
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-pressed="true"]')?.parentElement, null, { timeout: 3_000 }).catch(() => {})
+    await settle(page, 400)
+    check((await sheet.getByRole("button", { name: "그럭저럭 보였어요" }).getAttribute("aria-pressed")) === "true", "다시 열면 고른 것이 그대로 보인다")
+    check((await sheet.getByRole("button", { name: "길이 얼었어요" }).getAttribute("aria-pressed")) === "true", "현장 사정도 그대로다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "후기 시트도 뒤로 가기로 닫힌다")
+
+    await section.getByRole("button", { name: "다녀왔어요" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "지우기" }).waitFor({ timeout: 3_000 })
+    await sheet.getByRole("button", { name: "지우기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .spot-reports .report-list li").length === 1, null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.deletes.length === 1 && (await items.count()) === 1, "지우면 장소 화면에서도 빠진다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
