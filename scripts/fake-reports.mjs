@@ -16,6 +16,9 @@
  *   profiles는 회원의 프로필이다. 회원 번호마다 { nickname, moon, nights, photos, reports }이고, reports 항목의 spotId가 "listed"이면
  *   마지막으로 연 명소다. 한 쪽은 pageSize개이고(기본 20) 없는 회원은 404로 답한다
  *   후기마다 처음 남긴 시각 createdAt이 있으면 그대로 싣는다. 새로 남긴 후기에는 now()의 시각이 붙는다(브라우저 시계에 맞춘다)
+ *   photos는 명소별 공개 사진 요약(GET /api/v1/reports/photos/summary)이다. 명소 번호마다 { count, nicknames? }이고
+ *   최근 사진은 count장까지(다섯 장까지) 만들어 seedImage로 답한다. 적지 않은 명소는 사진이 없는 것으로 빠진다.
+ *   failSummary면 요약을 500으로 답한다. 받은 명소 번호는 server.summaryQueries에 남는다
  *   failUploads는 저장소에 올리기를 처음 몇 번 500으로 답한다. server.holdUploads()를 부르면 server.releaseUploads()까지
  *   저장소에 올리기의 답을 미룬다(올리는 중의 화면을 보려고)
  */
@@ -32,6 +35,8 @@ export function fakeReports({
   profiles = {},
   pageSize = 20,
   failUploads = 0,
+  photos = {},
+  failSummary = false,
   now = () => new Date(),
 }) {
   let uploadsToFail = failUploads
@@ -74,6 +79,8 @@ export function fakeReports({
       distanceKm: null,
       ...item,
     })),
+    /** 사진 요약을 물은 명소 번호들. 요청마다 하나 */
+    summaryQueries: [],
     /** 프로필을 받은 요청 */
     profileGets: [],
     /** 저장소에 올리기를 받은 횟수 */
@@ -347,6 +354,29 @@ export function fakeReports({
       const coordinate = server.reports.filter((item) => item.spotId === null)
       const page = Number(url.searchParams.get("page") ?? 0)
 
+      if (request.method() === "GET" && rest === "/photos/summary") {
+        const spotIds = (url.searchParams.get("spotIds") ?? "").split(",").filter(Boolean).map(Number)
+        server.summaryQueries.push(spotIds)
+        if (failSummary) return reply(route, 500, { success: false, status: 500, message: "scenarios" })
+        if (spotIds.length < 1 || spotIds.length > 50) return reply(route, 400, { success: false, status: 400, message: "명소는 1~50개를 보내 주세요." })
+        const spots = spotIds
+          .filter((spotId) => photos[spotId]?.count > 0)
+          .map((spotId) => {
+            const { count, nicknames = ["별지기"] } = photos[spotId]
+            const latest = Array.from({ length: Math.min(5, count) }, (_, index) => ({
+              mediaId: spotId * 100 + index,
+              reportId: spotId * 10 + index,
+              url: `https://img.fake-r2.test/summary/${spotId}/${index}.jpg`,
+              thumbUrl: `https://img.fake-r2.test/summary/${spotId}/${index}-s.jpg`,
+              width: 2048,
+              height: 1365,
+              nickname: nicknames[index % nicknames.length],
+              nightDate: "2026-11-27",
+            }))
+            return { spotId, photoCount: count, latest }
+          })
+        return ok(route, { spots })
+      }
       if (request.method() === "GET" && rest === "/nearby") {
         const query = Object.fromEntries(url.searchParams)
         server.nearbyQueries.push(query)
