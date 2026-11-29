@@ -9,7 +9,6 @@ import {
   conditionsText,
   hiddenReviewCount,
   outcomeLabel,
-  reportDateText,
   reportPlaceLine,
   reviewList,
   type PlacedReport,
@@ -18,7 +17,7 @@ import {
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
 import { CameraIcon, ChevronIcon } from "./icons"
-import { ReviewAuthor } from "./review-author"
+import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
 /** 후기 화면의 범위. 이 근처는 그 장소와 반경 안의 후기, 전국은 최근에 올라온 순서다 */
@@ -47,7 +46,7 @@ interface ReviewsScreenProps {
   onClose: () => void
 }
 
-/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 날짜다. 닉네임을 누르면 프로필이 열린다 */
+/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다 */
 function ReviewItem({
   report,
   mine,
@@ -80,8 +79,8 @@ function ReviewItem({
     <li className="review" data-outcome={report.outcome} data-mine={mine ? "true" : undefined}>
       <div className="review-who">
         <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
-        <small className="review-date">{reportDateText(report.nightDate, tonight)}</small>
       </div>
+      <ReviewWhen report={report} tonight={tonight} />
       {place ? <span className="review-place">{place}</span> : null}
       <span className="review-outcome">{outcomeLabel(report.outcome)}</span>
       {conditions ? <span className="report-conditions">{conditions}</span> : null}

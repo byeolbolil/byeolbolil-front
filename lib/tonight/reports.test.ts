@@ -8,6 +8,9 @@ import {
   pastNightName,
   quickNights,
   reportDateText,
+  reportPostedText,
+  reportWhenText,
+  seoulDateOf,
   hiddenReviewCount,
   reviewList,
   reviewSummary,
@@ -99,6 +102,38 @@ describe("reportDateText", () => {
   it("반년이 넘으면 해와 달만 적는다", () => {
     expect(reportDateText("2026-06-01", "2026-11-28")).toBe("2026년 6월")
     expect(reportDateText("2023-08-12", "2026-11-28")).toBe("2023년 8월")
+  })
+})
+
+describe("올린 날", () => {
+  it("올린 시각은 한국 날짜로 본다", () => {
+    expect(seoulDateOf("2026-11-29T15:30:00Z")).toBe("2026-11-30")
+    expect(seoulDateOf("2026-11-29T14:59:59Z")).toBe("2026-11-29")
+    expect(seoulDateOf("깨진 값")).toBeNull()
+  })
+  it("다녀온 밤 그날이나 다음 날 올렸으면 적지 않는다", () => {
+    expect(reportPostedText("2026-11-27", "2026-11-27T13:00:00Z", "2026-11-30")).toBeNull()
+    // 다음 날 한국 시간 밤 11시 59분
+    expect(reportPostedText("2026-11-27", "2026-11-28T14:59:00Z", "2026-11-30")).toBeNull()
+    expect(reportPostedText("2026-11-27", undefined, "2026-11-30")).toBeNull()
+    // 다음 날 새벽 3시는 아직 다음 날 밤이다
+    expect(reportPostedText("2026-11-27", "2026-11-28T18:00:00Z", "2026-11-30")).toBeNull()
+  })
+  it("이틀 넘게 지나 올렸으면 올린 날을 적는다", () => {
+    // 한국 시간 11월 29일 새벽 4시. 그 밤(29일 밤)에 올린 것이다
+    expect(reportPostedText("2026-11-27", "2026-11-28T19:00:00Z", "2026-11-30")).toBe("어제 올림")
+    expect(reportPostedText("2026-11-20", "2026-11-30T01:00:00Z", "2026-11-30")).toBe("오늘 올림")
+    expect(reportPostedText("2023-08-12", "2026-11-25T03:00:00Z", "2026-11-30")).toBe("11월 25일에 올림")
+    expect(reportPostedText("2023-08-12", "2025-03-02T03:00:00Z", "2026-11-30")).toBe("2025년 3월 2일에 올림")
+  })
+  it("새벽에 올리면 오늘 밤이 어제 날짜라도 오늘 올린 것이다", () => {
+    expect(reportPostedText("2026-11-20", "2026-11-30T17:00:00Z", "2026-11-30")).toBe("오늘 올림")
+  })
+  it("올린 날을 적으면 다녀온 밤에 밤을 붙인다", () => {
+    expect(reportWhenText({ nightDate: "2023-08-12", createdAt: "2026-11-25T03:00:00Z" }, "2026-11-30")).toBe("2023년 8월 밤 · 11월 25일에 올림")
+    expect(reportWhenText({ nightDate: "2026-11-25", createdAt: "2026-11-29T03:00:00Z" }, "2026-11-30")).toBe("11/25 (수) 밤 · 어제 올림")
+    expect(reportWhenText({ nightDate: "2026-11-29", createdAt: "2026-11-30T03:00:00Z" }, "2026-11-30")).toBe("어젯밤")
+    expect(reportWhenText({ nightDate: "2023-08-12" }, "2026-11-30")).toBe("2023년 8월")
   })
 })
 

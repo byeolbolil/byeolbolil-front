@@ -29,6 +29,8 @@ export interface SpotReport {
   text: string | null
   /** 붙은 사진과 영상. 올린 순서대로 */
   media: ReportMedia[]
+  /** 처음 올린 시각(UTC ISO). 고쳐도 바뀌지 않는다. 이 값을 싣지 않는 서버에서는 없다 */
+  createdAt?: string
 }
 
 export interface SpotReports {
@@ -126,6 +128,61 @@ export function reportDateText(date: string, tonight: string): string {
   if (diff < 7) return pastNightName(date, tonight)
   if (diff < OLD_REPORT_DAYS) return `${m}월 ${d}일`
   return `${y}년 ${m}월`
+}
+
+/** 올린 시각의 한국 날짜(yyyy-MM-dd). 읽을 수 없으면 null */
+export function seoulDateOf(instant: string): string | null {
+  const time = Date.parse(instant)
+  if (Number.isNaN(time)) return null
+  return new Date(time + 9 * 3600_000).toISOString().slice(0, 10)
+}
+
+/** 올린 시각이 어느 밤인지. 오늘 밤처럼 한국 시간 새벽 4시 전이면 전날 밤이다. 읽을 수 없으면 null */
+export function seoulNightOf(instant: string): string | null {
+  const time = Date.parse(instant)
+  if (Number.isNaN(time)) return null
+  return new Date(time + (9 - 4) * 3600_000).toISOString().slice(0, 10)
+}
+
+/**
+ * 다녀온 밤과 올린 날이 이만큼 떨어져 있어야 올린 날을 적는다(일). 그 밤에 바로 올리거나 다음 날 아침에 올린 후기는
+ * 다녀온 밤만 보면 되므로 적지 않는다. 화면을 가볍게 하려는 정책값이다
+ */
+export const POSTED_LATE_DAYS = 2
+
+/**
+ * 후기를 올린 날. 다녀온 밤보다 `POSTED_LATE_DAYS`일 넘게 지나 올렸을 때만 "오늘 올림", "어제 올림", "11월 30일에 올림",
+ * 해가 다르면 "2025년 3월 2일에 올림"이다. 올린 시각이 없거나(그 값을 싣지 않는 서버) 바로 올렸으면 null.
+ * 얼마나 지났는지는 오늘 밤과 같은 새벽 4시 기준의 밤으로 센다. 다녀와서 새벽 1시에 올린 후기는 그 밤에 올린 것이다
+ */
+export function reportPostedText(nightDate: string, createdAt: string | undefined, tonight: string): string | null {
+  const postedNight = createdAt ? seoulNightOf(createdAt) : null
+  const posted = createdAt ? seoulDateOf(createdAt) : null
+  if (!postedNight || !posted || daysBetween(nightDate, postedNight) < POSTED_LATE_DAYS) return null
+  const ago = daysBetween(postedNight, tonight)
+  if (ago <= 0) return "오늘 올림"
+  if (ago === 1) return "어제 올림"
+  const [y, m, d] = posted.split("-").map(Number)
+  return y === Number(tonight.slice(0, 4)) ? `${m}월 ${d}일에 올림` : `${y}년 ${m}월 ${d}일에 올림`
+}
+
+/**
+ * 후기 한 줄의 다녀온 밤과 올린 날. 올린 날을 적을 때는 다녀온 밤에 "밤"을 붙여 둘을 가른다("2023년 8월 밤").
+ * `posted`가 null이면 다녀온 밤만 있다
+ */
+export function reportWhen(
+  report: Pick<SpotReport, "nightDate" | "createdAt">,
+  tonight: string,
+): { night: string; posted: string | null } {
+  const posted = reportPostedText(report.nightDate, report.createdAt, tonight)
+  const night = reportDateText(report.nightDate, tonight)
+  return { night: posted && !night.endsWith("밤") ? `${night} 밤` : night, posted }
+}
+
+/** `reportWhen`을 한 줄로. "2023년 8월 밤 · 11월 30일에 올림" */
+export function reportWhenText(report: Pick<SpotReport, "nightDate" | "createdAt">, tonight: string): string {
+  const { night, posted } = reportWhen(report, tonight)
+  return posted ? `${night} · ${posted}` : night
 }
 
 /** 그 밤에 내가 남긴 후기 */

@@ -1174,6 +1174,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                 <SpotReports
                   spotId={shownPlace.spotId}
                   revision={reportRevision}
+                  tonight={tonightDate}
                   onOpen={() => {
                     if (shownPlace.spotId !== undefined) {
                       openReviews({ spotId: shownPlace.spotId, name: shownPlace.name, lat: shownPlace.latitude, lon: shownPlace.longitude })
@@ -1185,6 +1186,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                   lat={shownPlace.latitude}
                   lon={shownPlace.longitude}
                   revision={reportRevision}
+                  tonight={tonightDate}
                   onOpen={() => openReviews({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name })}
                 />
               )

@@ -4041,6 +4041,25 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+/* 다녀온 밤과 올린 날. 닉네임 아래 한 줄 */
+.bb .review-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  margin-top: -2px;
+}
+.bb .review-posted {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.bb .review-posted::before {
+  content: "·";
+  margin-right: 6px;
+}
+.bb .review-card-text small.review-card-when {
+  font-size: 12px;
+}
 
 /* 후기 시트의 다른 날. 달력은 보이지 않는 날짜 칸이 연다 */
 .bb .night-date {
