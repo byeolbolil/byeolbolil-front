@@ -21,8 +21,10 @@ export function layerDepth(state: unknown): number {
  * 화면의 버튼으로 층을 닫으면 쌓아 둔 칸도 되돌린다. 한 번의 동작에서 여러 층을 닫으면(달력에서 밤을 고르면 시트와
  * 장소 화면이 함께 닫힌다) 되돌릴 칸을 모아 두었다가 한 번에 되돌린다. 뒤로 가기를 연달아 부르면 브라우저마다 다르게 처리한다.
  * 되돌리기 전에 다시 층을 열면 새 칸을 쌓지 않고 되돌릴 칸 하나를 그대로 쓴다.
+ *
+ * `onBack`이 false를 돌려주면 그 층은 닫히지 않는다(후기의 사진을 올리는 중인 시트). 그 층의 칸을 다시 쌓아 둔다.
  */
-export function useHistoryLayers(onBack: (layer: Layer) => void) {
+export function useHistoryLayers(onBack: (layer: Layer) => boolean | void) {
   const layers = useRef<Layer[]>([])
   const pending = useRef(0)
   const onBackRef = useRef(onBack)
@@ -33,7 +35,12 @@ export function useHistoryLayers(onBack: (layer: Layer) => void) {
       const depth = layerDepth(window.history.state)
       while (layers.current.length > depth) {
         const layer = layers.current.pop()
-        if (layer) onBackRef.current(layer)
+        if (!layer) continue
+        if (onBackRef.current(layer) === false) {
+          layers.current.push(layer)
+          window.history.pushState({ ...window.history.state, bbLayer: layers.current.length }, "")
+          break
+        }
       }
     }
     window.addEventListener("popstate", onPopState)

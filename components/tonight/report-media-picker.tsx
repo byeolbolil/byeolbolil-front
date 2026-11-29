@@ -15,6 +15,18 @@ export interface PickedMedia {
   /** 작은 사진의 주소(브라우저 안). 준비가 끝나야 생긴다 */
   previewUrl?: string
   shot?: ShotInfo | null
+  /** 남기기를 누른 뒤 올리는 단계. 올리기 전에는 없다 */
+  upload?: "waiting" | "uploading" | "done" | "failed"
+  /** 올라간 정도(0~1) */
+  progress?: number
+}
+
+/** 올리는 단계의 짧은 글 */
+function uploadText(item: PickedMedia): string {
+  if (item.upload === "waiting") return "기다리는 중"
+  if (item.upload === "uploading") return `올리는 중 ${Math.round((item.progress ?? 0) * 100)}%`
+  if (item.upload === "done") return "올렸어요"
+  return "올리지 못했어요"
 }
 
 interface ReportMediaPickerProps {
@@ -67,17 +79,27 @@ export function ReportMediaPicker({
             </li>
           ))}
           {picked.map((item) => (
-            <li key={item.key} data-kind={item.kind} data-status={item.status}>
+            <li key={item.key} data-kind={item.kind} data-status={item.status} data-upload={item.upload}>
               {item.previewUrl ? <img src={item.previewUrl} alt="" /> : <span className="media-pick-blank" />}
               <span className="media-pick-text">
                 <span className="media-pick-name">{item.name}</span>
                 {item.status === "preparing" ? <small>{item.kind === "VIDEO" ? "재생되는지 보는 중" : "줄이는 중"}</small> : null}
                 {item.status === "problem" ? <small className="field-error">{item.problem}</small> : null}
                 {item.status === "ready" && item.shot ? <small className="media-shot">{shotText(item.shot)}</small> : null}
+                {item.upload ? (
+                  <small className={item.upload === "failed" ? "media-upload field-error" : "media-upload"}>{uploadText(item)}</small>
+                ) : null}
+                {item.upload === "uploading" || item.upload === "waiting" ? (
+                  <span className="media-upload-bar" aria-hidden="true">
+                    <span style={{ transform: `scaleX(${item.progress ?? 0})` }} />
+                  </span>
+                ) : null}
               </span>
-              <button type="button" className="btn ghost" disabled={disabled} onClick={() => onRemovePicked(item.key)}>
-                빼기
-              </button>
+              {item.upload === "done" ? null : (
+                <button type="button" className="btn ghost" disabled={disabled} onClick={() => onRemovePicked(item.key)}>
+                  빼기
+                </button>
+              )}
             </li>
           ))}
         </ul>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { gearApi } from "@/lib/api/gear"
-import { mediaApi } from "@/lib/api/media"
+import { mediaApi, type MediaTarget } from "@/lib/api/media"
 import { AuthRejected } from "@/lib/api/auth"
 import { reportsApi, type PlacedReportBody } from "@/lib/api/reports"
 import {
@@ -63,6 +63,8 @@ interface ReportSheetProps {
   onDone: (kind: "saved" | "removed" | "partial", failedUploads?: number) => void
   /** 남기거나 지우지 못했을 때. 사용자가 고칠 수 있는 까닭(하루 개수, 한국 밖)이면 그 문구가 온다 */
   onFailed: (reason?: string) => void
+  /** 남기거나 올리는 중인지. 그동안 앱은 뒤로 가기로 시트를 닫지 않는다 */
+  onBusyChange?: (busy: boolean) => void
   onClose: () => void
 }
 
@@ -107,7 +109,7 @@ let pickSeq = 0
  * 좌표 후기는 "정확한 위치 공개"를 고른다(기본은 끔). 위치가 든 사진을 붙이면 그 위치를 지우기 전에 후기의 자리를
  * 사진을 찍은 곳으로 옮길지 묻는다. 신고로 가려진 사진이 붙은 내 후기는 위치를 공개할 수 없다.
  */
-export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: ReportSheetProps) {
+export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, onClose }: ReportSheetProps) {
   const spotId = target.kind === "spot" ? target.spotId : null
   const name = target.name
   const editing = target.kind === "point" ? (target.editing ?? null) : null
@@ -179,6 +181,13 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
   const [conditions, setConditions] = useState<ReportCondition[]>([])
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
+  /** 파일을 올리는 차례. "올리는 중 1/3"에 쓴다. 후기를 남기는 동안은 null이다 */
+  const [uploadStep, setUploadStep] = useState<{ index: number; total: number } | null>(null)
+  /**
+   * 후기는 남겼지만 올리지 못한 파일이 있을 때 그 후기와 지우지 못한 수. 시트를 닫지 않고 실패한 파일만 다시 올리게 한다.
+   * 이때 닫으면 남긴 것으로 알린다
+   */
+  const [saved, setSaved] = useState<{ target: MediaTarget; removeFailed: number } | null>(null)
   const [picked, setPicked] = useState<PickedMedia[]>([])
   const [removed, setRemoved] = useState<number[]>([])
   const [gearSets, setGearSets] = useState<GearSet[]>([])
@@ -218,6 +227,16 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
     setText(existing?.text ?? "")
     setRemoved([])
   }, [existing?.reportId, existing?.outcome, existing?.conditions, existing?.text])
+
+  const onBusyChangeRef = useRef(onBusyChange)
+  onBusyChangeRef.current = onBusyChange
+  useEffect(() => {
+    onBusyChangeRef.current?.(busy)
+  }, [busy])
+  useEffect(() => () => onBusyChangeRef.current?.(false), [])
+  // 올리지 못한 파일을 남긴 채 시트가 닫히면(뒤로 가기) 후기는 남겼으므로 그렇게 알린다
+  const finishRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => finishRef.current?.(), [])
 
   // 고른 파일의 작은 사진 주소는 시트를 닫을 때 놓아 준다
   const pickedRef = useRef(picked)
@@ -384,10 +403,42 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
     const created = await reportsApi.create({ ...place, latitude: position!.lat, longitude: position!.lon, nightDate: night })
     return { reportId: created.reportId }
   }
+  /** 고른 파일을 차례로 올린다. 실패한 수를 돌려준다. 파일마다 올리는 중, 올렸음, 실패를 적는다 */
+  const upload = async (mediaTarget: MediaTarget, items: PickedMedia[]): Promise<number> => {
+    let failed = 0
+    for (const item of items) update(item.key, { upload: "waiting", progress: 0 })
+    for (const [index, item] of items.entries()) {
+      if (!item.prepared) continue
+      setUploadStep({ index: index + 1, total: items.length })
+      update(item.key, { upload: "uploading", progress: 0 })
+      try {
+        await mediaApi.attach(mediaTarget, item.prepared, item.kind === "PHOTO" ? gearId : null, (progress) =>
+          update(item.key, { progress }),
+        )
+        update(item.key, { upload: "done", progress: 1 })
+      } catch {
+        failed += 1
+        update(item.key, { upload: "failed" })
+      }
+    }
+    setUploadStep(null)
+    return failed
+  }
+  /** 실패한 파일이 남았으면 시트를 열어 둔 채 다시 올리게 하고, 다 올렸으면 알린다 */
+  const settle = (mediaTarget: MediaTarget, uploadFailed: number, removeFailed: number) => {
+    if (uploadFailed > 0) {
+      setSaved({ target: mediaTarget, removeFailed })
+      finishRef.current = () => onDone("partial", uploadFailed + removeFailed)
+      setBusy(false)
+      return
+    }
+    finishRef.current = null
+    onDone(removeFailed > 0 ? "partial" : "saved", removeFailed)
+  }
   const save = async () => {
-    if (!outcome || busy || preparing || room < 0) return
+    if (!outcome || busy || preparing || room < 0 || saved) return
     setBusy(true)
-    let mediaTarget: { spotId: number; nightDate: string } | { reportId: number }
+    let mediaTarget: MediaTarget
     try {
       mediaTarget = await send()
     } catch (error) {
@@ -395,24 +446,40 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
       onFailed(failureReason(error))
       return
     }
-    let failed = 0
+    let removeFailed = 0
     for (const mediaId of removed) {
       await mediaApi.remove(mediaId).catch(() => {
-        failed += 1
+        removeFailed += 1
       })
     }
-    for (const item of picked) {
-      if (item.status !== "ready" || !item.prepared) continue
-      try {
-        await mediaApi.attach(mediaTarget, item.prepared, item.kind === "PHOTO" ? gearId : null)
-      } catch {
-        failed += 1
-      }
-    }
-    onDone(failed > 0 ? "partial" : "saved", failed)
+    const failed = await upload(
+      mediaTarget,
+      picked.filter((item) => item.status === "ready" && item.prepared),
+    )
+    settle(mediaTarget, failed, removeFailed)
   }
-  const remove = async () => {
+  /** 올리지 못한 파일만 다시 올린다 */
+  const retry = async () => {
+    if (!saved || busy) return
+    setBusy(true)
+    const failed = await upload(
+      saved.target,
+      picked.filter((item) => item.upload === "failed"),
+    )
+    settle(saved.target, failed, saved.removeFailed)
+  }
+  /** 닫기. 올리는 중에는 닫지 않고, 올리지 못한 파일을 남긴 채 닫으면 남긴 것으로 알린다 */
+  const close = () => {
     if (busy) return
+    const finish = finishRef.current
+    finishRef.current = null
+    if (finish) finish()
+    else onClose()
+  }
+  const failedCount = picked.filter((item) => item.upload === "failed").length
+  const locked = busy || saved !== null
+  const remove = async () => {
+    if (busy || saved) return
     setBusy(true)
     try {
       if (spotId !== null) await reportsApi.remove(spotId, night)
@@ -425,7 +492,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
   }
 
   return (
-    <Sheet title={`${name} 다녀온 밤`} onClose={onClose}>
+    <Sheet title={`${name} 다녀온 밤`} onClose={close} locked={busy}>
       <div className="q">
         <div className="ql">언제 다녀왔나요?</div>
         <div className="seg" role="group" aria-label="언제 다녀왔나요?">
@@ -437,7 +504,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               data-reported={
                 myReportOn(mine, date) || (position && mergedPointReport(minePlaced, date, position)) ? "true" : undefined
               }
-              disabled={nightLocked}
+              disabled={nightLocked || locked}
               onClick={() => chooseNight(date)}
             >
               {pastNightName(date, tonight)}
@@ -450,7 +517,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               aria-label="다른 날 고르기"
               max={tonight}
               value={night}
-              disabled={busy || nightLocked}
+              disabled={locked || nightLocked}
               onClick={(event) => {
                 // 넓은 화면의 브라우저는 날짜 칸을 눌러도 달력을 열지 않고 글자 칸에 초점만 둔다
                 try {
@@ -468,7 +535,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
         {shotNight && shotNight !== night ? (
           <p className="hint shot-night">
             {`사진은 ${pastNightName(shotNight, tonight)}에 찍었어요`}
-            <button type="button" className="linkish" disabled={busy} onClick={() => chooseNight(shotNight)}>
+            <button type="button" className="linkish" disabled={locked} onClick={() => chooseNight(shotNight)}>
               그 밤으로
             </button>
           </p>
@@ -478,7 +545,13 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
         <div className="ql">별이 보였나요?</div>
         <div className="seg" role="group" aria-label="별이 보였나요?">
           {OUTCOMES.map((item) => (
-            <button key={item.value} type="button" aria-pressed={outcome === item.value} onClick={() => setOutcome(item.value)}>
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={outcome === item.value}
+              disabled={locked}
+              onClick={() => setOutcome(item.value)}
+            >
               {item.label}
             </button>
           ))}
@@ -492,6 +565,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               key={item.value}
               type="button"
               aria-pressed={conditions.includes(item.value)}
+              disabled={locked}
               onClick={() => toggle(item.value)}
             >
               {item.label}
@@ -508,7 +582,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               role="switch"
               className="switch"
               checked={locationPublic}
-              disabled={busy || publicLocked}
+              disabled={locked || publicLocked}
               onChange={(event) => setLocationPublic(event.target.checked)}
             />
           </label>
@@ -525,7 +599,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
         attached={attached}
         picked={picked}
         room={room}
-        disabled={busy}
+        disabled={locked}
         onPick={pick}
         onRemoveAttached={(mediaId) => setRemoved((current) => [...current, mediaId])}
         onRemovePicked={removePicked}
@@ -536,7 +610,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
           <button
             type="button"
             className="linkish"
-            disabled={busy}
+            disabled={locked}
             onClick={() => {
               if (!photoLocation) return
               setPosition(photoLocation)
@@ -545,7 +619,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
           >
             그 자리로 옮기기
           </button>
-          <button type="button" className="linkish" disabled={busy} onClick={() => setKeptFor(photoKey)}>
+          <button type="button" className="linkish" disabled={locked} onClick={() => setKeptFor(photoKey)}>
             그대로 두기
           </button>
         </p>
@@ -558,7 +632,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
             장비
           </div>
           {suggestion ? (
-            <button type="button" className="gear-suggest" disabled={gearBusy || busy} onClick={() => void createSuggested()}>
+            <button type="button" className="gear-suggest" disabled={gearBusy || locked} onClick={() => void createSuggested()}>
               {`'${suggestion.name}' 장비로 저장`}
             </button>
           ) : null}
@@ -566,26 +640,26 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
             {gearSets.map((set) =>
               gearId === set.gearSetId ? (
                 <span key={set.gearSetId} className="gear-chip">
-                  <button type="button" aria-pressed="true" disabled={busy} onClick={() => toggleGear(set.gearSetId)}>
+                  <button type="button" aria-pressed="true" disabled={locked} onClick={() => toggleGear(set.gearSetId)}>
                     {set.name}
                   </button>
                   <button
                     type="button"
                     className="gear-chip-edit"
                     aria-label={`${set.name} 고치기`}
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() => editGear(set.gearSetId)}
                   >
                     <PencilIcon />
                   </button>
                 </span>
               ) : (
-                <button key={set.gearSetId} type="button" aria-pressed="false" disabled={busy} onClick={() => toggleGear(set.gearSetId)}>
+                <button key={set.gearSetId} type="button" aria-pressed="false" disabled={locked} onClick={() => toggleGear(set.gearSetId)}>
                   {set.name}
                 </button>
               ),
             )}
-            <button type="button" className="gear-add" disabled={busy} onClick={() => editGear("new")}>
+            <button type="button" className="gear-add" disabled={locked} onClick={() => editGear("new")}>
               + 새 장비
             </button>
           </div>
@@ -595,7 +669,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               key={gearEditing}
               editing={gearEditing !== "new"}
               initial={gearEditing === "new" ? gearFromShot(firstShot) : gearSets.find((set) => set.gearSetId === gearEditing)}
-              busy={gearBusy || busy}
+              busy={gearBusy || locked}
               failure={gearFailure}
               onSubmit={(gear) => void saveGear(gear)}
               onCancel={() => {
@@ -617,7 +691,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
             rows={4}
             maxLength={TEXT_MAX}
             value={text}
-            disabled={busy}
+            disabled={locked}
             onChange={(event) => setText(event.target.value)}
           />
           <p className="field-note">
@@ -628,16 +702,48 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
       {room < 0 ? (
         <p className="hint media-over" role="alert">{`사진과 영상은 ${MAX_MEDIA_PER_REPORT}개까지예요. ${-room}개를 빼 주세요.`}</p>
       ) : null}
+      {saved && !busy ? (
+        <p className="hint upload-failed" role="alert">{`후기는 남겼어요. ${failedCount}개를 올리지 못했어요.`}</p>
+      ) : null}
       <div className="actions">
-        <button type="button" className="btn primary" disabled={!outcome || busy || preparing || room < 0} onClick={save}>
-          {busy ? "남기는 중" : existing ? "고쳐 남기기" : "남기기"}
-        </button>
-        {existing ? (
-          <button type="button" className="btn danger" disabled={busy} onClick={remove}>
-            지우기
-          </button>
-        ) : null}
+        {saved ? (
+          <>
+            <button type="button" className="btn primary send" aria-busy={busy} disabled={busy} onClick={() => void retry()}>
+              {busy ? <Progress step={uploadStep} /> : "다시 올리기"}
+            </button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={close}>
+              나중에
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn primary send"
+              aria-busy={busy}
+              disabled={!outcome || busy || preparing || room < 0}
+              onClick={() => void save()}
+            >
+              {busy ? <Progress step={uploadStep} /> : existing ? "고쳐 남기기" : "남기기"}
+            </button>
+            {existing ? (
+              <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
+                지우기
+              </button>
+            ) : null}
+          </>
+        )}
       </div>
     </Sheet>
+  )
+}
+
+/** 남기기 버튼 안의 진행. 도는 표시와 "올리는 중 1/3". 후기를 남기는 동안은 "남기는 중"이다 */
+function Progress({ step }: { step: { index: number; total: number } | null }) {
+  return (
+    <>
+      <span className="spinner" aria-hidden="true" />
+      {step ? `올리는 중 ${step.index}/${step.total}` : "남기는 중"}
+    </>
   )
 }

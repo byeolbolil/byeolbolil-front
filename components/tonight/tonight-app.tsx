@@ -374,6 +374,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 장소 화면과 시트는 열 때 브라우저 기록을 한 칸씩 쌓는다. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 맨 위의 것을 닫는다.
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
+    // 후기의 사진을 올리는 동안은 뒤로 가기로 시트를 닫지 않는다. 닫으면 올리던 것이 끊긴다
+    if (layer === "sheet" && reportBusy.current) return false
     if (layer === "panel") {
       const panel = panelBack.current
       panelBack.current = null
@@ -386,6 +388,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     else if (layer === "reviews") setReviewsTarget(null)
     else leaveDetail(true)
   })
+  /** 후기 시트가 남기거나 올리는 중인지 */
+  const reportBusy = useRef(false)
   /** 시트 위에 떠 있는 패널과 그 패널을 닫을 함수. 패널은 한 번에 하나만 뜬다 */
   const panelBack = useRef<{ token: number; onBack: () => void } | null>(null)
   const panelSeq = useRef(0)
@@ -1453,7 +1457,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               if (kind === "partial") {
                 toast({
                   title: "후기를 남겼어요",
-                  description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 다시 열어 붙여 주세요.`,
+                  description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 수정에서 다시 붙여 주세요.`,
                   variant: "destructive",
                 })
                 return
@@ -1463,6 +1467,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onFailed={(reason) =>
               toast({ title: "후기를 남기지 못했어요", description: reason ?? "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
             }
+            onBusyChange={(busy) => {
+              reportBusy.current = busy
+            }}
             onClose={closeSheet}
           />
         </PanelLayerContext.Provider>
