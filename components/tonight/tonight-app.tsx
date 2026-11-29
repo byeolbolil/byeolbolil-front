@@ -53,7 +53,7 @@ import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
-import { SpotReports } from "./spot-reports"
+import { PointReports, SpotReports } from "./spot-reports"
 import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
 import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
@@ -1049,8 +1049,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onDateChange={(date) => {
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
             }}
+            // 명소는 그 명소의 후기, 명소가 아닌 자리(직접 고른 위치의 북마크)는 그 좌표 근처의 후기를 보여 준다
             reports={
-              shownPlace.spotId !== undefined && tonightDate ? (
+              shownPlace.spotId !== undefined ? (
                 <SpotReports
                   spotId={shownPlace.spotId}
                   revision={reportRevision}
@@ -1060,7 +1061,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                     }
                   }}
                 />
-              ) : null
+              ) : (
+                <PointReports
+                  lat={shownPlace.latitude}
+                  lon={shownPlace.longitude}
+                  revision={reportRevision}
+                  onOpen={() => openReviews({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name })}
+                />
+              )
             }
           />
         ) : (

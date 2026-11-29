@@ -145,8 +145,8 @@ export function unwrapReports(body: unknown): SpotReports | null {
   return data as SpotReports
 }
 
-/** 장소 화면의 후기 카드에 쓰는 것. 최근 후기의 작은 사진 몇 장과 가장 최근 후기 */
-export function reviewSummary(reports: SpotReports, thumbs = 3): { thumbUrls: string[]; latest: SpotReport | null } {
+/** 장소 화면의 후기 카드에 쓰는 것. 최근 후기의 작은 사진 몇 장과 가장 최근 후기. 근처 후기는 `recent`에 그 쪽의 후기를 넘긴다 */
+export function reviewSummary(reports: Pick<SpotReports, "recent">, thumbs = 3): { thumbUrls: string[]; latest: SpotReport | null } {
   const thumbUrls = reports.recent
     .flatMap((report) => report.media ?? [])
     .filter((media) => !media.hidden && media.thumbUrl)
