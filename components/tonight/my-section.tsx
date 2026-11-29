@@ -8,6 +8,7 @@ import { useMyWeek } from "@/lib/tonight/use-week"
 import { nightPlaceOf } from "@/lib/tonight/week"
 import { levelStars, levelText } from "@/lib/tonight/wording"
 import { BookmarkIcon, ChevronIcon, CloudIcon, StarIcon } from "./icons"
+import { SpotThumb } from "./place-row"
 import { Rating } from "./rating"
 
 /** 북마크 묶음을 접어 둔 것을 다음 방문에도 기억한다 */
@@ -73,6 +74,7 @@ export function MySection({ night, criteria, revision, onOpen }: MySectionProps)
                 className="my-row"
                 onClick={() => onOpen(shown)}
               >
+                <SpotThumb spotId={place.spotId} />
                 <span className="my-name">
                   <BookmarkIcon filled />
                   {place.name ?? "북마크한 곳"}

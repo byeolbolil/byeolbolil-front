@@ -1,16 +1,34 @@
 "use client"
 
-import { useMemo, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
+import type { GalleryItem } from "@/lib/tonight/photo-summary"
 import { eventNames, MILKY_WAY_LOST_SKY } from "@/lib/tonight/sky-events"
 import { nightName } from "@/lib/tonight/time"
 import type { NightPlace, NightQuery, RecommendationLevel } from "@/lib/tonight/types"
+import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
+import { usePlaceReports } from "@/lib/tonight/use-place-reports"
 import { useMilkyWayNext } from "@/lib/tonight/use-sky-events"
 import { useWeek } from "@/lib/tonight/use-week"
 import { placeOnNight } from "@/lib/tonight/week"
-import { HeroCard } from "./hero-card"
+import { HeroCard, type CardTab } from "./hero-card"
 import { MoonIcon } from "./icons"
 import { NightPicker } from "./night-picker"
+import { PlacePhotos, placePhotosLabel } from "./place-photos"
 import { ShareButton } from "./share-button"
+import { PlaceReviewCard } from "./spot-reports"
+
+/** 장소 화면의 후기 카드와 사진·후기 탭이 부르는 것 */
+export interface PlaceReviews {
+  /** 후기를 남기거나 고치거나 지우면 늘린다. 다시 받는다 */
+  revision: number
+  /** 오늘 밤의 날짜. 후기의 날짜를 "어젯밤"처럼 부르는 기준이다 */
+  tonight: string
+  /** 후기 화면을 연다 */
+  onOpenAll: () => void
+  onWrite: () => void
+  onOpenMedia: (items: GalleryItem[], index: number) => void
+  onOpenProfile: (memberId: number) => void
+}
 
 interface PlaceViewProps {
   /** 목록이나 지도에서 고른 장소. `placeDate` 밤의 값이 들어 있다 */
@@ -32,8 +50,8 @@ interface PlaceViewProps {
   date: string
   /** 날짜 칸으로 밤을 고를 때 */
   onDateChange: (date: string) => void
-  /** 북마크와 공유 아래에 놓는 후기 카드. 명소에만 있다 */
-  reports?: ReactNode
+  /** 후기. 명소는 그 명소의 후기, 명소가 아닌 자리는 그 좌표 근처의 후기다. 북마크와 공유 아래의 카드와 사진·후기 탭에 쓴다 */
+  reviews?: PlaceReviews
 }
 
 /**
@@ -42,7 +60,7 @@ interface PlaceViewProps {
  * 고르므로, 두 줄은 각자 위의 제목("○○의 이번 주", "○요일 밤 후보")으로 구분한다.
  * 고른 밤의 값은 이 장소의 이번 주 응답에서 가져온다. 처음 고른 밤은 목록에서 받은 값을 그대로 쓴다.
  */
-export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange, reports }: PlaceViewProps) {
+export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange, reviews }: PlaceViewProps) {
   const week = useWeek({ lat: place.latitude, lon: place.longitude }, criteria)
   const weekPlace = week.week?.places[0]
   const levels = useMemo(() => {
@@ -63,6 +81,26 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
   // 은하수가 뜨지 않는 밤에만 언제부터 다시 보이는지 묻는다. 하늘이 밝아 은하수 줄을 숨기는 곳에서는 묻지 않는다
   const asksNext = shown !== null && !shown.milkyWay && (shown.skyBrightness ?? 0) < MILKY_WAY_LOST_SKY
   const milkyWayNext = useMilkyWayNext(asksNext ? { lat: place.latitude, lon: place.longitude } : null)
+  // 고른 탭은 밤을 바꿔도 남는다. 장소 화면은 장소마다 새로 그려지므로 다른 장소에서는 첫 탭부터다
+  const [tab, setTab] = useState<CardTab>("tonight")
+  const photos = usePhotoSummary(place.spotId)
+  const reportState = usePlaceReports({ spotId: place.spotId, lat: place.latitude, lon: place.longitude }, reviews?.revision ?? 0)
+  const photosTab =
+    reviews && reportState.status !== "failed"
+      ? {
+          label: placePhotosLabel(reportState),
+          content: (
+            <PlacePhotos
+              state={reportState}
+              tonight={reviews.tonight}
+              onOpenMedia={reviews.onOpenMedia}
+              onWrite={reviews.onWrite}
+              onOpenAll={reviews.onOpenAll}
+              onOpenProfile={reviews.onOpenProfile}
+            />
+          ),
+        }
+      : undefined
 
   return (
     <div className="place-view">
@@ -95,6 +133,10 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           onOpenMoon={onOpenMoon}
           onOpenGuide={onOpenGuide}
           milkyWayNext={milkyWayNext}
+          photos={photos}
+          photosTab={photosTab}
+          tab={tab}
+          onTabChange={setTab}
         />
       ) : (
         <p className="calm">
@@ -110,7 +152,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
         {save}
         <ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />
       </div>
-      {reports}
+      {reviews ? <PlaceReviewCard state={reportState} tonight={reviews.tonight} onOpen={reviews.onOpenAll} /> : null}
     </div>
   )
 }

@@ -4932,3 +4932,230 @@ button.review-author {
   opacity: 1;
   transform: scale(1.2);
 }
+
+/* 장소 화면 맨 위의 사진. 다녀온 사람들이 올린 사진을 넘겨 본다(hero-photos.tsx) */
+.bb .hero-photos {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.bb .hero-track {
+  display: flex;
+  height: 100%;
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+.bb .hero-photos[data-dragging="true"] .hero-track {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb .hero-track {
+    transition: none;
+  }
+}
+.bb .hero-track .photo {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  -webkit-user-drag: none;
+}
+/* 사진 위의 글자가 읽히게 그늘을 더 짙고 높게 깐다. 위쪽의 등급과 배지에도 옅은 그늘을 둔다 */
+.bb .sky[data-photos] .shade {
+  inset: 30% 0 0;
+  background: linear-gradient(180deg, oklch(0.1 0.03 268 / 0), oklch(0.1 0.03 268 / 0.55) 45%, oklch(0.1 0.03 268 / 0.9));
+}
+.bb .sky[data-photos]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 70%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(0deg, oklch(0.1 0.03 268 / 0), oklch(0.1 0.03 268 / 0.45));
+}
+/* 사진 위의 글자는 누르고 끄는 것을 사진에 넘긴다 */
+.bb .sky[data-photos] .sky-text,
+.bb .sky[data-photos] .rating {
+  pointer-events: none;
+}
+.bb .sky[data-photos] .rating {
+  z-index: 2;
+}
+.bb .hero-photos .media-nav {
+  z-index: 3;
+}
+.bb .hero-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 45%;
+}
+.bb .hero-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 11px 5px 9px;
+  background: var(--scrim);
+  backdrop-filter: blur(6px);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.bb .hero-count svg {
+  width: 15px;
+  height: 15px;
+}
+.bb .hero-by {
+  font-size: 11.5px;
+  color: oklch(0.92 0.01 265 / 0.85);
+  text-shadow: 0 0 3px oklch(0.08 0.03 268 / 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.bb .hero-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.bb .hero-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: oklch(0.96 0.012 90 / 0.45);
+}
+.bb .hero-dots i[data-on] {
+  background: var(--ink);
+}
+:root[data-red="1"] .bb .row-thumb img,
+:root[data-red="1"] .bb .photo-cell img {
+  filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-40deg) brightness(0.6);
+}
+
+/* 목록 줄 왼쪽의 작은 사진. 순위가 있는 줄은 구석에 순위를 적는다. 줄 높이는 두 줄 글자와 같다 */
+.bb .row.with-thumb {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  column-gap: 10px;
+}
+.bb .row.with-thumb .x {
+  grid-column: 2 / -1;
+}
+.bb .row.with-thumb .row-sub .sep {
+  display: none;
+}
+.bb .row.with-thumb .row-sub .note {
+  display: block;
+}
+.bb .row-thumb {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--night-2);
+  flex: none;
+}
+.bb .row-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bb .row-thumb span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-top-right-radius: 6px;
+  background: var(--scrim);
+  font-family: var(--font-num);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink);
+}
+.bb .row[aria-current="true"] .row-thumb {
+  box-shadow: 0 0 0 2px var(--star);
+}
+.bb .row[aria-current="true"] .row-thumb span {
+  color: var(--star);
+  font-weight: 700;
+}
+.bb .my-row:has(> .row-thumb) {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+}
+.bb .my-row > .row-thumb {
+  grid-row: span 2;
+  align-self: center;
+}
+.bb .my-row:has(> .row-thumb) .my-week {
+  grid-column: 2 / -1;
+}
+
+/* 장소 화면의 사진·후기 탭(place-photos.tsx) */
+.bb .place-photos {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+}
+.bb .place-photos-wait {
+  padding-top: 14px;
+}
+.bb .photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.bb .photo-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: var(--night-2);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.bb .photo-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+@media (hover: hover) {
+  .bb .photo-cell:hover img {
+    transform: scale(1.04);
+  }
+}
+.bb .place-photos-empty {
+  padding: 28px 0 8px;
+}
+.bb .place-photos-empty svg {
+  width: 32px;
+  height: 32px;
+}
+.bb .place-photos .actions {
+  margin-top: 0;
+}

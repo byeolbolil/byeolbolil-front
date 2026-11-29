@@ -1,7 +1,8 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { cloudFact, levelReason, moonFact, skyFact } from "@/lib/tonight/facts"
+import type { PhotoSummary } from "@/lib/tonight/photo-summary"
 import { directionsUrl, joinParts, regionOf, travelText } from "@/lib/tonight/place"
 import { spotPhoto } from "@/lib/tonight/spot-photos"
 import { windowText } from "@/lib/tonight/time"
@@ -10,6 +11,7 @@ import type { NightPlace } from "@/lib/tonight/types"
 import { levelText } from "@/lib/tonight/wording"
 import { average, windowHours } from "@/lib/tonight/hours"
 import { CloudSky, HumidityDrop, MoonPhase, ScoreRing } from "./gauges"
+import { HeroPhotos } from "./hero-photos"
 import { CameraIcon, ChevronIcon, MeteorIcon, MilkyWayIcon, MoonIcon, PinIcon, SkyIcon } from "./icons"
 import { NightBand } from "./night-band"
 import { PlaceAbout } from "./place-about"
@@ -32,9 +34,16 @@ interface HeroCardProps {
   share?: ReactNode
   /** 은하수 중심이 다시 보이기 시작하는 밤. 그 밤에 뜨지 않을 때 "언제부터"를 적는다. 모르면 비워 둔다 */
   milkyWayNext?: string | null
+  /** 다녀온 사람들이 올린 공개 사진. 있으면 맨 위 그림 대신 이 사진을 넘겨 본다 */
+  photos?: PhotoSummary | null
+  /** 사진·후기 탭. 장소 화면에만 있다 */
+  photosTab?: { label: string; content: ReactNode }
+  /** 고른 탭. 넘기면 바깥이 들고 있고(밤을 바꿔도 남는다), 안 넘기면 카드가 스스로 든다 */
+  tab?: CardTab
+  onTabChange?: (tab: CardTab) => void
 }
 
-type CardTab = "tonight" | "place"
+export type CardTab = "tonight" | "photos" | "place"
 
 /**
  * 장소 하나의 밤 하나. 사진과 이름, 등급과 그 이유는 늘 보이고, 그 아래를 탭 둘로 나눈다.
@@ -42,10 +51,30 @@ type CardTab = "tonight" | "place"
  * 명소는 이름 아래에 실제로 차를 대고 보는 지점을 적는다. "합천 황매산"만으로는 어디로 가야 할지 알 수 없다.
  * 사진을 구하지 못한 장소는 다른 곳의 사진을 빌려 쓰지 않고, 오늘 밤 조건으로 그린 하늘 그림을 보여준다.
  */
-export function HeroCard({ place, eyebrow, save, share, nightLabel = "오늘 밤", onOpenMoon, onOpenGuide, milkyWayNext }: HeroCardProps) {
+export function HeroCard({
+  place,
+  eyebrow,
+  save,
+  share,
+  nightLabel = "오늘 밤",
+  onOpenMoon,
+  onOpenGuide,
+  milkyWayNext,
+  photos,
+  photosTab,
+  tab: tabProp,
+  onTabChange,
+}: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
-  const [tab, setTab] = useState<CardTab>("tonight")
-  const photo = spotPhoto(place)
+  const [ownTab, setOwnTab] = useState<CardTab>("tonight")
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const chosen = tabProp ?? ownTab
+  const setTab = (next: CardTab) => {
+    setOwnTab(next)
+    onTabChange?.(next)
+  }
+  const userPhotos = photos && photos.latest.length > 0 ? photos : null
+  const photo = userPhotos ? null : spotPhoto(place)
   const scrubbedHour = scrubbed === null ? undefined : place.hours[scrubbed]
   // 밤 띠를 훑으면 그 시각의 구름량만큼 사진을 덮는다. 그림은 스스로 그 시각의 하늘을 그린다
   const veil = scrubbedHour ? scrubbedHour.cloudCover / 100 : 0
@@ -72,13 +101,25 @@ export function HeroCard({ place, eyebrow, save, share, nightLabel = "오늘 밤
   )
   const tabs: Array<{ value: CardTab; label: string }> = [
     { value: "tonight", label: nightLabel },
+    ...(photosTab ? [{ value: "photos" as const, label: photosTab.label }] : []),
     ...(hasAbout ? [{ value: "place" as const, label: "장소" }] : []),
   ]
+  // 고른 탭이 이 장소에 없으면(장소 소개가 없는 곳) 첫 탭을 보여 준다
+  const tab = tabs.some((option) => option.value === chosen) ? chosen : "tonight"
+  // 맨 위 사진을 누르면 사진·후기 탭을 열고 탭이 보이는 데까지 내린다
+  const openPhotos = photosTab
+    ? () => {
+        setTab("photos")
+        requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }))
+      }
+    : undefined
 
   return (
     <article className="tonight">
-      <div className="sky">
-        {photo ? (
+      <div className="sky" data-photos={userPhotos ? "user" : undefined}>
+        {userPhotos ? (
+          <HeroPhotos summary={userPhotos} veil={veil} onOpen={openPhotos} />
+        ) : photo ? (
           <>
             {/* 정적 자산을 그대로 보여준다. next/image 최적화는 꺼져 있다(next.config.mjs) */}
             <img className="photo" src={photo.src} alt={photo.alt} loading="lazy" />
@@ -117,7 +158,7 @@ export function HeroCard({ place, eyebrow, save, share, nightLabel = "오늘 밤
           {save}
         </div>
         {tabs.length > 1 ? (
-          <div className="card-tabs" role="tablist" aria-label="장소 카드">
+          <div className="card-tabs" role="tablist" aria-label="장소 카드" ref={tabsRef}>
             {tabs.map((option) => (
               <button
                 key={option.value}
@@ -218,6 +259,7 @@ export function HeroCard({ place, eyebrow, save, share, nightLabel = "오늘 밤
             </div>
           </>
         ) : null}
+        {tab === "photos" && photosTab ? photosTab.content : null}
         {tab === "place" ? (
           <PlaceAbout
             name={place.name}

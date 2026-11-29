@@ -1,0 +1,91 @@
+"use client"
+
+import { galleryOf, slidesOf, type GalleryItem } from "@/lib/tonight/photo-summary"
+import { reportPlaceLine, type PlacedReport } from "@/lib/tonight/reports"
+import type { PlaceReportsState } from "@/lib/tonight/use-place-reports"
+import { CameraIcon } from "./icons"
+import { ReviewItem } from "./reviews-screen"
+
+interface PlacePhotosProps {
+  state: PlaceReportsState
+  tonight: string
+  /** 큰 사진 보기를 연다. 격자에서 열면 이 장소의 사진 사이를, 후기의 작은 사진에서 열면 그 후기의 것 사이를 넘긴다 */
+  onOpenMedia: (items: GalleryItem[], index: number) => void
+  onWrite: () => void
+  /** 후기 화면(이 근처, 전국)을 연다. 내 후기를 고치고 지우는 것도 거기서 한다 */
+  onOpenAll: () => void
+  onOpenProfile: (memberId: number) => void
+}
+
+/** 탭 이름. 후기 수를 붙인다. 받기 전이거나 후기가 없으면 수를 적지 않는다 */
+export function placePhotosLabel(state: PlaceReportsState): string {
+  return state.status === "ready" && state.total > 0 ? `사진·후기 ${state.total}${state.more ? "+" : ""}` : "사진·후기"
+}
+
+/**
+ * 장소 화면의 사진·후기 탭. 위는 다녀온 사람들의 사진 격자(3열), 아래는 후기 목록이다. 명소가 아닌 자리는 근처 후기를 보여 준다.
+ * 사진도 후기도 없으면 첫 사진을 부탁하고 후기 남기기를 둔다.
+ */
+export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, onOpenProfile }: PlacePhotosProps) {
+  if (state.status === "loading") return <p className="calm place-photos-wait">사진과 후기를 받는 중이에요.</p>
+  if (state.status === "failed") return <p className="calm place-photos-wait">사진과 후기를 받지 못했어요.</p>
+  const gallery = galleryOf(state.rows.map((row) => row.report))
+  const write = (
+    <button type="button" className="btn primary" onClick={onWrite}>
+      후기 남기기
+    </button>
+  )
+  if (state.rows.length === 0) {
+    return (
+      <div className="place-photos">
+        <div className="reviews-empty place-photos-empty">
+          <CameraIcon />
+          <b>첫 사진을 올려 주세요</b>
+        </div>
+        <div className="actions">{write}</div>
+      </div>
+    )
+  }
+  return (
+    <div className="place-photos">
+      {gallery.length > 0 ? (
+        <div className="photo-grid" role="list" aria-label="다녀온 사람들의 사진">
+          {gallery.map((item, index) => {
+            const media = item.report.media[item.mediaIndex]
+            return (
+              <button
+                key={`${item.report.reportId}/${media.mediaId}`}
+                type="button"
+                role="listitem"
+                className="photo-cell"
+                aria-label={`${item.report.nickname}님의 사진 크게 보기`}
+                onClick={() => onOpenMedia(gallery, index)}
+              >
+                <img src={media.thumbUrl} alt="" loading="lazy" />
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+      <ul className="review-list">
+        {state.rows.map(({ report, mine }) => (
+          <ReviewItem
+            key={report.reportId}
+            report={report}
+            mine={mine}
+            tonight={tonight}
+            place={state.kind === "near" ? reportPlaceLine(report as PlacedReport) : undefined}
+            onOpenMedia={(index) => onOpenMedia(slidesOf(report), index)}
+            onOpenProfile={onOpenProfile}
+          />
+        ))}
+      </ul>
+      <div className="actions">
+        {write}
+        <button type="button" className="btn" onClick={onOpenAll}>
+          모든 후기
+        </button>
+      </div>
+    </div>
+  )
+}

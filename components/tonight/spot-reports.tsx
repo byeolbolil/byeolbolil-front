@@ -1,23 +1,12 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { gearText, needsFold, shotText } from "@/lib/tonight/media"
 import { isMoonStage } from "@/lib/tonight/profile"
 import { outcomeLabel, reportWhenText, reviewSummary, type SpotReport } from "@/lib/tonight/reports"
-import { useNearbyReports } from "@/lib/tonight/use-paged-reports"
-import { useSpotReports } from "@/lib/tonight/use-spot-reports"
+import type { PlaceReportsState } from "@/lib/tonight/use-place-reports"
 import { CameraIcon, ChevronIcon, PlayIcon } from "./icons"
 import { MoonBadge } from "./review-author"
-
-interface SpotReportsProps {
-  spotId: number
-  /** 후기를 남기거나 고치거나 지우면 늘린다. 다시 받는다 */
-  revision: number
-  /** 오늘 밤의 날짜. 가장 최근 후기의 다녀온 밤을 "어젯밤"처럼 부르는 기준이다. 없으면 날짜를 적지 않는다 */
-  tonight?: string
-  /** 카드를 눌렀을 때. 후기 화면을 연다 */
-  onOpen: () => void
-}
 
 /** 후기의 글. 앞 세 줄만 보이고 누르면 전체가 열린다 */
 export function ReportText({ text }: { text: string }) {
@@ -112,32 +101,13 @@ function ReviewCard({ title, recent, tonight, onOpen }: { title: string; recent:
   )
 }
 
-/** 명소의 후기 카드. 후기를 받지 않는 곳(체험 시설)이거나 받지 못했으면 아무것도 그리지 않는다 */
-export function SpotReports({ spotId, revision, tonight, onOpen }: SpotReportsProps) {
-  const state = useSpotReports(spotId, revision)
-  if (state.status !== "ready") return null
-  const { reports } = state
-  return <ReviewCard title={`후기 ${Math.max(reports.total, reports.recent.length)}개`} recent={reports.recent} tonight={tonight} onOpen={onOpen} />
-}
-
-interface PointReportsProps {
-  lat: number
-  lon: number
-  /** 후기를 남기거나 고치거나 지우면 늘린다. 다시 받는다 */
-  revision: number
-  tonight?: string
-  /** 카드를 눌렀을 때. 그 자리의 후기 화면을 연다 */
-  onOpen: () => void
-}
-
 /**
- * 명소가 아닌 자리(직접 고른 위치의 북마크, 지도에서 고른 자리)의 후기 카드. 그 좌표 근처(서버 기본 반경)의 후기로
- * 명소의 카드와 같은 모양을 그린다. 한 쪽을 넘으면 "개 넘게"라고 적는다. 받지 못했으면 아무것도 그리지 않는다.
+ * 장소 화면의 후기 카드. 명소는 그 명소의 후기, 명소가 아닌 자리(직접 고른 위치의 북마크, 지도에서 고른 자리)는 그 좌표
+ * 근처의 후기로 같은 모양을 그린다. 근처 후기가 한 쪽을 넘으면 "개 넘게"라고 적는다. 사진·후기 탭과 같은 것을 받아 쓴다.
+ * 후기를 받지 않는 곳(체험 시설)이거나 받지 못했으면 아무것도 그리지 않는다.
  */
-export function PointReports({ lat, lon, revision, tonight, onOpen }: PointReportsProps) {
-  const center = useMemo(() => ({ lat, lon }), [lat, lon])
-  const { state } = useNearbyReports(center, revision)
+export function PlaceReviewCard({ state, tonight, onOpen }: { state: PlaceReportsState; tonight?: string; onOpen: () => void }) {
   if (state.status !== "ready") return null
-  const count = state.reports.length
-  return <ReviewCard title={`근처 후기 ${count}${state.hasNext ? "개 넘게" : "개"}`} recent={state.reports} tonight={tonight} onOpen={onOpen} />
+  const title = state.kind === "spot" ? `후기 ${state.total}개` : `근처 후기 ${state.total}${state.more ? "개 넘게" : "개"}`
+  return <ReviewCard title={title} recent={state.rows.map((row) => row.report)} tonight={tonight} onOpen={onOpen} />
 }
