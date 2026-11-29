@@ -4355,6 +4355,10 @@ button.review-author {
   font: inherit;
   cursor: pointer;
 }
+.bb .profile-spot:disabled {
+  gap: 6px;
+  cursor: default;
+}
 .bb .profile-spot svg {
   flex: none;
   width: 14px;

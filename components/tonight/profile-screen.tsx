@@ -13,6 +13,8 @@ interface ProfileScreenProps {
   tonight: string
   /** 후기를 눌렀을 때. 그 명소의 장소 화면을 연다 */
   onOpenSpot: (report: SpotReport) => void
+  /** 장소 화면을 받아 오는 중인 후기 */
+  opening?: number | null
   onOpenMedia: (report: SpotReport, index: number) => void
   onClose: () => void
 }
@@ -22,9 +24,11 @@ function ProfileReview({
   tonight,
   onOpenSpot,
   onOpenMedia,
+  opening,
 }: {
   report: SpotReport
   tonight: string
+  opening: boolean
   onOpenSpot: () => void
   onOpenMedia: (index: number) => void
 }) {
@@ -35,9 +39,9 @@ function ProfileReview({
     <li className="review" data-outcome={report.outcome}>
       <div className="review-who">
         {spot ? (
-          <button type="button" className="profile-spot" onClick={onOpenSpot}>
+          <button type="button" className="profile-spot" aria-busy={opening} disabled={opening} onClick={onOpenSpot}>
             <b className="review-name">{report.spotName}</b>
-            <ChevronIcon />
+            {opening ? <small className="review-date">여는 중</small> : <ChevronIcon />}
           </button>
         ) : (
           <b className="review-name">지도에서 고른 곳</b>
@@ -56,7 +60,7 @@ function ProfileReview({
  * 후기를 남긴 사람의 프로필. 달, 닉네임, 다녀온 밤 수와 사진 수, 그 사람의 후기를 늦은 밤부터 보여 준다.
  * 순위나 점수는 없다. 후기 화면 위에 덮이고, 앱이 브라우저 기록을 한 칸 쌓아 뒤로 가기로 닫힌다.
  */
-export function ProfileScreen({ memberId, tonight, onOpenSpot, onOpenMedia, onClose }: ProfileScreenProps) {
+export function ProfileScreen({ memberId, tonight, opening = null, onOpenSpot, onOpenMedia, onClose }: ProfileScreenProps) {
   const state = useMemberProfile(memberId)
   const backRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
@@ -117,6 +121,7 @@ export function ProfileScreen({ memberId, tonight, onOpenSpot, onOpenMedia, onCl
                     key={report.reportId}
                     report={report}
                     tonight={tonight}
+                    opening={opening === report.reportId}
                     onOpenSpot={() => onOpenSpot(report)}
                     onOpenMedia={(index) => onOpenMedia(report, index)}
                   />

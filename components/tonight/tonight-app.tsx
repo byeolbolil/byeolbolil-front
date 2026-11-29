@@ -192,6 +192,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [reviewsSpot, setReviewsSpot] = useState<{ spotId: number; name: string } | null>(null)
   /** 프로필을 열어 둔 회원. 후기 화면 위에 덮인다 */
   const [profileMember, setProfileMember] = useState<number | null>(null)
+  // 프로필의 후기에서 장소 화면을 받아 오는 중인 후기. 화면이 닫히거나 밤이 바뀌면 받던 것을 버리려고 번호를 센다
+  const [openingReport, setOpeningReport] = useState<number | null>(null)
+  const openingTicket = useRef(0)
+  const listDate = useRef<string | undefined>(undefined)
   /** 크게 연 후기의 사진이나 영상 */
   const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
@@ -258,6 +262,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [entryStep, setEntryStep] = useState<EntryStep | null>(entry ? { status: "fetching" } : null)
   const night = useNight(selectedDate, query, ready && entryStep?.status !== "fetching")
   const data = night.data
+  listDate.current = data?.date
   // 밤 고르기에 그릴 밤마다의 등급. 추천과 따로 받아서, 늦게 오거나 받지 못해도 추천을 막지 않는다
   const nightSummary = useNightSummary(query, ready)
   const levels = useMemo(
@@ -340,11 +345,16 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 장소 화면과 시트는 열 때 브라우저 기록을 한 칸씩 쌓는다. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 맨 위의 것을 닫는다.
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
+    cancelOpening()
     if (layer === "sheet") setSheet(null)
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsSpot(null)
     else leaveDetail(true)
   })
+  const cancelOpening = () => {
+    openingTicket.current += 1
+    setOpeningReport(null)
+  }
   /** 명소의 후기 화면을 연다. 장소 화면 위에 브라우저 기록을 한 칸 쌓는다 */
   const openReviews = (spot: { spotId: number; name: string }) => {
     setReviewsSpot(spot)
@@ -352,6 +362,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }
   /** 후기 화면을 닫는다. 그 위에 열려 있던 시트도 함께 닫힌다 */
   const closeReviews = () => {
+    cancelOpening()
     layers.close("reviews")
     setReviewsSpot(null)
     setProfileMember(null)
@@ -362,33 +373,51 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     layers.open("profile")
   }
   const closeProfile = () => {
+    cancelOpening()
     layers.close("profile")
     setProfileMember(null)
   }
   /**
    * 프로필의 후기에서 그 명소의 장소 화면으로 간다. 프로필과 후기 화면은 닫는다.
-   * 오늘 추천 목록에 없는 명소는 이번 주 평가를 받아 지금 보는 밤으로 띄운다.
+   * 오늘 추천 목록에 없는 명소는 이번 주 평가를 받아 지금 보는 밤으로 띄운다. 받는 동안은 두 화면을 그대로 두고
+   * 그 후기 버튼에 여는 중이라고 보인다. 그 사이에 화면을 닫거나 밤을 바꾸면 늦게 온 응답은 버린다.
    */
   const openSpotOfReport = async (report: SpotReport) => {
     const spotId = report.spotId
-    if (spotId == null) return
+    if (spotId == null || openingReport !== null) return
     const listed = places.find((place) => place.spotId === spotId)
-    closeReviews()
     if (listed) {
+      closeReviews()
       showDetail(placeKey(listed))
       setMapFocus({ lat: listed.latitude, lon: listed.longitude, at: Date.now() })
       return
     }
+    const ticket = ++openingTicket.current
+    const date = data?.date
+    setOpeningReport(report.reportId)
     try {
       const outlook = await fetchSpotWeek(spotId, { minClearHours: query.minClearHours, preferBefore: query.preferBefore })
+      if (ticket !== openingTicket.current || date !== listDate.current) return
+      setOpeningReport(null)
       const place = outlook.places[0]
-      const weekNight = place?.nights.find((item) => item.date === data?.date) ?? place?.nights[0]
-      if (!place || !weekNight) throw new Error("평가가 없는 명소")
+      if (!place) throw new Error("평가가 없는 명소")
+      // 보는 밤의 평가가 없으면 다른 밤으로 넘기지 않는다. 목록과 지도가 부르는 밤과 어긋나기 때문이다
+      const weekNight = date ? place.nights.find((item) => item.date === date) : place.nights[0]
+      if (!weekNight) {
+        if (date && closedOn(place, date)) {
+          toast({ title: "이 밤은 길이 막혀 있어요", description: `${place.name ?? report.spotName ?? ""} · ${closedUntilText(place)}까지 통제해요.` })
+          return
+        }
+        throw new Error("그 밤의 평가가 없는 명소")
+      }
       const shown = entryPlaceOf(place, weekNight, place.name ?? report.spotName ?? "")
+      closeReviews()
       showDetail(placeKey(shown))
       setDetailSnapshot(shown)
       setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
     } catch {
+      if (ticket !== openingTicket.current) return
+      setOpeningReport(null)
       toast({ title: "이 장소를 열지 못했어요", description: report.spotName ?? undefined, variant: "destructive" })
     }
   }
@@ -1220,6 +1249,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           key={profileMember}
           memberId={profileMember}
           tonight={tonightDate}
+          opening={openingReport}
           onOpenSpot={(report) => void openSpotOfReport(report)}
           onOpenMedia={(report, index) => {
             setMediaView({ report, index })
