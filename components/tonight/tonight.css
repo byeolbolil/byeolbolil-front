@@ -4030,6 +4030,52 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+
+/* 후기 시트의 다른 날. 달력은 보이지 않는 날짜 칸이 연다 */
+.bb .night-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bb .night-date[data-pressed="true"] {
+  background: var(--ink);
+  color: var(--night-0);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.bb .night-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bb .night-date:focus-within {
+  outline: 2px solid var(--star);
+  outline-offset: 3px;
+}
+.bb .sheet .q > .hint {
+  margin: 0;
+}
+.bb .gear-pick {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.bb .gear-pick select {
+  flex: 1;
+  min-width: 0;
+}
 /* 후기 시트의 밤 칸. 이미 남긴 밤에는 작은 점을 찍는다 */
 .bb .sheet .seg button[data-reported="true"]::after {
   content: "";

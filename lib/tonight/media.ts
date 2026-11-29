@@ -110,6 +110,27 @@ export function shotFromExif(raw: Record<string, unknown> | null | undefined): S
   return isEmptyShot(shot) ? null : shot
 }
 
+const pad = (value: number) => String(value).padStart(2, "0")
+
+/**
+ * 찍은 시각(EXIF `DateTimeOriginal`)을 그 자리의 시계 그대로 "2026-11-28T02:10"으로 꺼낸다. 시간대 칸은 보지 않는다.
+ * 밤을 가르는 데는 찍은 곳의 시계가 맞다. exifr는 시간대 없는 시각을 브라우저의 시간대로 읽으므로 그 시간대로 되돌려 적는다.
+ * 읽지 못하면 null이다.
+ */
+export function takenAtFromExif(raw: Record<string, unknown> | null | undefined): string | null {
+  const value = raw?.DateTimeOriginal ?? raw?.CreateDate
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`
+  }
+  if (typeof value === "string") {
+    const match = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2})/.exec(value.trim())
+    if (!match || match[1] === "0000") return null
+    return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`
+  }
+  return null
+}
+
 export function isEmptyShot(shot: ShotInfo | null): boolean {
   return !shot || Object.values(shot).every((value) => value === null)
 }

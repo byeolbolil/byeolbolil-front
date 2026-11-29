@@ -10,20 +10,25 @@ import {
   kindOf,
   matchingGear,
   suggestedGear,
+  type Gear,
   type GearSet,
 } from "@/lib/tonight/media"
+import { MediaFailed } from "@/lib/api/media"
 import { MediaProblem, preparePhoto, prepareVideo } from "@/lib/tonight/media-files"
 import {
   CONDITIONS,
   OUTCOMES,
   defaultReportNight,
+  isReportableNight,
   myReportOn,
+  nightOfShot,
   pastNightName,
-  reportableNights,
+  quickNights,
   type ReportCondition,
   type ReportOutcome,
   type SpotReports,
 } from "@/lib/tonight/reports"
+import { GearForm } from "./gear-form"
 import { ReportMediaPicker, type PickedMedia } from "./report-media-picker"
 import { Sheet } from "./sheet"
 
@@ -32,7 +37,7 @@ interface ReportSheetProps {
   name: string
   /** 오늘 밤의 날짜 */
   tonight: string
-  /** 후기 화면에서 내 후기를 고치려고 열었으면 그 후기의 밤 */
+  /** 후기 화면에서 내 후기를 고치려고 열었으면 그 후기의 밤. 사진의 촬영 날짜로 밤을 바꾸지 않는다 */
   initialNight?: string
   /** 남기거나 지웠을 때. 문구는 앱이 알린다. partial은 후기는 남겼지만 올리지 못한 파일이 있을 때다 */
   onDone: (kind: "saved" | "removed" | "partial", failedUploads?: number) => void
@@ -50,12 +55,23 @@ let pickSeq = 0
 /**
  * 다녀온 밤의 후기를 고르는 시트. 밤, 어땠는지, 현장 사정을 고르고, 원하면 사진과 영상을 세 개까지 붙인다.
  * 사진을 붙이면 장비와 글 칸이 열린다. 그 밤에 이미 남겼으면 고른 것과 붙은 사진이 그대로 보이고 지울 수 있다.
+ * 밤은 오늘 밤과 어젯밤을 바로 누르고, 그 앞은 날짜로 고른다. 지난 밤이면 언제든 되고 미래의 밤은 고를 수 없다.
+ * 밤을 직접 고르기 전에 찍은 날짜가 있는 사진을 붙이면 그 사진의 밤으로 옮겨 둔다.
  */
 export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFailed, onClose }: ReportSheetProps) {
-  const nights = reportableNights(tonight)
+  const nights = quickNights(tonight)
   const [night, setNight] = useState(() =>
-    initialNight && nights.includes(initialNight) ? initialNight : defaultReportNight(tonight, seoulHour()),
+    initialNight && isReportableNight(initialNight, tonight) ? initialNight : defaultReportNight(tonight, seoulHour()),
   )
+  /** 밤을 직접 골랐거나 고칠 후기의 밤으로 열었으면 사진의 날짜로 바꾸지 않는다 */
+  const nightTouched = useRef(Boolean(initialNight))
+  const [nightFromShot, setNightFromShot] = useState(false)
+  const chooseNight = (date: string) => {
+    if (!isReportableNight(date, tonight)) return
+    nightTouched.current = true
+    setNightFromShot(false)
+    setNight(date)
+  }
   const [mine, setMine] = useState<SpotReports | null>(null)
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null)
   const [conditions, setConditions] = useState<ReportCondition[]>([])
@@ -67,6 +83,9 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
   const [gearId, setGearId] = useState<number | null>(null)
   const gearTouched = useRef(false)
   const [gearBusy, setGearBusy] = useState(false)
+  /** 시트 안에서 장비 묶음을 새로 적거나 고치는 중인지 */
+  const [gearEditing, setGearEditing] = useState<number | "new" | null>(null)
+  const [gearFailure, setGearFailure] = useState<string | null>(null)
 
   // 내가 남긴 후기와 장비 묶음을 받아 둔다. 밤을 바꾸면 그 밤의 후기로 채운다
   useEffect(() => {
@@ -108,6 +127,19 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
   const room = MAX_MEDIA_PER_REPORT - attached.length - usable.length
   const hasMedia = attached.length + usable.length > 0
   const firstShot = useMemo(() => picked.find((item) => item.status === "ready" && item.shot)?.shot ?? null, [picked])
+  const firstTakenAt = useMemo(
+    () => picked.find((item) => item.status === "ready" && item.prepared?.takenAt)?.prepared?.takenAt ?? null,
+    [picked],
+  )
+  // 찍은 날짜가 있는 사진을 붙이면 그 밤으로 옮겨 둔다. 밤을 직접 고른 뒤로는 건드리지 않는다
+  useEffect(() => {
+    if (nightTouched.current || !firstTakenAt) return
+    const shotNight = nightOfShot(firstTakenAt, tonight)
+    if (!shotNight) return
+    nightTouched.current = true
+    setNight(shotNight)
+    setNightFromShot(true)
+  }, [firstTakenAt, tonight])
   const suggestion = gearId === null ? suggestedGear(firstShot, gearSets) : null
 
   // 사진의 기종과 렌즈가 저장해 둔 묶음과 같으면 그 묶음을 골라 둔다. 직접 고른 뒤로는 건드리지 않는다
@@ -176,6 +208,32 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     }
   }
 
+  const saveGear = async (gear: Gear) => {
+    if (gearBusy || gearEditing === null) return
+    setGearBusy(true)
+    setGearFailure(null)
+    try {
+      if (gearEditing === "new") {
+        const created = await gearApi.create(gear)
+        setGearSets((current) => [...current, created])
+        setGearId(created.gearSetId)
+      } else {
+        const updated = await gearApi.update(gearEditing, gear)
+        setGearSets((current) => current.map((set) => (set.gearSetId === updated.gearSetId ? updated : set)))
+      }
+      gearTouched.current = true
+      setGearEditing(null)
+    } catch (error) {
+      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.")
+    } finally {
+      setGearBusy(false)
+    }
+  }
+  const editGear = (target: number | "new") => {
+    setGearFailure(null)
+    setGearEditing(target)
+  }
+
   const toggle = (condition: ReportCondition) =>
     setConditions((current) =>
       current.includes(condition) ? current.filter((item) => item !== condition) : [...current, condition],
@@ -232,12 +290,32 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
               type="button"
               aria-pressed={night === date}
               data-reported={myReportOn(mine, date) ? "true" : undefined}
-              onClick={() => setNight(date)}
+              onClick={() => chooseNight(date)}
             >
               {pastNightName(date, tonight)}
             </button>
           ))}
+          <label className="night-date" data-pressed={nights.includes(night) ? undefined : "true"}>
+            <span>{nights.includes(night) ? "다른 날" : pastNightName(night, tonight)}</span>
+            <input
+              type="date"
+              aria-label="다른 날 고르기"
+              max={tonight}
+              value={night}
+              disabled={busy}
+              onClick={(event) => {
+                // 넓은 화면의 브라우저는 날짜 칸을 눌러도 달력을 열지 않고 글자 칸에 초점만 둔다
+                try {
+                  event.currentTarget.showPicker()
+                } catch {
+                  // 달력을 열 수 없는 브라우저는 칸에 초점을 둔 채로 고른다
+                }
+              }}
+              onChange={(event) => chooseNight(event.target.value)}
+            />
+          </label>
         </div>
+        {nightFromShot ? <p className="hint">사진을 찍은 밤이에요</p> : null}
       </div>
       <div className="q">
         <div className="ql">별이 보였나요?</div>
@@ -250,8 +328,8 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
         </div>
       </div>
       <div className="q">
-        <div className="ql">현장은 어땠나요?</div>
-        <div className="chips" role="group" aria-label="현장은 어땠나요?">
+        <div className="ql">해당하는 게 있었나요? (선택)</div>
+        <div className="chips" role="group" aria-label="해당하는 게 있었나요?">
           {CONDITIONS.map((item) => (
             <button
               key={item.value}
@@ -278,24 +356,45 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
           <label className="ql" htmlFor="report-gear">
             장비
           </label>
-          <select
-            id="report-gear"
-            className="text-input"
-            value={gearId ?? ""}
-            disabled={busy}
-            onChange={(event) => {
-              gearTouched.current = true
-              setGearId(event.target.value ? Number(event.target.value) : null)
-            }}
-          >
-            <option value="">고르지 않음</option>
-            {gearSets.map((set) => (
-              <option key={set.gearSetId} value={set.gearSetId}>
-                {set.name}
-              </option>
-            ))}
-          </select>
-          {suggestion ? (
+          <div className="gear-pick">
+            <select
+              id="report-gear"
+              className="text-input"
+              value={gearId ?? ""}
+              disabled={busy || gearEditing !== null}
+              onChange={(event) => {
+                gearTouched.current = true
+                setGearId(event.target.value ? Number(event.target.value) : null)
+              }}
+            >
+              <option value="">고르지 않음</option>
+              {gearSets.map((set) => (
+                <option key={set.gearSetId} value={set.gearSetId}>
+                  {set.name}
+                </option>
+              ))}
+            </select>
+            {gearEditing === null && gearId !== null ? (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => editGear(gearId)}>
+                고치기
+              </button>
+            ) : null}
+            {gearEditing === null ? (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => editGear("new")}>
+                새 묶음
+              </button>
+            ) : null}
+          </div>
+          {gearEditing !== null ? (
+            <GearForm
+              key={gearEditing}
+              initial={gearEditing === "new" ? suggestion : gearSets.find((set) => set.gearSetId === gearEditing)}
+              busy={gearBusy || busy}
+              failure={gearFailure}
+              onSubmit={(gear) => void saveGear(gear)}
+              onCancel={() => setGearEditing(null)}
+            />
+          ) : suggestion ? (
             <button type="button" className="btn ghost gear-suggest" disabled={gearBusy || busy} onClick={() => void createSuggested()}>
               {`'${suggestion.name}' 묶음으로 저장하기`}
             </button>

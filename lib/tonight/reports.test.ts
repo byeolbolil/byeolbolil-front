@@ -3,8 +3,10 @@ import {
   conditionsText,
   defaultReportNight,
   myReportOn,
+  isReportableNight,
+  nightOfShot,
   pastNightName,
-  reportableNights,
+  quickNights,
   reportDateText,
   reviewList,
   reviewSummary,
@@ -23,16 +25,41 @@ const REPORTS: SpotReports = {
   ],
 }
 
-describe("reportableNights", () => {
-  it("오늘 밤부터 7일 전 밤까지 여덟 밤을 늦은 밤부터 준다", () => {
-    const nights = reportableNights("2026-11-28")
-    expect(nights).toHaveLength(8)
-    expect(nights[0]).toBe("2026-11-28")
-    expect(nights[7]).toBe("2026-11-21")
+describe("quickNights", () => {
+  it("오늘 밤과 어젯밤이다. 달이 바뀌어도 날짜를 바르게 센다", () => {
+    expect(quickNights("2026-11-28")).toEqual(["2026-11-28", "2026-11-27"])
+    expect(quickNights("2026-12-01")).toEqual(["2026-12-01", "2026-11-30"])
   })
+})
 
-  it("달이 바뀌어도 날짜를 바르게 센다", () => {
-    expect(reportableNights("2026-12-02").slice(2, 4)).toEqual(["2026-11-30", "2026-11-29"])
+describe("isReportableNight", () => {
+  it("지난 밤은 날짜 제한 없이 남길 수 있다", () => {
+    expect(isReportableNight("2026-11-28", "2026-11-28")).toBe(true)
+    expect(isReportableNight("2026-11-20", "2026-11-28")).toBe(true)
+    expect(isReportableNight("2023-08-12", "2026-11-28")).toBe(true)
+  })
+  it("미래의 밤과 없는 날짜는 막는다", () => {
+    expect(isReportableNight("2026-11-29", "2026-11-28")).toBe(false)
+    expect(isReportableNight("2026-02-30", "2026-11-28")).toBe(false)
+    expect(isReportableNight("", "2026-11-28")).toBe(false)
+    expect(isReportableNight("2026-1-5", "2026-11-28")).toBe(false)
+  })
+})
+
+describe("nightOfShot", () => {
+  it("정오 전에 찍은 사진은 전날 저녁에 시작한 밤이다", () => {
+    expect(nightOfShot("2026-11-28T02:10", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-11-28T11:59", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-12-01T00:30", "2026-12-01")).toBe("2026-11-30")
+  })
+  it("정오부터는 그날 밤이다", () => {
+    expect(nightOfShot("2026-11-27T12:00", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-11-27T21:40", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2023-08-12T22:00", "2026-11-28")).toBe("2023-08-12")
+  })
+  it("오늘 밤보다 늦은 밤이나 읽을 수 없는 시각이면 null이다", () => {
+    expect(nightOfShot("2026-11-29T21:00", "2026-11-28")).toBeNull()
+    expect(nightOfShot("어제", "2026-11-28")).toBeNull()
   })
 })
 

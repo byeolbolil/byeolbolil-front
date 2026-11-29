@@ -54,12 +54,35 @@ export function conditionLabel(condition: ReportCondition): string {
   return CONDITIONS.find((item) => item.value === condition)?.label ?? condition
 }
 
-/** 서버와 같다. 오늘 밤부터 7일 전 밤까지 남길 수 있다 */
-export const REPORTABLE_PAST_NIGHTS = 7
+/**
+ * 후기 시트에서 바로 누르는 밤. 그 앞의 밤은 날짜로 고른다. 지난 밤은 날짜 제한 없이 남길 수 있고 미래의 밤은 막는다
+ * (docs/decisions.md 2026-11-29 "후기 화면").
+ */
+export function quickNights(tonight: string): string[] {
+  return [tonight, addDays(tonight, -1)]
+}
 
-/** 후기를 남길 수 있는 밤. 오늘 밤부터 거꾸로 7일 전 밤까지 여덟 밤이다 */
-export function reportableNights(tonight: string): string[] {
-  return Array.from({ length: REPORTABLE_PAST_NIGHTS + 1 }, (_, i) => addDays(tonight, -i))
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** 후기를 남길 수 있는 밤인지. 바른 날짜이고 오늘 밤보다 늦지 않아야 한다 */
+export function isReportableNight(date: string, tonight: string): boolean {
+  if (!ISO_DATE.test(date)) return false
+  const [y, m, d] = date.split("-").map(Number)
+  const parsed = new Date(Date.UTC(y, m - 1, d))
+  if (parsed.getUTCFullYear() !== y || parsed.getUTCMonth() !== m - 1 || parsed.getUTCDate() !== d) return false
+  return date <= tonight
+}
+
+/**
+ * 사진을 찍은 시각(그 자리의 시계, "2026-11-28T02:10")이 든 밤. 정오 전에 찍었으면 전날 저녁에 시작한 밤이다.
+ * 새벽 4시가 아니라 정오로 가르는 것은 박명이 끝날 때까지 찍은 사진도 그 밤의 것이기 때문이다.
+ * 오늘 밤보다 늦으면(카메라 시계가 틀렸으면) null이다.
+ */
+export function nightOfShot(takenAt: string, tonight: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2})/.exec(takenAt)
+  if (!match) return null
+  const night = Number(match[2]) < 12 ? addDays(match[1], -1) : match[1]
+  return isReportableNight(night, tonight) ? night : null
 }
 
 /**

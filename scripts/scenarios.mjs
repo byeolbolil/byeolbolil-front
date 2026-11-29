@@ -305,6 +305,46 @@ function jpegSize(buffer) {
 /** EXIF(APP1) 묶음이 남아 있는지. 위치 정보도 여기에 든다 */
 const hasExif = (buffer) => buffer.includes(Buffer.from("Exif\0\0", "binary"))
 
+/**
+ * 찍은 시각만 EXIF에 든 JPEG. 별 사진의 EXIF 묶음을 빼고 DateTimeOriginal 하나만 든 묶음을 넣는다.
+ * @param {string} taken "2026:11:20 23:10:00"
+ */
+function photoTakenAt(taken) {
+  // TIFF(리틀 엔디언): IFD0에 Exif IFD를 가리키는 칸 하나, Exif IFD에 DateTimeOriginal 하나
+  const tiff = Buffer.alloc(64)
+  tiff.write("II", 0, "latin1")
+  tiff.writeUInt16LE(42, 2)
+  tiff.writeUInt32LE(8, 4)
+  tiff.writeUInt16LE(1, 8)
+  tiff.writeUInt16LE(0x8769, 10)
+  tiff.writeUInt16LE(4, 12)
+  tiff.writeUInt32LE(1, 14)
+  tiff.writeUInt32LE(26, 18)
+  tiff.writeUInt32LE(0, 22)
+  tiff.writeUInt16LE(1, 26)
+  tiff.writeUInt16LE(0x9003, 28)
+  tiff.writeUInt16LE(2, 30)
+  tiff.writeUInt32LE(20, 32)
+  tiff.writeUInt32LE(44, 36)
+  tiff.writeUInt32LE(0, 40)
+  tiff.write(taken, 44, "latin1")
+  const header = Buffer.from([0x45, 0x78, 0x69, 0x66, 0, 0])
+  const app1 = Buffer.alloc(4)
+  app1.writeUInt16BE(0xffe1, 0)
+  app1.writeUInt16BE(2 + header.length + tiff.length, 2)
+  // 원래 사진의 APP1(EXIF) 묶음은 뺀다
+  const parts = [STAR_PHOTO.subarray(0, 2), app1, header, tiff]
+  let offset = 2
+  while (offset < STAR_PHOTO.length && STAR_PHOTO[offset] === 0xff) {
+    const marker = STAR_PHOTO[offset + 1]
+    if (marker === 0xda) break
+    const length = STAR_PHOTO.readUInt16BE(offset + 2)
+    if (marker !== 0xe1) parts.push(STAR_PHOTO.subarray(offset, offset + 2 + length))
+    offset += 2 + length
+  }
+  parts.push(STAR_PHOTO.subarray(offset))
+  return Buffer.concat(parts)
+}
 
 /**
  * 시나리오에 쓸 짧은 MP4를 브라우저에서 녹화한다. 이 저장소에는 영상 변환기가 없고, 녹화한 영상은 그 브라우저에서
@@ -1278,6 +1318,7 @@ const scenarios = {
     await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
     await page.waitForFunction(() => document.querySelector(".bb .sheet-head h2")?.textContent?.includes("다녀온 밤"), null, { timeout: 10_000 }).catch(() => {})
     check((await sheet.innerText()).includes("언제 다녀왔나요?"), "로그인하면 후기 시트가 이어서 열린다")
+    check((await sheet.innerText()).includes("해당하는 게 있었나요? (선택)"), "현장 사정은 골라도 되고 안 골라도 된다고 적는다")
 
     // 저장하기 전에는 고른 것이 없어 남길 수 없다
     await sheet.getByRole("button", { name: "어젯밤" }).click()
@@ -1809,6 +1850,103 @@ const scenarios = {
     check(nameSize > dateSize, "닉네임이 날짜보다 크다")
     check(opened.errors.length === 0, `콘솔 오류가 없다 ${opened.errors.join(" / ")}`)
     await opened.context.close()
+  },
+
+  /**
+   * 지난 밤은 날짜 제한 없이 고른다. 미래의 밤은 고를 수 없다. 밤을 고르기 전에 찍은 날짜가 있는 사진을 붙이면
+   * 그 사진을 찍은 밤으로 미리 채운다.
+   */
+  async reportAnyNight(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const screen = await openReviews(page)
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    const dateInput = sheet.getByLabel("다른 날 고르기")
+    check((await dateInput.getAttribute("max").catch(() => null)) === tonight, "날짜는 오늘 밤까지만 고를 수 있다")
+    const longAgo = addDays(tonight, -30)
+    await dateInput.fill(longAgo, { timeout: 3_000 }).catch(() => {})
+    check((await sheet.locator(".night-date").getAttribute("data-pressed").catch(() => null)) === "true", "일주일보다 오래된 밤도 고를 수 있다")
+    await dateInput.fill(addDays(tonight, 2), { timeout: 3_000 }).catch(() => {})
+    await settle(page, 200)
+    check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) === longAgo, "미래의 밤은 고를 수 없다")
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.puts[0]?.nightDate === longAgo, `고른 날짜의 밤으로 남긴다 ${JSON.stringify(reports.server.puts[0])}`)
+
+    // 찍은 날짜가 있는 사진을 고르면 그 밤으로 옮겨 둔다
+    const shotNight = addDays(tonight, -10)
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({
+      name: "IMG_2001.JPG",
+      mimeType: "image/jpeg",
+      buffer: photoTakenAt(`${shotNight.replaceAll("-", ":")} 23:10:00`),
+    })
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .night-date")?.dataset.pressed === "true", null, { timeout: 15_000 }).catch(() => {})
+    check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) === shotNight, `사진을 찍은 밤으로 미리 채운다 (${await dateInput.inputValue({ timeout: 1_000 }).catch(() => "")})`)
+    check(await sheet.getByText("사진을 찍은 밤이에요").isVisible().catch(() => false), "사진의 날짜로 골랐다는 것이 보인다")
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    check(
+      reports.server.puts[1]?.nightDate === shotNight && reports.server.creates[0]?.nightDate === shotNight,
+      `사진을 찍은 밤으로 남기고 사진도 그 밤에 붙인다 ${JSON.stringify(reports.server.puts[1])}`,
+    )
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 후기 시트 안에서 장비 묶음을 새로 만들고 고친다. 새 묶음은 사진의 기종과 렌즈로 채워 두고, 만든 묶음이 골라진다 */
+  async reportGear(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const screen = await openReviews(page)
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    await sheet.locator(".media-shot").waitFor({ timeout: 15_000 }).catch(() => {})
+    await sheet.getByRole("button", { name: "새 묶음" }).click({ timeout: 3_000 }).catch(() => {})
+    const name = sheet.getByLabel("이름")
+    check((await name.inputValue({ timeout: 3_000 }).catch(() => "")) === "SONY ILCE-7M4 + FE 14mm F1.8 GM", "새 묶음은 사진의 기종과 렌즈로 채워 둔다")
+    await name.fill("A7M4 별 사진", { timeout: 3_000 }).catch(() => {})
+    await sheet.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector(".bb .sheet #report-gear")?.value, null, { timeout: 5_000 }).catch(() => {})
+    const created = reports.server.gears[0]
+    check(created?.name === "A7M4 별 사진" && created?.body === "SONY ILCE-7M4", `시트 안에서 묶음을 만든다 ${JSON.stringify(created)}`)
+    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(created?.gearSetId), "만든 묶음이 골라진다")
+
+    await sheet.getByRole("button", { name: "고치기" }).click({ timeout: 3_000 }).catch(() => {})
+    await sheet.getByLabel("그 밖의 장비").fill("삼각대", { timeout: 3_000 }).catch(() => {})
+    await sheet.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    await page.waitForFunction(() => !document.querySelector(".bb .sheet .gear-form"), null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.gears.length === 1 && reports.server.gears[0].extras === "삼각대", "고른 묶음을 그 자리에서 고친다")
+    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(created?.gearSetId), "고친 뒤에도 그 묶음이 골라져 있다")
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    check(created && reports.server.creates[0]?.gearSetId === created.gearSetId, "고른 묶음으로 사진을 붙인다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
   },
 
   /** 계정 메뉴의 '내 장비'에서 장비 묶음을 만들고 고치고 지운다. 시트는 뒤로 가기로 닫힌다 */
