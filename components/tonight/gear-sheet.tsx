@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { gearApi } from "@/lib/api/gear"
 import { MediaFailed } from "@/lib/api/media"
 import { gearDetail, type Gear, type GearSet } from "@/lib/tonight/media"
-import { GearForm } from "./gear-form"
+import { GearPanel } from "./gear-form"
 import { Sheet } from "./sheet"
 
 interface GearSheetProps {
@@ -13,6 +13,7 @@ interface GearSheetProps {
 
 /**
  * 내 장비 묶음. 사진을 올릴 때 고른다. 고치거나 지워도 이미 올린 사진의 장비 표시는 그대로다.
+ * 새로 적거나 고칠 때는 후기 시트와 같은 장비 패널을 시트 위에 띄운다.
  */
 export function GearSheet({ onClose }: GearSheetProps) {
   const [sets, setSets] = useState<GearSet[] | null>(null)
@@ -89,22 +90,26 @@ export function GearSheet({ onClose }: GearSheetProps) {
           ))}
         </ul>
       ) : null}
+      {failure && editing === null ? <p className="field-error">{failure}</p> : null}
+      <div className="actions">
+        <button type="button" className="btn" disabled={sets === null || busy} onClick={startNew}>
+          + 새 장비
+        </button>
+      </div>
       {editing !== null ? (
-        <GearForm
+        <GearPanel
           key={editing}
+          editing={editing !== "new"}
           initial={editing === "new" ? null : sets?.find((set) => set.gearSetId === editing)}
           busy={busy}
           failure={failure}
           onSubmit={(gear) => void submit(gear)}
-          onCancel={() => setEditing(null)}
+          onCancel={() => {
+            setEditing(null)
+            setFailure(null)
+          }}
         />
-      ) : (
-        <div className="actions">
-          <button type="button" className="btn" disabled={sets === null} onClick={startNew}>
-            묶음 더하기
-          </button>
-        </div>
-      )}
+      ) : null}
     </Sheet>
   )
 }

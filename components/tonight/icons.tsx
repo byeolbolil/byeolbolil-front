@@ -160,6 +160,16 @@ export function CameraIcon({ className }: { className?: string }) {
   )
 }
 
+/** 연필. 고른 것을 고친다 */
+export function PencilIcon() {
+  return (
+    <svg {...STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15.5 5.5l3 3L9 18H6v-3z" />
+      <path d="M13.5 7.5l3 3" />
+    </svg>
+  )
+}
+
 /** 책갈피. 내 장소를 뜻한다. 저장한 곳은 속을 채운다 */
 export function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
