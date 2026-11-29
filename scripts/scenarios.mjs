@@ -1907,6 +1907,64 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 내 후기가 있는 밤에 찍은 사진을 다른 밤의 시트에 붙이면, 고른 답을 지우지 않도록 밤을 저절로 옮기지 않고 묻는다.
+   * 옮긴 밤의 사진과 합쳐 세 개를 넘으면 빼라고 하고 남기지 않는다.
+   */
+  async reportShotNight(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const screen = await openReviews(page)
+    const sheet = page.locator(".bb .sheet")
+    const dateInput = sheet.getByLabel("다른 날 고르기")
+    const picker = sheet.getByLabel("사진이나 영상 고르기")
+
+    // 열흘 전 밤에 사진 세 장과 함께 후기를 남겨 둔다
+    const shotNight = addDays(tonight, -10)
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    await dateInput.fill(shotNight)
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await picker.setInputFiles([1, 2, 3].map((n) => ({ name: `DSC0${n}.JPG`, mimeType: "image/jpeg", buffer: STAR_PHOTO })))
+    const save = sheet.getByRole("button", { name: "남기기", exact: true })
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .media-pick img").length >= 3, null, { timeout: 20_000 }).catch(() => {})
+    await settle(page, 300)
+    await save.click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 30_000 }).catch(() => {})
+    check(reports.server.completes.length === 3, `먼저 남긴 후기에 사진 세 장이 붙었다 (${reports.server.completes.length})`)
+
+    // 기본 밤에서 답을 고른 뒤 그 밤에 찍은 사진을 붙인다
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "구름에 가렸어요" }).click()
+    await sheet.getByRole("button", { name: "가로등이 켜져 있었어요" }).click()
+    await picker.setInputFiles({ name: "IMG_3001.JPG", mimeType: "image/jpeg", buffer: photoTakenAt(`${shotNight.replaceAll("-", ":")} 23:10:00`) })
+    const ask = sheet.locator(".shot-night")
+    await ask.waitFor({ timeout: 15_000 }).catch(() => {})
+    check(await ask.isVisible().catch(() => false), "내 후기가 있는 밤에 찍은 사진이면 옮길지 묻는다")
+    check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) !== shotNight, "밤은 저절로 옮기지 않는다")
+    check((await sheet.getByRole("button", { name: "구름에 가렸어요" }).getAttribute("aria-pressed")) === "true", "고른 답이 그대로다")
+    check((await sheet.getByRole("button", { name: "가로등이 켜져 있었어요" }).getAttribute("aria-pressed")) === "true", "고른 현장 사정도 그대로다")
+
+    await ask.getByRole("button", { name: "그 밤으로" }).click({ timeout: 3_000 }).catch(() => {})
+    check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) === shotNight, "누르면 사진을 찍은 밤으로 옮긴다")
+    await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="별이 보였나요?"] [aria-pressed="true"]')?.textContent === "잘 보였어요", null, { timeout: 3_000 }).catch(() => {})
+    check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "옮긴 밤의 내 후기로 채운다")
+    check(await sheet.locator(".media-over").isVisible().catch(() => false), "그 밤의 사진과 합쳐 세 개를 넘으면 빼라고 한다")
+    check(await sheet.getByRole("button", { name: "고쳐 남기기" }).isDisabled().catch(() => false), "세 개를 넘으면 남길 수 없다")
+    check(reports.server.creates.length === 3, "넘는 사진을 올리지 않는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 후기 시트 안에서 장비 묶음을 새로 만들고 고친다. 새 묶음은 사진의 기종과 렌즈로 채워 두고, 만든 묶음이 골라진다 */
   async reportGear(browser, kind) {
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })

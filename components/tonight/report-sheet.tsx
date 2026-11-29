@@ -66,6 +66,8 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
   /** 밤을 직접 골랐거나 고칠 후기의 밤으로 열었으면 사진의 날짜로 바꾸지 않는다 */
   const nightTouched = useRef(Boolean(initialNight))
   const [nightFromShot, setNightFromShot] = useState(false)
+  /** 사진을 찍은 밤. 지금 고른 밤과 다르고 저절로 옮기지 못했으면 옮길지 묻는다 */
+  const [shotNight, setShotNight] = useState<string | null>(null)
   const chooseNight = (date: string) => {
     if (!isReportableNight(date, tonight)) return
     nightTouched.current = true
@@ -73,6 +75,8 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     setNight(date)
   }
   const [mine, setMine] = useState<SpotReports | null>(null)
+  /** 내 후기를 받았거나 받지 못했는지. 받기 전에는 사진의 밤으로 옮길지 정하지 않는다 */
+  const [mineSettled, setMineSettled] = useState(false)
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null)
   const [conditions, setConditions] = useState<ReportCondition[]>([])
   const [text, setText] = useState("")
@@ -92,9 +96,13 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     const controller = new AbortController()
     reportsApi
       .list(spotId, controller.signal)
-      .then(setMine)
+      .then((reports) => {
+        setMine(reports)
+        setMineSettled(true)
+      })
       .catch(() => {
         // 받지 못하면 빈 채로 고른다. 남기면 서버가 고쳐 쓴다
+        if (!controller.signal.aborted) setMineSettled(true)
       })
     return () => controller.abort()
   }, [spotId])
@@ -131,15 +139,20 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     () => picked.find((item) => item.status === "ready" && item.prepared?.takenAt)?.prepared?.takenAt ?? null,
     [picked],
   )
-  // 찍은 날짜가 있는 사진을 붙이면 그 밤으로 옮겨 둔다. 밤을 직접 고른 뒤로는 건드리지 않는다
+  // 찍은 날짜가 있는 사진을 붙이면 그 밤으로 옮겨 둔다. 밤을 직접 고른 뒤로는 건드리지 않는다.
+  // 지금 밤이나 사진의 밤에 내 후기가 있으면 옮길 때 고른 답이 그 밤의 후기로 바뀌므로, 옮기지 않고 묻기만 한다
   useEffect(() => {
-    if (nightTouched.current || !firstTakenAt) return
-    const shotNight = nightOfShot(firstTakenAt, tonight)
-    if (!shotNight) return
+    if (nightTouched.current || !firstTakenAt || !mineSettled) return
+    const target = nightOfShot(firstTakenAt, tonight)
     nightTouched.current = true
-    setNight(shotNight)
+    if (!target || target === night) return
+    if (myReportOn(mine, night) || myReportOn(mine, target)) {
+      setShotNight(target)
+      return
+    }
+    setNight(target)
     setNightFromShot(true)
-  }, [firstTakenAt, tonight])
+  }, [firstTakenAt, tonight, mineSettled, mine, night])
   const suggestion = gearId === null ? suggestedGear(firstShot, gearSets) : null
 
   // 사진의 기종과 렌즈가 저장해 둔 묶음과 같으면 그 묶음을 골라 둔다. 직접 고른 뒤로는 건드리지 않는다
@@ -241,7 +254,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
 
   const preparing = picked.some((item) => item.status === "preparing")
   const save = async () => {
-    if (!outcome || busy || preparing) return
+    if (!outcome || busy || preparing || room < 0) return
     setBusy(true)
     try {
       const body = text.trim() && hasMedia ? { outcome, conditions, text: text.trim() } : { outcome, conditions }
@@ -316,6 +329,14 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
           </label>
         </div>
         {nightFromShot ? <p className="hint">사진을 찍은 밤이에요</p> : null}
+        {shotNight && shotNight !== night ? (
+          <p className="hint shot-night">
+            {`사진은 ${pastNightName(shotNight, tonight)}에 찍었어요`}
+            <button type="button" className="linkish" disabled={busy} onClick={() => chooseNight(shotNight)}>
+              그 밤으로
+            </button>
+          </p>
+        ) : null}
       </div>
       <div className="q">
         <div className="ql">별이 보였나요?</div>
@@ -420,8 +441,11 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
           </p>
         </div>
       ) : null}
+      {room < 0 ? (
+        <p className="hint media-over" role="alert">{`사진과 영상은 ${MAX_MEDIA_PER_REPORT}개까지예요. ${-room}개를 빼 주세요.`}</p>
+      ) : null}
       <div className="actions">
-        <button type="button" className="btn primary" disabled={!outcome || busy || preparing} onClick={save}>
+        <button type="button" className="btn primary" disabled={!outcome || busy || preparing || room < 0} onClick={save}>
           {busy ? "남기는 중" : existing ? "고쳐 남기기" : "남기기"}
         </button>
         {existing ? (

@@ -4067,6 +4067,12 @@
 .bb .sheet .q > .hint {
   margin: 0;
 }
+.bb .sheet .shot-night {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
 .bb .gear-pick {
   display: flex;
   gap: 4px;
