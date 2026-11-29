@@ -20,6 +20,23 @@
   --warn: oklch(0.8 0.11 62);
   --scrim: oklch(0.1 0.03 268 / 0.85);
 
+  /* 크기, 모서리, 그림자 토큰. 쓰는 규칙은 docs/DESIGN.md */
+  --t-12: 12px; --t-13: 13px; --t-15: 15px; --t-17: 17px; --t-20: 20px; --t-28: 28px; --t-36: 36px;
+  --r-4: 4px; --r-8: 8px; --r-12: 12px; --r-20: 20px; --r-full: 999px;
+  --shade: oklch(0.05 0.02 268);
+  --elev-1: 0 2px 8px color-mix(in oklch, var(--shade) 50%, transparent);
+  --elev-2: 0 -8px 32px color-mix(in oklch, var(--shade) 60%, transparent);
+  /* 사진과 영상 뷰어. 사진 색을 지키려고 빨간 모드에서도 바꾸지 않는다 */
+  --media: #000;
+  --on-media: #fff;
+  /* 소셜 로그인 버튼. 각 회사의 버튼 지침에 있는 색이다 */
+  --kakao: #fee500;
+  --on-kakao: #191600;
+  --naver: #03c75a;
+  --on-naver: #fff;
+  --google: #fff;
+  --on-google: #1f1f1f;
+
   /* shadcn/ui 컴포넌트(로그인, 가이드 화면)가 같은 색을 쓰도록 이어 준다 */
   --background: var(--night-0);
   --foreground: var(--ink);
@@ -52,7 +69,8 @@
   --hair: oklch(0.28 0.07 28 / 0.6);
   --ink: oklch(0.66 0.19 28);
   --ink-2: oklch(0.54 0.16 28);
-  --ink-3: oklch(0.44 0.12 28);
+  /* 보조 글자도 본문 밝기로 둔다. 0.44에서는 대비가 2.5:1이라 읽기 어려웠다 */
+  --ink-3: oklch(0.54 0.16 28);
   --star: oklch(0.64 0.21 28);
   --star-dim: oklch(0.64 0.21 28 / 0.25);
   --dusk: oklch(0.3 0.1 28);
@@ -60,6 +78,7 @@
   --cloud: oklch(0.42 0.1 28);
   --warn: oklch(0.6 0.2 28);
   --scrim: oklch(0.07 0.02 28 / 0.85);
+  --shade: oklch(0.04 0.01 28);
 }
 
 @theme inline {
