@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { gearApi } from "@/lib/api/gear"
 import { mediaApi } from "@/lib/api/media"
-import { reportsApi } from "@/lib/api/reports"
+import { AuthRejected } from "@/lib/api/auth"
+import { reportsApi, type PlacedReportBody } from "@/lib/api/reports"
 import {
   MAX_MEDIA_PER_REPORT,
   TEXT_MAX,
@@ -19,30 +20,64 @@ import {
   CONDITIONS,
   OUTCOMES,
   defaultReportNight,
+  hasHiddenMedia,
   isReportableNight,
   myReportOn,
   nightOfShot,
   pastNightName,
   quickNights,
+  reportFailureText,
+  type PlacedReport,
   type ReportCondition,
   type ReportOutcome,
+  type SpotReport,
   type SpotReports,
 } from "@/lib/tonight/reports"
+import { straightKm } from "@/lib/tonight/spots"
 import { GearForm } from "./gear-form"
 import { ReportMediaPicker, type PickedMedia } from "./report-media-picker"
 import { Sheet } from "./sheet"
 
+/**
+ * 후기를 남길 곳. 명소는 명소와 밤으로 한 사람이 하나를 남긴다. 좌표는 지도에서 고른 자리에 남기고 정확한 위치를 공개할지
+ * 고른다. 좌표 후기를 고칠 때는 `editing`으로 연다(밤은 바꿀 수 없다).
+ */
+export type ReportTarget =
+  | {
+      kind: "spot"
+      spotId: number
+      name: string
+      /** 후기 화면에서 내 후기를 고치려고 열었으면 그 후기의 밤. 사진의 촬영 날짜로 밤을 바꾸지 않는다 */
+      initialNight?: string
+    }
+  | { kind: "point"; lat: number; lon: number; name: string; editing?: PlacedReport }
+
 interface ReportSheetProps {
-  spotId: number
-  name: string
+  target: ReportTarget
   /** 오늘 밤의 날짜 */
   tonight: string
-  /** 후기 화면에서 내 후기를 고치려고 열었으면 그 후기의 밤. 사진의 촬영 날짜로 밤을 바꾸지 않는다 */
-  initialNight?: string
   /** 남기거나 지웠을 때. 문구는 앱이 알린다. partial은 후기는 남겼지만 올리지 못한 파일이 있을 때다 */
   onDone: (kind: "saved" | "removed" | "partial", failedUploads?: number) => void
-  onFailed: () => void
+  /** 남기거나 지우지 못했을 때. 사용자가 고칠 수 있는 까닭(하루 개수, 한국 밖)이면 그 문구가 온다 */
+  onFailed: (reason?: string) => void
   onClose: () => void
+}
+
+/** 사진을 찍은 자리가 이보다 가까우면 옮길지 묻지 않는다(km). 같은 주차장 안에서 몇 걸음 옮기는 것은 묻지 않으려는 정책값이다 */
+const PHOTO_MOVE_MIN_KM = 0.1
+
+/** 사진을 찍은 자리까지의 거리. "350m", "1.2km", "24km" */
+function distanceText(km: number): string {
+  if (km < 1) return `${Math.max(100, Math.round(km * 10) * 100)}m`
+  return km < 10 ? `${km.toFixed(1)}km` : `${Math.round(km)}km`
+}
+
+/** 실패한 요청에서 사용자에게 보일 까닭을 꺼낸다 */
+function failureReason(error: unknown): string | undefined {
+  if (error instanceof AuthRejected) return reportFailureText(error.status, error.message) ?? undefined
+  const response = (error as { response?: { status?: number; data?: { message?: string } } } | null)?.response
+  if (response?.status) return reportFailureText(response.status, response.data?.message ?? "") ?? undefined
+  return undefined
 }
 
 /** 지금 한국 시간의 시. 브라우저의 시간대와 상관없이 한국 시간으로 본다 */
@@ -57,8 +92,17 @@ let pickSeq = 0
  * 사진을 붙이면 장비와 글 칸이 열린다. 그 밤에 이미 남겼으면 고른 것과 붙은 사진이 그대로 보이고 지울 수 있다.
  * 밤은 오늘 밤과 어젯밤을 바로 누르고, 그 앞은 날짜로 고른다. 지난 밤이면 언제든 되고 미래의 밤은 고를 수 없다.
  * 밤을 직접 고르기 전에 찍은 날짜가 있는 사진을 붙이면 그 사진의 밤으로 옮겨 둔다.
+ *
+ * 좌표 후기는 "정확한 위치 공개"를 고른다(기본은 끔). 위치가 든 사진을 붙이면 그 위치를 지우기 전에 후기의 자리를
+ * 사진을 찍은 곳으로 옮길지 묻는다. 신고로 가려진 사진이 붙은 내 후기는 위치를 공개할 수 없다.
  */
-export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFailed, onClose }: ReportSheetProps) {
+export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: ReportSheetProps) {
+  const spotId = target.kind === "spot" ? target.spotId : null
+  const name = target.name
+  const editing = target.kind === "point" ? (target.editing ?? null) : null
+  const initialNight = target.kind === "spot" ? target.initialNight : editing?.nightDate
+  /** 좌표 후기를 고칠 때는 밤을 바꿀 수 없다. 서버의 고치기가 밤을 받지 않는다 */
+  const nightLocked = editing !== null
   const nights = quickNights(tonight)
   const [night, setNight] = useState(() =>
     initialNight && isReportableNight(initialNight, tonight) ? initialNight : defaultReportNight(tonight, seoulHour()),
@@ -75,8 +119,20 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     setNight(date)
   }
   const [mine, setMine] = useState<SpotReports | null>(null)
-  /** 내 후기를 받았거나 받지 못했는지. 받기 전에는 사진의 밤으로 옮길지 정하지 않는다 */
-  const [mineSettled, setMineSettled] = useState(false)
+  /** 내 후기를 받았거나 받지 못했는지. 받기 전에는 사진의 밤으로 옮길지 정하지 않는다. 좌표 후기는 받을 것이 없다 */
+  const [mineSettled, setMineSettled] = useState(spotId === null)
+  /** 좌표 후기의 자리. 사진을 찍은 곳으로 옮기면 바뀐다 */
+  const [position, setPosition] = useState(() =>
+    target.kind === "point"
+      ? { lat: editing?.latitude ?? target.lat, lon: editing?.longitude ?? target.lon }
+      : null,
+  )
+  const [movedToPhoto, setMovedToPhoto] = useState(false)
+  /** 옮기지 않겠다고 답한 사진의 위치. 같은 사진으로 다시 묻지 않는다 */
+  const [keptFor, setKeptFor] = useState<string | null>(null)
+  /** 가려진 사진이 붙은 좌표 후기는 위치를 공개할 수 없다(서버가 위치를 거둔다) */
+  const publicLocked = hasHiddenMedia(editing)
+  const [locationPublic, setLocationPublic] = useState(() => (publicLocked ? false : (editing?.locationPublic ?? false)))
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null)
   const [conditions, setConditions] = useState<ReportCondition[]>([])
   const [text, setText] = useState("")
@@ -93,6 +149,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
 
   // 내가 남긴 후기와 장비 묶음을 받아 둔다. 밤을 바꾸면 그 밤의 후기로 채운다
   useEffect(() => {
+    if (spotId === null) return
     const controller = new AbortController()
     reportsApi
       .list(spotId, controller.signal)
@@ -112,7 +169,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
       .then(setGearSets)
       .catch(() => {})
   }, [])
-  const existing = myReportOn(mine, night)
+  const existing: SpotReport | null = spotId === null ? editing : myReportOn(mine, night)
   useEffect(() => {
     setOutcome(existing?.outcome ?? null)
     setConditions(existing?.conditions ?? [])
@@ -135,6 +192,14 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
   const room = MAX_MEDIA_PER_REPORT - attached.length - usable.length
   const hasMedia = attached.length + usable.length > 0
   const firstShot = useMemo(() => picked.find((item) => item.status === "ready" && item.shot)?.shot ?? null, [picked])
+  // 위치가 든 첫 사진. 좌표 후기에서만 읽어 둔다
+  const photoLocation = useMemo(
+    () => picked.find((item) => item.status === "ready" && item.prepared?.location)?.prepared?.location ?? null,
+    [picked],
+  )
+  const photoKey = photoLocation ? `${photoLocation.lat},${photoLocation.lon}` : null
+  const photoKm = photoLocation && position ? straightKm(position, photoLocation) : 0
+  const askMove = photoLocation !== null && !movedToPhoto && keptFor !== photoKey && photoKm >= PHOTO_MOVE_MIN_KM
   const firstTakenAt = useMemo(
     () => picked.find((item) => item.status === "ready" && item.prepared?.takenAt)?.prepared?.takenAt ?? null,
     [picked],
@@ -181,7 +246,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
         update(item.key, { status: "problem", problem: "사진이나 영상만 붙일 수 있어요." })
         return
       }
-      const prepare = kind === "PHOTO" ? preparePhoto(file) : prepareVideo(file)
+      const prepare = kind === "PHOTO" ? preparePhoto(file, { readLocation: spotId === null }) : prepareVideo(file)
       prepare
         .then((prepared) =>
           update(item.key, {
@@ -253,15 +318,33 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     )
 
   const preparing = picked.some((item) => item.status === "preparing")
+  /** 남기고 사진을 붙일 후기. 명소 후기는 명소와 밤으로, 좌표 후기는 남긴 뒤에 받은 후기 ID로 가리킨다 */
+  const send = async (): Promise<{ spotId: number; nightDate: string } | { reportId: number }> => {
+    const body = text.trim() && hasMedia ? { outcome: outcome!, conditions, text: text.trim() } : { outcome: outcome!, conditions }
+    if (spotId !== null) {
+      await reportsApi.save(spotId, night, body)
+      return { spotId, nightDate: night }
+    }
+    const place: PlacedReportBody = { ...body, locationPublic: publicLocked ? false : locationPublic }
+    if (editing) {
+      const moved = movedToPhoto && position ? { latitude: position.lat, longitude: position.lon } : {}
+      // 가려진 사진이 붙은 후기는 공개 여부를 보내지 않는다. 서버가 거둔 위치를 그대로 둔다
+      const { locationPublic: _, ...withoutPublic } = place
+      const updated = await reportsApi.update(editing.reportId, { ...(publicLocked ? withoutPublic : place), ...moved })
+      return { reportId: updated.reportId }
+    }
+    const created = await reportsApi.create({ ...place, latitude: position!.lat, longitude: position!.lon, nightDate: night })
+    return { reportId: created.reportId }
+  }
   const save = async () => {
     if (!outcome || busy || preparing || room < 0) return
     setBusy(true)
+    let mediaTarget: { spotId: number; nightDate: string } | { reportId: number }
     try {
-      const body = text.trim() && hasMedia ? { outcome, conditions, text: text.trim() } : { outcome, conditions }
-      await reportsApi.save(spotId, night, body)
-    } catch {
+      mediaTarget = await send()
+    } catch (error) {
       setBusy(false)
-      onFailed()
+      onFailed(failureReason(error))
       return
     }
     let failed = 0
@@ -273,7 +356,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     for (const item of picked) {
       if (item.status !== "ready" || !item.prepared) continue
       try {
-        await mediaApi.attach(spotId, night, item.prepared, item.kind === "PHOTO" ? gearId : null)
+        await mediaApi.attach(mediaTarget, item.prepared, item.kind === "PHOTO" ? gearId : null)
       } catch {
         failed += 1
       }
@@ -284,11 +367,12 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
     if (busy) return
     setBusy(true)
     try {
-      await reportsApi.remove(spotId, night)
+      if (spotId !== null) await reportsApi.remove(spotId, night)
+      else if (editing) await reportsApi.removeById(editing.reportId)
       onDone("removed")
-    } catch {
+    } catch (error) {
       setBusy(false)
-      onFailed()
+      onFailed(failureReason(error))
     }
   }
 
@@ -303,6 +387,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
               type="button"
               aria-pressed={night === date}
               data-reported={myReportOn(mine, date) ? "true" : undefined}
+              disabled={nightLocked}
               onClick={() => chooseNight(date)}
             >
               {pastNightName(date, tonight)}
@@ -315,7 +400,7 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
               aria-label="다른 날 고르기"
               max={tonight}
               value={night}
-              disabled={busy}
+              disabled={busy || nightLocked}
               onClick={(event) => {
                 // 넓은 화면의 브라우저는 날짜 칸을 눌러도 달력을 열지 않고 글자 칸에 초점만 둔다
                 try {
@@ -363,6 +448,28 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
           ))}
         </div>
       </div>
+      {target.kind === "point" ? (
+        <div className="q">
+          <label className="switch-row">
+            <span className="ql">정확한 위치 공개</span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={locationPublic}
+              disabled={busy || publicLocked}
+              onChange={(event) => setLocationPublic(event.target.checked)}
+            />
+          </label>
+          <p className="hint">
+            {publicLocked
+              ? "가려진 사진이 있어 위치를 공개할 수 없어요"
+              : locationPublic
+                ? "지도에 이 자리가 보여요"
+                : "지역 이름과 대략의 거리만 보여요"}
+          </p>
+        </div>
+      ) : null}
       <ReportMediaPicker
         attached={attached}
         picked={picked}
@@ -372,6 +479,28 @@ export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFai
         onRemoveAttached={(mediaId) => setRemoved((current) => [...current, mediaId])}
         onRemovePicked={removePicked}
       />
+      {askMove ? (
+        <p className="hint photo-place">
+          {`사진을 찍은 자리가 ${distanceText(photoKm)} 떨어져 있어요`}
+          <button
+            type="button"
+            className="linkish"
+            disabled={busy}
+            onClick={() => {
+              if (!photoLocation) return
+              setPosition(photoLocation)
+              setMovedToPhoto(true)
+            }}
+          >
+            그 자리로 옮기기
+          </button>
+          <button type="button" className="linkish" disabled={busy} onClick={() => setKeptFor(photoKey)}>
+            그대로 두기
+          </button>
+        </p>
+      ) : movedToPhoto ? (
+        <p className="hint photo-place">사진을 찍은 자리로 남겨요</p>
+      ) : null}
       {usable.some((item) => item.kind === "PHOTO") ? (
         <div className="q">
           <label className="ql" htmlFor="report-gear">

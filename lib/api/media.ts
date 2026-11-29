@@ -58,10 +58,19 @@ function compactShot(shot: ShotInfo | null): Partial<ShotInfo> | undefined {
   return entries.length ? (Object.fromEntries(entries) as Partial<ShotInfo>) : undefined;
 }
 
+/** 사진을 붙일 후기. 명소 후기는 명소와 밤으로, 좌표 후기는 후기 ID로 가리킨다 */
+export type MediaTarget = { spotId: number; nightDate: string } | { reportId: number };
+
+function uploadPath(target: MediaTarget): string {
+  return 'reportId' in target
+    ? `/api/v1/reports/${target.reportId}/media`
+    : `/api/v1/spots/${target.spotId}/reports/${target.nightDate}/media`;
+}
+
 export const mediaApi = {
-  async createUpload(spotId: number, nightDate: string, request: UploadRequest): Promise<MediaUpload> {
+  async createUpload(target: MediaTarget, request: UploadRequest): Promise<MediaUpload> {
     try {
-      const response = await apiClient.post(`/api/v1/spots/${spotId}/reports/${nightDate}/media`, request);
+      const response = await apiClient.post(uploadPath(target), request);
       return unwrap(response.data as Body<MediaUpload>, response.status);
     } catch (error) {
       failed(error);
@@ -108,8 +117,7 @@ export const mediaApi = {
    * 중간에 실패하면 받은 자리를 지워 후기의 세 칸을 비워 둔다.
    */
   async attach(
-    spotId: number,
-    nightDate: string,
+    target: MediaTarget,
     file: {
       kind: MediaKind;
       main: Blob;
@@ -122,7 +130,7 @@ export const mediaApi = {
     },
     gearSetId: number | null,
   ): Promise<ReportMedia> {
-    const upload = await mediaApi.createUpload(spotId, nightDate, {
+    const upload = await mediaApi.createUpload(target, {
       kind: file.kind,
       contentType: file.contentType,
       size: file.main.size,

@@ -136,6 +136,18 @@ export function isEmptyShot(shot: ShotInfo | null): boolean {
   return !shot || Object.values(shot).every((value) => value === null)
 }
 
+/**
+ * 사진의 촬영 위치(EXIF GPS). 좌표 후기의 자리를 사진을 찍은 곳으로 맞출지 묻는 데만 쓰고 서버에는 보내지 않는다.
+ * exifr가 계산한 `latitude`, `longitude`를 쓴다. 0,0이나 범위 밖의 값은 위치가 없는 것으로 본다.
+ */
+export function gpsFromExif(raw: Record<string, unknown> | null | undefined): { lat: number; lon: number } | null {
+  const lat = raw?.latitude
+  const lon = raw?.longitude
+  if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return null
+  return { lat, lon }
+}
+
 /** 셔터 속도. 1초보다 짧으면 "1/30초", 길면 "15초" */
 export function exposureText(seconds: number): string {
   if (seconds >= 1) return `${Number.isInteger(seconds) ? seconds : Number(seconds.toFixed(1))}초`
