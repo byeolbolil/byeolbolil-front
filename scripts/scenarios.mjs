@@ -1965,6 +1965,53 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 후기 화면에서 로그인하면 시트를 남기지 않고 닫아도 내 후기에 고치기와 지우기가 보인다.
+   * 서버가 최근 후기를 20개까지만 주므로, 그보다 지난 후기 수를 적고 그 아래에 더 지난 내 후기를 둔다.
+   */
+  async reviewsLogin(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+    const reports = fakeReports({
+      origin: BASE,
+      nickname: "별지기",
+      seed: Array.from({ length: 21 }, (_, index) => ({ nickname: `나그네${index + 1}`, nightDate: addDays(tonight, -1 - index), outcome: "PARTLY" })),
+      own: [{ nightDate: addDays(tonight, -400), outcome: "CLEAR" }],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    const screen = await openReviews(page)
+    const items = screen.locator(".review")
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review").length > 0, null, { timeout: 10_000 }).catch(() => {})
+    const gap = screen.locator(".review-gap")
+    check((await gap.innerText().catch(() => "")).includes("2개"), `최근 20개 밖의 후기 수를 적는다 (${await gap.innerText().catch(() => "")})`)
+
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+    await page.getByLabel("이메일").fill("star@example.com")
+    await page.getByLabel("비밀번호").fill("password1!")
+    await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .sheet-head h2")?.textContent?.includes("다녀온 밤"), null, { timeout: 10_000 }).catch(() => {})
+    await sheet.getByRole("button", { name: "닫기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 }).catch(() => {})
+    const edit = screen.getByRole("button", { name: "고치기" })
+    await edit.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await edit.count()) === 1, "로그인하면 남기지 않고 닫아도 내 후기에 고치기가 보인다")
+    const count = await items.count()
+    const last = await items.nth(count - 1).innerText().catch(() => "")
+    check(count === 21 && last.includes("별지기"), `더 지난 내 후기는 목록 맨 아래에 있다 (${count})`)
+    check((await gap.innerText().catch(() => "")).includes("1개"), "로그인한 뒤에는 내 후기를 빼고 센다")
+    const [gapBox, lastBox] = await Promise.all([gap.boundingBox(), items.nth(count - 1).boundingBox()])
+    check(gapBox && lastBox && gapBox.y < lastBox.y, "보이지 않는 후기 수는 더 지난 내 후기 위에 있다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 후기 시트 안에서 장비 묶음을 새로 만들고 고친다. 새 묶음은 사진의 기종과 렌즈로 채워 두고, 만든 묶음이 골라진다 */
   async reportGear(browser, kind) {
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })

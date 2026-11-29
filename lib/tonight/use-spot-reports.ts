@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { reportsApi } from "@/lib/api/reports"
+import { authStore } from "@/lib/store/authStore"
 import type { SpotReports } from "./reports"
 
 export type SpotReportsState =
@@ -12,9 +13,11 @@ export type SpotReportsState =
 
 /**
  * 명소 하나의 후기. `revision`이 바뀌면(남기거나 고치거나 지우면) 다시 받는다.
+ * 로그인하거나 로그아웃해도 다시 받는다. 내 후기(`mine`)는 로그인해야 오고, 후기 화면의 고치기와 지우기가 그것을 본다.
  * 다른 명소로 넘어가면 앞 명소의 후기를 내놓지 않는다.
  */
 export function useSpotReports(spotId: number, revision: number): SpotReportsState {
+  const loggedIn = authStore((auth) => auth.isAuthenticated)
   const [state, setState] = useState<{ spotId: number; value: SpotReportsState } | null>(null)
 
   useEffect(() => {
@@ -26,7 +29,7 @@ export function useSpotReports(spotId: number, revision: number): SpotReportsSta
         if (!controller.signal.aborted) setState({ spotId, value: { status: "failed" } })
       })
     return () => controller.abort()
-  }, [spotId, revision])
+  }, [spotId, revision, loggedIn])
 
   return state?.spotId === spotId ? state.value : { status: "loading" }
 }

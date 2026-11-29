@@ -145,19 +145,30 @@ export function reviewSummary(reports: SpotReports, thumbs = 3): { thumbUrls: st
   return { thumbUrls, latest: reports.recent[0] ?? null }
 }
 
-/** 후기 목록. 다녀온 밤이 늦은 것부터이고, 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다 */
-export function reviewList(reports: SpotReports): Array<{ report: SpotReport; mine: boolean }> {
+/**
+ * 후기 목록. 서버가 준 최근 후기(다녀온 밤이 늦은 것부터) 뒤에, 거기 들지 못한 내 후기(`beyond`)를 늦은 밤부터 붙인다.
+ * 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다.
+ * 최근 후기와 내 지난 후기 사이에는 보이지 않는 남의 후기가 있을 수 있어 둘을 섞어 정렬하지 않는다
+ */
+export function reviewList(reports: SpotReports): Array<{ report: SpotReport; mine: boolean; beyond: boolean }> {
   const mine = new Map(reports.mine.map((report) => [report.reportId, report]))
   const seen = new Set<number>()
-  const rows: Array<{ report: SpotReport; mine: boolean }> = []
+  const rows: Array<{ report: SpotReport; mine: boolean; beyond: boolean }> = []
   for (const report of reports.recent) {
     seen.add(report.reportId)
     const own = mine.get(report.reportId)
-    rows.push({ report: own ?? report, mine: own !== undefined })
+    rows.push({ report: own ?? report, mine: own !== undefined, beyond: false })
   }
-  // 최근 20개에 들지 못한 내 후기도 목록에 넣는다
-  for (const report of reports.mine) if (!seen.has(report.reportId)) rows.push({ report, mine: true })
-  return rows.sort((a, b) =>
-    a.report.nightDate === b.report.nightDate ? b.report.reportId - a.report.reportId : a.report.nightDate < b.report.nightDate ? 1 : -1,
-  )
+  const later = reports.mine
+    .filter((report) => !seen.has(report.reportId))
+    .sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
+  for (const report of later) rows.push({ report, mine: true, beyond: true })
+  return rows
+}
+
+/** 목록에 들지 못한 후기 수. 서버가 최근 후기를 20개까지만 주기 때문이다 */
+export function hiddenReviewCount(reports: SpotReports): number {
+  const recentIds = new Set(reports.recent.map((report) => report.reportId))
+  const listed = reports.recent.length + reports.mine.filter((report) => !recentIds.has(report.reportId)).length
+  return Math.max(0, reports.total - listed)
 }

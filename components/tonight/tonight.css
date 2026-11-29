@@ -3981,6 +3981,17 @@
 .bb .review:last-child {
   border-bottom: 0;
 }
+/* 최근 후기와 그보다 지난 내 후기 사이, 보이지 않는 후기 수 */
+.bb .review-gap {
+  padding: 14px 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-align: center;
+  border-bottom: 1px solid var(--hair);
+}
+.bb .review-gap:last-child {
+  border-bottom: 0;
+}
 .bb .review-who {
   display: flex;
   align-items: baseline;

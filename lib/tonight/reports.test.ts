@@ -8,6 +8,7 @@ import {
   pastNightName,
   quickNights,
   reportDateText,
+  hiddenReviewCount,
   reviewList,
   reviewSummary,
   unwrapReports,
@@ -137,12 +138,38 @@ describe("reviewList", () => {
     const other = { reportId: 7, nightDate: "2026-11-26", nickname: "나그네", outcome: "PARTLY" as const, conditions: [], text: null, media: [] }
     const publicMine = { ...REPORTS.mine[0], text: null }
     const rows = reviewList({ ...REPORTS, recent: [publicMine, other], mine: [{ ...REPORTS.mine[0], text: "내 글" }, REPORTS.mine[1]] })
-    expect(rows.map((row) => [row.report.reportId, row.mine])).toEqual([
-      [3, true],
-      [7, false],
-      [2, true],
+    expect(rows.map((row) => [row.report.reportId, row.mine, row.beyond])).toEqual([
+      [3, true, false],
+      [7, false, false],
+      [2, true, true],
     ])
     expect(rows[0].report.text).toBe("내 글")
+  })
+  it("최근 후기에 들지 못한 내 후기는 최근 후기 뒤에 늦은 밤부터 붙인다", () => {
+    const recent = [
+      { reportId: 9, nightDate: "2026-11-20", nickname: "나그네", outcome: "PARTLY" as const, conditions: [], text: null, media: [] },
+    ]
+    const old = { ...REPORTS.mine[1], reportId: 4, nightDate: "2025-08-03" }
+    const newer = { ...REPORTS.mine[1], reportId: 5, nightDate: "2026-01-02" }
+    const rows = reviewList({ ...REPORTS, recent, mine: [old, newer] })
+    expect(rows.map((row) => row.report.reportId)).toEqual([9, 5, 4])
+  })
+})
+
+describe("hiddenReviewCount", () => {
+  it("전체 후기 수에서 목록에 든 것(최근 후기와 그 밖의 내 후기)을 뺀다", () => {
+    const recent = Array.from({ length: 20 }, (_, index) => ({
+      reportId: 100 + index,
+      nightDate: "2026-11-20",
+      nickname: "나그네",
+      outcome: "PARTLY" as const,
+      conditions: [],
+      text: null,
+      media: [],
+    }))
+    expect(hiddenReviewCount({ ...REPORTS, total: 35, recent, mine: [REPORTS.mine[0]] })).toBe(14)
+    expect(hiddenReviewCount({ ...REPORTS, total: 21, recent, mine: [{ ...REPORTS.mine[0], reportId: 100 }] })).toBe(1)
+    expect(hiddenReviewCount({ ...REPORTS, total: 2 })).toBe(0)
   })
 })
 

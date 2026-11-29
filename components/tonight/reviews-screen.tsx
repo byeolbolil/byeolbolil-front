@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { reportsApi } from "@/lib/api/reports"
-import { conditionsText, outcomeLabel, reportDateText, reviewList, type SpotReport } from "@/lib/tonight/reports"
+import { conditionsText, hiddenReviewCount, outcomeLabel, reportDateText, reviewList, type SpotReport } from "@/lib/tonight/reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
 import { CameraIcon, ChevronIcon } from "./icons"
 import { ReportMediaRow, ReportText } from "./spot-reports"
@@ -129,6 +129,14 @@ export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit
 
   const rows = state.status === "ready" ? reviewList(state.reports) : []
   const total = state.status === "ready" ? Math.max(state.reports.total, rows.length) : null
+  // 서버는 최근 후기를 20개까지만 준다. 그보다 지난 남의 후기는 몇 개인지만 적어 둔다
+  const hidden = state.status === "ready" ? hiddenReviewCount(state.reports) : 0
+  const gapAt = rows.findIndex((row) => row.beyond)
+  const gap = hidden > 0 ? (
+    <li key="gap" className="review-gap">
+      더 지난 후기 {hidden}개는 아직 볼 수 없어요
+    </li>
+  ) : null
 
   return (
     <div
@@ -159,7 +167,8 @@ export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit
             </div>
           ) : (
             <ul className="review-list">
-              {rows.map(({ report, mine }) => (
+              {rows.map(({ report, mine }, index) => [
+                index === gapAt ? gap : null,
                 <ReviewItem
                   key={report.reportId}
                   report={report}
@@ -169,8 +178,9 @@ export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit
                   onOpenMedia={(index) => onOpenMedia(report, index)}
                   onEdit={() => onEdit(report)}
                   onRemove={() => void remove(report)}
-                />
-              ))}
+                />,
+              ])}
+              {gapAt < 0 ? gap : null}
             </ul>
           )}
         </div>
