@@ -4490,3 +4490,79 @@
   stroke-width: 2;
   stroke-linejoin: round;
 }
+
+/* 닉네임 옆의 달. 어두운 면도 윤곽이 보이게 둔다 */
+.bb .moon-badge {
+  flex: none;
+  align-self: center;
+}
+.bb .moon-badge .moon-face {
+  fill: oklch(0.32 0.03 268);
+  stroke: oklch(0.5 0.03 268);
+  stroke-width: 1;
+}
+.bb .moon-badge .moon-lit {
+  fill: oklch(0.95 0.04 95);
+}
+.bb .review-card-text small .moon-badge {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.bb .review-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button.review-author {
+  cursor: pointer;
+}
+.bb button.review-author .review-name {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .bb button.review-author:hover .review-name {
+    text-decoration-color: var(--ink-3);
+  }
+}
+
+/* 프로필 화면. 후기 화면과 같은 틀로, 후기 화면 위에 덮는다 */
+.bb .profile-back {
+  z-index: 36;
+}
+.bb .profile-spot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.bb .profile-spot:disabled {
+  gap: 6px;
+  cursor: default;
+}
+.bb .profile-spot svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+  color: var(--ink-3);
+}
+.bb .profile-more {
+  display: block;
+  width: 100%;
+  margin: 4px 0 8px;
+}

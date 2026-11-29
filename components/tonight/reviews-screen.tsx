@@ -18,6 +18,7 @@ import {
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
 import { CameraIcon, ChevronIcon } from "./icons"
+import { ReviewAuthor } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
 /** 후기 화면의 범위. 이 근처는 그 장소와 반경 안의 후기, 전국은 최근에 올라온 순서다 */
@@ -41,10 +42,12 @@ interface ReviewsScreenProps {
   /** 내 후기를 지웠거나 지우지 못했을 때. 문구는 앱이 알린다 */
   onRemoved: (ok: boolean) => void
   onOpenMedia: (report: SpotReport, index: number) => void
+  /** 닉네임을 눌렀을 때. 그 사람의 프로필을 연다 */
+  onOpenProfile: (memberId: number) => void
   onClose: () => void
 }
 
-/** 후기 하나. 첫 줄은 닉네임과 날짜이고, 다음 차례에 닉네임 옆에 달 아이콘과 프로필이 붙는다 */
+/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 날짜다. 닉네임을 누르면 프로필이 열린다 */
 function ReviewItem({
   report,
   mine,
@@ -52,6 +55,7 @@ function ReviewItem({
   removing,
   place,
   onOpenMedia,
+  onOpenProfile,
   onEdit,
   onRemove,
   onShowOnMap,
@@ -63,6 +67,8 @@ function ReviewItem({
   /** 근처나 전국 목록에서 후기가 남은 곳과 거리. 이 장소의 후기에는 없다 */
   place?: string
   onOpenMedia: (index: number) => void
+  /** 없으면 닉네임이 프로필을 열지 않는다 */
+  onOpenProfile?: (memberId: number) => void
   onEdit: () => void
   onRemove: () => void
   /** 위치를 공개한 남의 후기에만 있다 */
@@ -74,7 +80,7 @@ function ReviewItem({
   return (
     <li className="review" data-outcome={report.outcome} data-mine={mine ? "true" : undefined}>
       <div className="review-who">
-        <b className="review-name">{report.nickname}</b>
+        <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
         <small className="review-date">{reportDateText(report.nightDate, tonight)}</small>
       </div>
       {place ? <span className="review-place">{place}</span> : null}
@@ -180,6 +186,7 @@ export function ReviewsScreen({
   onEditPlaced,
   onRemoved,
   onOpenMedia,
+  onOpenProfile,
   onShowOnMap,
   onClose,
 }: ReviewsScreenProps) {
@@ -206,8 +213,8 @@ export function ReviewsScreen({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     backRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      // 위에 시트가 떠 있으면 Esc는 그 시트를 닫는다
-      if (event.key === "Escape" && !document.querySelector(".bb .sheet-back")) onCloseRef.current()
+      // 위에 시트나 프로필이 떠 있으면 Esc는 그것을 닫는다
+      if (event.key === "Escape" && !document.querySelector(".bb .sheet-back, .bb .profile-back")) onCloseRef.current()
     }
     document.addEventListener("keydown", onKeyDown)
     const overflow = document.body.style.overflow
@@ -299,6 +306,7 @@ export function ReviewsScreen({
               tonight={tonight}
               removing={removing === report.reportId}
               onOpenMedia={(index) => onOpenMedia(report, index)}
+              onOpenProfile={onOpenProfile}
               onEdit={() => onEdit(report)}
               onRemove={() => remove(report)}
             />,

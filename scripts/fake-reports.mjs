@@ -13,6 +13,8 @@
  *   own은 내가 전에 남겨 둔 후기다. 처음 연 명소에 내 후기로 들어간다
  *   placed는 다른 사람이 근처에 남겨 둔 자리가 있는 후기다(좌표 후기나 다른 명소의 후기). 근처와 전국 목록에 나온다
  *   reportMap은 지도 레이어가 줄 자리다. 내가 남긴 좌표 후기는 저절로 더해진다
+ *   profiles는 회원의 프로필이다. 회원 번호마다 { nickname, moon, nights, photos, reports }이고, reports 항목의 spotId가 "listed"이면
+ *   마지막으로 연 명소다. 한 쪽은 pageSize개이고(기본 20) 없는 회원은 404로 답한다
  */
 export function fakeReports({
   origin,
@@ -24,7 +26,10 @@ export function fakeReports({
   reportMap = { points: [], areas: [] },
   dailyLimit = 10,
   areaName = "강릉시 왕산면",
+  profiles = {},
+  pageSize = 20,
 }) {
+  let lastSpot = 0
   let nextId = 100
   let nextMedia = 500
   let nextGear = 1
@@ -61,6 +66,8 @@ export function fakeReports({
       distanceKm: null,
       ...item,
     })),
+    /** 프로필을 받은 요청 */
+    profileGets: [],
   }
   const seeded = (spotId) =>
     seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
@@ -83,13 +90,15 @@ export function fakeReports({
     return shape
   }
   // 남의 후기에서는 보이는 것만, 글은 보이는 사진이 있고 가려진 것이 없을 때만 준다(서버와 같다)
-  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions, text = null, media = [] }, mine) => {
+  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions, text = null, media = [], memberId, moon, spotId, spotName }, mine) => {
     const ready = media.filter((item) => item.status !== "PENDING")
     const visible = mine ? ready : ready.filter((item) => !item.hidden)
     const anyHidden = ready.some((item) => item.hidden)
     return {
       reportId,
       nightDate,
+      ...(spotId !== undefined ? { spotId, spotName: spotName ?? null } : {}),
+      ...(memberId !== undefined ? { memberId, moon } : {}),
       nickname: name,
       outcome,
       conditions,
@@ -116,11 +125,46 @@ export function fakeReports({
   const page20 = (list, page) => ({ items: list.slice(page * 20, page * 20 + 20), hasNext: list.length > page * 20 + 20 })
 
   const setup = async (context) => {
+    await context.route(/\/api\/v1\/members\/\d+\/profile(\?.*)?$/, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      const url = new URL(request.url())
+      const memberId = Number(url.pathname.match(/members\/(\d+)\/profile/)[1])
+      server.profileGets.push({ memberId, page: Number(url.searchParams.get("page") ?? 0) })
+      const profile = profiles[memberId]
+      if (!profile) return reply(route, 404, { success: false, status: 404, message: "프로필을 찾을 수 없습니다." })
+      const page = Number(url.searchParams.get("page") ?? 0)
+      const all = profile.reports.map((item, index) => ({
+        reportId: 700 + index,
+        conditions: [],
+        text: null,
+        media: [],
+        memberId,
+        nickname: profile.nickname,
+        moon: profile.moon,
+        ...item,
+        spotId: item.spotId === "listed" ? lastSpot : (item.spotId ?? null),
+        spotName: item.spotName ?? null,
+      }))
+      const slice = all.slice(page * pageSize, (page + 1) * pageSize)
+      return ok(route, {
+        memberId,
+        nickname: profile.nickname,
+        moon: profile.moon,
+        nights: profile.nights,
+        photos: profile.photos,
+        page,
+        size: pageSize,
+        hasNext: (page + 1) * pageSize < all.length,
+        reports: slice.map((item) => shape(item, false)),
+      })
+    })
     await context.route(/\/api\/v1\/spots\/\d+\/reports(\/[^/?]+)?(\?.*)?$/, (route) => {
       const request = route.request()
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
       const [, spot, night] = new URL(request.url()).pathname.match(/\/spots\/(\d+)\/reports(?:\/([^/]+))?/)
       const spotId = Number(spot)
+      lastSpot = spotId
       const loggedIn = Boolean(request.headers()["authorization"])
       if (ownSeed.length > 0 && !server.reports.some((item) => item.seededOwn)) {
         for (const item of ownSeed) server.reports.push({ reportId: nextId++, spotId, nickname, conditions: [], text: null, media: [], seededOwn: true, ...item })

@@ -2,9 +2,11 @@
 
 import { useState } from "react"
 import { gearText, needsFold, shotText } from "@/lib/tonight/media"
+import { isMoonStage } from "@/lib/tonight/profile"
 import { outcomeLabel, reviewSummary, type SpotReport } from "@/lib/tonight/reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
 import { CameraIcon, ChevronIcon, PlayIcon } from "./icons"
+import { MoonBadge } from "./review-author"
 
 interface SpotReportsProps {
   spotId: number
@@ -98,7 +100,8 @@ export function SpotReports({ spotId, revision, onOpen }: SpotReportsProps) {
           <>
             <b>후기 {Math.max(reports.total, reports.recent.length)}개</b>
             <small>
-              <em>{latest.nickname}</em> {latest.text ?? outcomeLabel(latest.outcome)}
+              <em>{latest.nickname}</em>
+              {isMoonStage(latest.moon) ? <MoonBadge stage={latest.moon} size={13} /> : null} {latest.text ?? outcomeLabel(latest.outcome)}
             </small>
           </>
         ) : (
