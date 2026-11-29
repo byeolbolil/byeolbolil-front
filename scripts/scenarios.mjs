@@ -2169,6 +2169,23 @@ const scenarios = {
     await mineItem.waitFor({ timeout: 5_000 }).catch(() => {})
     check((await mineItem.locator(".review-place").innerText().catch(() => "")).startsWith("강릉시 왕산면"), "남긴 후기가 그 자리의 후기 화면에 지역 이름과 함께 보인다")
 
+    // 같은 자리에서 같은 밤으로 다시 남기려 하면, 서버가 고쳐 쓸 그 후기로 채우고 그렇다고 적는다
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    const mergeNote = sheet.getByText("이 밤 1km 안에 남긴 후기를 고쳐 써요")
+    await mergeNote.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await mergeNote.isVisible().catch(() => false), "같은 밤 1km 안에 남긴 내 후기가 있으면 고쳐 쓴다고 적는다")
+    // 고쳐 쓸 후기로 채우는 것은 찾은 다음 그림에서다
+    await sheet.locator('button[aria-pressed="true"]', { hasText: "잘 보였어요" }).waitFor({ timeout: 3_000 }).catch(() => {})
+    check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "고쳐 쓸 후기의 고른 것으로 채운다")
+    check((await sheet.getByRole("button", { name: "고쳐 남기기" }).count()) === 1, "남기기 대신 고쳐 남기기다")
+    await sheet.getByRole("button", { name: "오늘 밤" }).click()
+    check(!(await mergeNote.isVisible().catch(() => false)), "그 밤에 남긴 후기가 없으면 적지 않는다")
+    check(reports.server.nearbyQueries.some((query) => query.radiusKm === "3"), "새 좌표 후기를 열면 둘레의 내 후기를 찾는다")
+    await page.goBack()
+    await settle(page, 600)
+
     // 고치기: 밤은 잠겨 있고, 위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다
     await mineItem.getByRole("button", { name: "고치기" }).click()
     await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
@@ -2179,7 +2196,7 @@ const scenarios = {
     const ask = sheet.locator(".photo-place")
     await ask.getByRole("button", { name: "그 자리로 옮기기" }).waitFor({ timeout: 15_000 }).catch(() => {})
     check((await ask.innerText().catch(() => "")).includes("사진을 찍은 자리가"), `위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다 (${await ask.innerText().catch(() => "")})`)
-    await ask.getByRole("button", { name: "그 자리로 옮기기" }).click({ timeout: 3_000 }).catch(() => {})
+    await ask.getByRole("button", { name: "그 자리로 옮기기" }).click({ timeout: 3_000 })
     await sheet.getByRole("button", { name: "고쳐 남기기" }).click()
     await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
     const update = reports.server.updates[0]
@@ -2225,6 +2242,116 @@ const scenarios = {
     const unexpected = errors.filter((message) => !/status of 429/.test(message))
     check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
     await context.close()
+  },
+
+  /**
+   * 새 좌표 후기에 위치가 든 사진을 붙여 그 자리로 옮기면, 사진을 찍은 자리에 바로 남긴다. 사진의 위치는 업로드에 싣지 않는다.
+   * 한국 밖이라 서버가 400으로 답하면 그 까닭을 알린다.
+   */
+  async pointReportMove(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+        await fakePickApis(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await pickOnMap(page, context, kind)
+    await page.locator(".bb .pickcard .pick-reviews").click()
+    const screen = page.locator(".bb .reviews")
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    const ask = sheet.locator(".photo-place")
+    const move = ask.getByRole("button", { name: "그 자리로 옮기기" })
+    await move.waitFor({ timeout: 15_000 }).catch(() => {})
+    check(await move.isVisible().catch(() => false), "새 좌표 후기에도 위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다")
+    await move.click({ timeout: 3_000 })
+    check((await ask.innerText().catch(() => "")).includes("사진을 찍은 자리로 남겨요"), "옮기면 사진을 찍은 자리로 남긴다고 적는다")
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    const post = reports.server.posts[0]
+    check(
+      reports.server.posts.length === 1 && Math.abs((post?.latitude ?? 0) - 37.6167) < 0.001 && Math.abs((post?.longitude ?? 0) - 128.7333) < 0.001,
+      `사진을 찍은 자리에 바로 남긴다 ${JSON.stringify(post)}`,
+    )
+    check(reports.server.updates.length === 0, "남긴 뒤에 다시 옮기지 않는다")
+    const created = reports.server.creates[0]
+    check(
+      typeof created?.reportId === "number" && !/latitude|location|GPS/i.test(JSON.stringify(created)),
+      `사진의 위치는 업로드 요청에 싣지 않는다 ${JSON.stringify(created)}`,
+    )
+
+    // 한국 밖의 자리면 서버가 400으로 답한다
+    await context.route(/\/api\/v1\/reports$/, (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      return route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+        body: JSON.stringify({ success: false, status: 400, message: "지금은 한국 안의 위치만 볼 수 있습니다." }),
+      })
+    })
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "오늘 밤" }).click()
+    await sheet.getByRole("button", { name: "구름에 가렸어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    const outside = page.getByText("한국 안에서만 후기를 남길 수 있어요.").first()
+    await outside.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await outside.isVisible().catch(() => false), "한국 밖이라 남기지 못하면 그 까닭을 알린다")
+    const unexpected = errors.filter((message) => !/status of 400/.test(message))
+    check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 로그인하지 않고 고른 자리의 후기 화면에서 '후기 남기기'를 누르면 로그인 창이 먼저 뜨고, 로그인하면 그 자리의 후기 시트가
+   * 이어서 열린다. 소셜로 처음 가입하면 돌아와서 닉네임을 정한 뒤에 열린다.
+   */
+  async pointReportLogin(browser, kind) {
+    for (const way of ["email", "social"]) {
+      const members =
+        way === "email"
+          ? fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+          : fakeMembers({ nickname: "별지기4821", loggedIn: false, socialSignup: true })
+      const reports = fakeReports({ origin: BASE, nickname: way === "email" ? "별지기" : "별지기4821" })
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await members.setup(context)
+          await reports.setup(context)
+          await fakePickApis(context)
+        },
+      })
+      await pickOnMap(page, context, kind)
+      await page.locator(".bb .pickcard .pick-reviews").click()
+      await page.locator(".bb .reviews").getByRole("button", { name: "후기 남기기" }).click()
+      const sheet = page.locator(".bb .sheet")
+      if (way === "email") {
+        await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+        await page.getByLabel("이메일").fill("star@example.com")
+        await page.getByLabel("비밀번호").fill("password1!")
+        await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+      } else {
+        await sheet.locator('[data-provider="kakao"]').click()
+        const input = page.locator(".bb .sheet #nickname")
+        await input.waitFor({ timeout: 90_000 })
+        check((await input.inputValue()) === "별지기4821", "소셜로 처음 가입했으면 닉네임 시트가 먼저 뜬다")
+        await sheet.getByRole("button", { name: "이대로 시작" }).click()
+      }
+      const publicSwitch = sheet.getByRole("switch", { name: "정확한 위치 공개" })
+      await publicSwitch.waitFor({ state: "attached", timeout: 10_000 }).catch(() => {})
+      check((await publicSwitch.count()) === 1, `${way === "email" ? "이메일로 로그인하면" : "닉네임을 정하면"} 고른 자리의 후기 시트가 이어서 열린다`)
+      check((await sheet.locator(".sheet-head h2").innerText().catch(() => "")).startsWith("강릉시 왕산면"), "고른 자리의 이름으로 연다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 
   /**
