@@ -67,8 +67,7 @@ function ReviewItem({
   /** 근처나 전국 목록에서 후기가 남은 곳과 거리. 이 장소의 후기에는 없다 */
   place?: string
   onOpenMedia: (index: number) => void
-  /** 없으면 닉네임이 프로필을 열지 않는다 */
-  onOpenProfile?: (memberId: number) => void
+  onOpenProfile: (memberId: number) => void
   onEdit: () => void
   onRemove: () => void
   /** 위치를 공개한 남의 후기에만 있다 */
@@ -123,13 +122,17 @@ function ReviewItem({
   )
 }
 
-/** 근처나 전국의 후기 목록. 내 후기는 그 자리에서 고치고 지우고, 남의 후기는 위치를 공개했으면 지도에서 본다 */
+/**
+ * 근처나 전국의 후기 목록. 이 장소의 후기처럼 닉네임 옆에 달이 붙고 닉네임을 누르면 프로필이 열린다.
+ * 내 후기는 그 자리에서 고치고 지우고, 남의 후기는 위치를 공개했으면 지도에서 본다
+ */
 function PlacedList({
   state,
   tonight,
   removing,
   onLoadMore,
   onOpenMedia,
+  onOpenProfile,
   onEdit,
   onRemove,
   onShowOnMap,
@@ -139,6 +142,7 @@ function PlacedList({
   removing: number | null
   onLoadMore: () => void
   onOpenMedia: (report: PlacedReport, index: number) => void
+  onOpenProfile: (memberId: number) => void
   onEdit: (report: PlacedReport) => void
   onRemove: (report: PlacedReport) => void
   onShowOnMap: (report: PlacedReport & { latitude: number; longitude: number }) => void
@@ -155,6 +159,7 @@ function PlacedList({
             removing={removing === report.reportId}
             place={reportPlaceLine(report)}
             onOpenMedia={(index) => onOpenMedia(report, index)}
+            onOpenProfile={onOpenProfile}
             onEdit={() => onEdit(report)}
             onRemove={() => onRemove(report)}
             onShowOnMap={!report.mine && canShowOnMap(report) ? () => onShowOnMap(report) : undefined}
@@ -263,6 +268,7 @@ export function ReviewsScreen({
       removing={removing}
       onLoadMore={loadMore}
       onOpenMedia={onOpenMedia}
+      onOpenProfile={onOpenProfile}
       onEdit={onEditPlaced}
       onRemove={removePlaced}
       onShowOnMap={onShowOnMap}

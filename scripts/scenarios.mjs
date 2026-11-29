@@ -2731,6 +2731,60 @@ const scenarios = {
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
+
+  /**
+   * 근처와 전국 목록의 후기에도 닉네임 옆에 그 사람의 달이 붙고, 닉네임을 누르면 후기 화면 위에 프로필이 열린다.
+   * 이 장소의 후기에서만 프로필이 열리고 근처·전국 목록의 닉네임은 눌리지 않던 것을 다시 밟지 않는다.
+   */
+  async placedProfile(browser, kind) {
+    const tonight = tapeTonight()
+    const profiles = {
+      21: { nickname: "은하수 사냥꾼", moon: "GIBBOUS", nights: 18, photos: 4, reports: [{ spotId: 777, spotName: "다른 명소", nightDate: addDays(tonight, -1), outcome: "CLEAR" }] },
+      22: { nickname: "밤산책", moon: "CRESCENT", nights: 2, photos: 0, reports: [{ spotId: null, nightDate: addDays(tonight, -2), outcome: "CLOUDED" }] },
+    }
+    const reports = fakeReports({
+      origin: BASE,
+      profiles,
+      seed: [{ nickname: "지나가는 사람", memberId: 9, moon: "HALF", nightDate: addDays(tonight, -3), outcome: "CLEAR" }],
+      placed: [
+        { nickname: "은하수 사냥꾼", memberId: 21, moon: "GIBBOUS", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 777, spotTitle: "다른 명소", latitude: 37.65, longitude: 128.7, locationPublic: true, distanceKm: 3 },
+        { nickname: "밤산책", memberId: 22, moon: "CRESCENT", nightDate: addDays(tonight, -2), outcome: "CLOUDED", areaName: "강릉시 왕산면", distanceKm: 2 },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    const screen = await openReviews(page)
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review-sec").length === 2, null, { timeout: 10_000 }).catch(() => {})
+    const near = screen.locator(".review-sec").nth(1)
+    const stages = await near.locator(".review-who .moon-badge").evaluateAll((nodes) => nodes.map((node) => node.dataset.stage))
+    check(stages.join(",") === "GIBBOUS,CRESCENT", `근처 목록의 후기에도 닉네임 옆에 달이 있다 (${stages.join(",")})`)
+
+    const profile = page.locator(".bb .profile")
+    const nearName = near.getByRole("button", { name: /^밤산책/ })
+    check((await nearName.count()) === 1, "근처 목록의 닉네임이 프로필을 여는 버튼이다")
+    await nearName.click({ timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction(() => /밤산책/.test(document.querySelector(".bb .profile .reviews-head")?.textContent ?? ""), null, { timeout: 5_000 }).catch(() => {})
+    check((await profile.locator(".reviews-head").innerText().catch(() => "")).includes("밤산책"), "근처 목록에서 닉네임을 누르면 그 사람의 프로필이 열린다")
+    check(reports.server.profileGets.some((get) => get.memberId === 22), "근처 후기의 회원 번호로 프로필을 받는다")
+    await page.keyboard.press("Escape")
+    await page.waitForFunction(() => !document.querySelector(".bb .profile"), null, { timeout: 3_000 }).catch(() => {})
+    check((await profile.count()) === 0 && (await screen.isVisible()), "Esc는 프로필만 닫고 후기 화면은 남는다")
+
+    await screen.getByRole("button", { name: "전국", exact: true }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .reviews-title h2")?.textContent === "전국 후기", null, { timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    const first = screen.locator(".review").first()
+    check((await first.locator(".review-who .moon-badge").getAttribute("data-stage").catch(() => null)) === "GIBBOUS", "전국 목록의 후기에도 닉네임 옆에 달이 있다")
+    await first.getByRole("button", { name: /^은하수 사냥꾼/ }).click({ timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction(() => /은하수 사냥꾼/.test(document.querySelector(".bb .profile .reviews-head")?.textContent ?? ""), null, { timeout: 5_000 }).catch(() => {})
+    check((await profile.locator(".reviews-head").innerText().catch(() => "")).includes("은하수 사냥꾼"), "전국 목록에서 닉네임을 누르면 그 사람의 프로필이 열린다")
+    if ((await profile.count()) === 1) {
+      await page.goBack()
+      await page.waitForFunction(() => !document.querySelector(".bb .profile"), null, { timeout: 3_000 }).catch(() => {})
+      check((await profile.count()) === 0 && (await screen.isVisible()), "뒤로 가기는 프로필만 닫는다")
+    }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
 }
 
 const browser = await chromium.launch({
