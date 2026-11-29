@@ -77,6 +77,33 @@ export function useHistoryLayers(onBack: (layer: Layer) => boolean | void) {
   }, [])
 
   /**
+   * 열린 층을 모두 닫는다(머리의 로고). 위의 층부터 `onBack`으로 닫고, 쌓아 둔 칸을 한 번에 되돌린다.
+   * 닫히지 않겠다는 층(`onBack`이 false)이 있으면 그 층과 그 아래는 그대로 둔다. 되돌릴 칸의 수를 돌려준다
+   */
+  const closeAll = useCallback((): number => {
+    let steps = 0
+    while (layers.current.length > 0) {
+      const layer = layers.current[layers.current.length - 1]
+      layers.current.pop()
+      if (onBackRef.current(layer) === false) {
+        layers.current.push(layer)
+        break
+      }
+      steps += 1
+    }
+    if (steps === 0) return 0
+    if (pending.current === 0) {
+      queueMicrotask(() => {
+        const count = pending.current
+        pending.current = 0
+        if (count > 0) window.history.go(-count)
+      })
+    }
+    pending.current += steps
+    return steps
+  }, [])
+
+  /**
    * 새로 고친 뒤 되살린 층을 다시 맡는다. 그 층의 칸은 새로 고치기 전에 쌓아 둔 것이 지금 칸이라 더 쌓지 않는다.
    * 그 위에 열려 있던 층(시트 같은)은 되살리지 않으므로 지금 칸을 그 층의 깊이로 고쳐 둔다
    */
@@ -86,7 +113,7 @@ export function useHistoryLayers(onBack: (layer: Layer) => boolean | void) {
     window.history.replaceState({ ...window.history.state, bbLayer: layers.current.length }, "")
   }, [])
 
-  return useMemo(() => ({ open, close, restore }), [open, close, restore])
+  return useMemo(() => ({ open, close, closeAll, restore }), [open, close, closeAll, restore])
 }
 
 /** 시트 위의 패널이 기록 칸을 쌓고 되돌리는 길. 앱이 `useHistoryLayers`의 "panel" 층으로 이어 준다 */

@@ -4718,6 +4718,18 @@ button.review-author {
   margin: 4px 0 8px;
 }
 
+/* 머리의 로고. 누르면 처음 화면으로 */
+.bb .home-link {
+  display: block;
+  border-radius: 8px;
+  color: inherit;
+}
+@media (hover: hover) {
+  .bb .home-link:hover {
+    opacity: 0.85;
+  }
+}
+
 /* 남기기 버튼 안의 도는 표시. 움직임을 줄였으면 멈춘 점 셋이다 */
 .bb .btn.send {
   justify-content: center;
