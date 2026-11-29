@@ -91,7 +91,7 @@ export function GearPanel({ editing, initial, busy, failure, onSubmit, onCancel 
       />
     </label>
   )
-  const title = editing ? "장비 고치기" : "새 장비"
+  const title = editing ? "장비 수정" : "새 장비"
 
   return (
     <div

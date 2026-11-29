@@ -16,7 +16,7 @@ import {
 } from "@/lib/tonight/reports"
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
-import { CameraIcon, ChevronIcon } from "./icons"
+import { CameraIcon, ChevronIcon, PencilIcon, TrashIcon } from "./icons"
 import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
@@ -91,28 +91,31 @@ function ReviewItem({
         <div className="review-actions">
           {confirming ? (
             <>
-              <span className="review-confirm">지울까요?</span>
-              <button type="button" className="btn danger" disabled={removing} onClick={onRemove}>
-                {removing ? "지우는 중" : "지우기"}
+              <span className="review-confirm">삭제할까요?</span>
+              <button type="button" className="btn tool danger" disabled={removing} onClick={onRemove}>
+                <TrashIcon />
+                {removing ? "삭제하는 중" : "삭제"}
               </button>
-              <button type="button" className="btn ghost" disabled={removing} onClick={() => setConfirming(false)}>
-                그만두기
+              <button type="button" className="btn tool" disabled={removing} onClick={() => setConfirming(false)}>
+                취소
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="btn ghost" onClick={onEdit}>
-                고치기
+              <button type="button" className="btn tool" onClick={onEdit}>
+                <PencilIcon />
+                수정
               </button>
-              <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>
-                지우기
+              <button type="button" className="btn tool danger" onClick={() => setConfirming(true)}>
+                <TrashIcon />
+                삭제
               </button>
             </>
           )}
         </div>
       ) : onShowOnMap ? (
         <div className="review-actions">
-          <button type="button" className="btn ghost" onClick={onShowOnMap}>
+          <button type="button" className="btn tool" onClick={onShowOnMap}>
             위치 보기
           </button>
         </div>

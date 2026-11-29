@@ -5,6 +5,7 @@ import { gearApi } from "@/lib/api/gear"
 import { MediaFailed } from "@/lib/api/media"
 import { gearDetail, type Gear, type GearSet } from "@/lib/tonight/media"
 import { GearPanel } from "./gear-form"
+import { PencilIcon, TrashIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface GearSheetProps {
@@ -64,7 +65,7 @@ export function GearSheet({ onClose }: GearSheetProps) {
       setSets((current) => (current ?? []).filter((set) => set.gearSetId !== gearSetId))
       if (editing === gearSetId) setEditing(null)
     } catch {
-      setFailure("지우지 못했어요. 잠시 뒤에 다시 해 주세요.")
+      setFailure("삭제하지 못했어요. 잠시 뒤에 다시 해 주세요.")
     } finally {
       setBusy(false)
     }
@@ -80,11 +81,13 @@ export function GearSheet({ onClose }: GearSheetProps) {
                 <b>{set.name}</b>
                 {gearDetail(set) ? <small>{gearDetail(set)}</small> : null}
               </span>
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => startEdit(set)}>
-                고치기
+              <button type="button" className="btn tool" disabled={busy} onClick={() => startEdit(set)}>
+                <PencilIcon />
+                수정
               </button>
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => void remove(set.gearSetId)}>
-                지우기
+              <button type="button" className="btn tool danger" disabled={busy} onClick={() => void remove(set.gearSetId)}>
+                <TrashIcon />
+                삭제
               </button>
             </li>
           ))}

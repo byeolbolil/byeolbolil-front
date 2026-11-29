@@ -37,7 +37,7 @@ import {
 } from "@/lib/tonight/reports"
 import { straightKm } from "@/lib/tonight/spots"
 import { GearPanel } from "./gear-form"
-import { PencilIcon } from "./icons"
+import { PencilIcon, TrashIcon } from "./icons"
 import { ReportMediaPicker, type PickedMedia } from "./report-media-picker"
 import { Sheet } from "./sheet"
 
@@ -646,7 +646,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
                   <button
                     type="button"
                     className="gear-chip-edit"
-                    aria-label={`${set.name} 고치기`}
+                    aria-label={`${set.name} 수정`}
                     disabled={locked}
                     onClick={() => editGear(set.gearSetId)}
                   >
@@ -724,11 +724,12 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
               disabled={!outcome || busy || preparing || room < 0}
               onClick={() => void save()}
             >
-              {busy ? <Progress step={uploadStep} /> : existing ? "고쳐 남기기" : "남기기"}
+              {busy ? <Progress step={uploadStep} /> : existing ? "수정하기" : "남기기"}
             </button>
             {existing ? (
               <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
-                지우기
+                <TrashIcon />
+                삭제
               </button>
             ) : null}
           </>
