@@ -4,6 +4,8 @@
  * 여기는 화면과 상관없는 계산만 둔다. 파일을 열고 줄이는 일은 media-files.ts에 있다.
  */
 
+import { RAW_EXTENSIONS, RAW_TYPES, isRawFile } from "./raw-preview"
+
 export type MediaKind = "PHOTO" | "VIDEO"
 
 /** 사진 파일에서 읽은 촬영 정보. 모르는 칸은 null이다. 위치는 읽지 않는다 */
@@ -227,15 +229,31 @@ export const VIDEO_PROBLEM_TEXT: Record<VideoProblem, string> = {
 
 export const PHOTO_UNREADABLE_TEXT = "이 사진은 브라우저에서 열 수 없어요. JPEG로 저장해서 다시 골라 주세요."
 
-/** 파일을 사진으로 볼지 영상으로 볼지. 둘 다 아니면 null */
+/** RAW에서 브라우저가 열 수 있는 미리보기를 찾지 못했거나 풀지 못했을 때 */
+export const RAW_UNREADABLE_TEXT = "이 파일은 올릴 수 없어요."
+
+/**
+ * 파일을 사진으로 볼지 영상으로 볼지. 둘 다 아니면 null.
+ * 카메라 RAW는 형식이 비거나 application/octet-stream으로 올 때가 있어 이름으로도 사진으로 본다.
+ */
 export function kindOf(file: { type: string; name: string }): MediaKind | null {
   const type = file.type.toLowerCase()
   if (type.startsWith("image/")) return "PHOTO"
   if (type.startsWith("video/")) return "VIDEO"
   if (/\.(mov|mp4)$/i.test(file.name)) return "VIDEO"
-  if (/\.(jpe?g|png|heic|heif|webp)$/i.test(file.name)) return "PHOTO"
+  if (/\.(jpe?g|png|heic|heif|webp)$/i.test(file.name) || isRawFile(file)) return "PHOTO"
   return null
 }
+
+/** 파일 고르기의 accept. RAW는 휴대폰 갤러리에서 보이도록 확장자와 형식을 함께 적는다 */
+export const MEDIA_ACCEPT = [
+  "image/*",
+  ...RAW_EXTENSIONS.map((extension) => `.${extension}`),
+  ...RAW_TYPES,
+  "video/mp4",
+  "video/quicktime",
+  ".mov",
+].join(",")
 
 /** MOV는 파일 형식이 비어 오는 브라우저가 있어 이름으로 채운다 */
 export function videoTypeOf(file: { type: string; name: string }): string {

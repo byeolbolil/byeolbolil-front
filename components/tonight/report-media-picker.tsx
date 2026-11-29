@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, type ChangeEvent } from "react"
-import { shotText, type ReportMedia, type ShotInfo } from "@/lib/tonight/media"
+import { MEDIA_ACCEPT, shotText, type ReportMedia, type ShotInfo } from "@/lib/tonight/media"
 import type { PreparedMedia } from "@/lib/tonight/media-files"
 
 /** 이번에 고른 파일 하나. 줄이고 시험하는 동안은 preparing이다 */
@@ -85,7 +85,7 @@ export function ReportMediaPicker({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*,video/mp4,video/quicktime,.mov"
+        accept={MEDIA_ACCEPT}
         multiple
         hidden
         aria-label="사진이나 영상 고르기"
