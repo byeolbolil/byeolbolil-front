@@ -4972,7 +4972,7 @@ button.review-author {
 /* 사진 위의 글자가 읽히게 그늘을 더 짙고 높게 깐다. 위쪽의 등급과 배지에도 옅은 그늘을 둔다 */
 .bb .sky[data-photos] .shade {
   inset: 30% 0 0;
-  background: linear-gradient(180deg, oklch(0.1 0.03 268 / 0), oklch(0.1 0.03 268 / 0.55) 45%, oklch(0.1 0.03 268 / 0.9));
+  background: linear-gradient(180deg, color-mix(in oklch, var(--night-0) 0%, transparent), color-mix(in oklch, var(--night-0) 55%, transparent) 45%, color-mix(in oklch, var(--night-0) 90%, transparent));
 }
 .bb .sky[data-photos]::before {
   content: "";
@@ -4980,7 +4980,7 @@ button.review-author {
   inset: 0 0 70%;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(0deg, oklch(0.1 0.03 268 / 0), oklch(0.1 0.03 268 / 0.45));
+  background: linear-gradient(0deg, color-mix(in oklch, var(--night-0) 0%, transparent), color-mix(in oklch, var(--night-0) 45%, transparent));
 }
 /* 사진 위의 글자는 누르고 끄는 것을 사진에 넘긴다 */
 .bb .sky[data-photos] .sky-text,
@@ -5007,13 +5007,13 @@ button.review-author {
 .bb .hero-count {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 0;
-  border-radius: 999px;
-  padding: 5px 11px 5px 9px;
+  border-radius: var(--r-full);
+  padding: 4px 12px 4px 8px;
   background: var(--scrim);
   backdrop-filter: blur(6px);
-  font-size: 13px;
+  font-size: var(--t-13);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -5023,9 +5023,9 @@ button.review-author {
   height: 15px;
 }
 .bb .hero-by {
-  font-size: 11.5px;
-  color: oklch(0.92 0.01 265 / 0.85);
-  text-shadow: 0 0 3px oklch(0.08 0.03 268 / 0.95);
+  font-size: var(--t-12);
+  color: color-mix(in oklch, var(--on-media) 85%, transparent);
+  text-shadow: 0 0 3px color-mix(in oklch, var(--media) 90%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5039,17 +5039,17 @@ button.review-author {
   z-index: 3;
   display: flex;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   pointer-events: none;
 }
 .bb .hero-dots i {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: oklch(0.96 0.012 90 / 0.45);
+  background: color-mix(in oklch, var(--on-media) 45%, transparent);
 }
 .bb .hero-dots i[data-on] {
-  background: var(--ink);
+  background: var(--on-media);
 }
 :root[data-red="1"] .bb .row-thumb img,
 :root[data-red="1"] .bb .photo-cell img {
@@ -5063,16 +5063,17 @@ button.review-author {
 .bb .row.ranked {
   grid-template-columns: 32px minmax(0, 1fr) auto;
   column-gap: 8px;
-  padding-inline: 6px 4px;
+  /* 옆 칸이 좁은 PC에서 아랫줄이 꺾이지 않게 오른쪽 여백은 두지 않는다 */
+  padding-inline: 4px 0;
 }
 .bb .row.ranked[aria-current="true"] {
-  padding-inline: 6px 4px;
+  padding-inline: 4px 0;
 }
 .bb .row-slot {
   position: relative;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   overflow: hidden;
   flex: none;
   display: flex;
@@ -5097,10 +5098,10 @@ button.review-author {
   bottom: 0;
   min-width: 16px;
   padding: 0 4px;
-  border-top-right-radius: 6px;
+  border-top-right-radius: var(--r-4);
   background: var(--scrim);
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: var(--t-12);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -5136,17 +5137,17 @@ button.review-author {
 .bb .place-photos {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-top: 14px;
+  gap: 12px;
+  padding-top: 12px;
 }
 .bb .place-photos-wait {
-  padding-top: 14px;
+  padding-top: 12px;
 }
 .bb .photo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  border-radius: 12px;
+  gap: 4px;
+  border-radius: var(--r-12);
   overflow: hidden;
 }
 .bb .photo-cell {
@@ -5170,7 +5171,7 @@ button.review-author {
   }
 }
 .bb .place-photos-empty {
-  padding: 28px 0 8px;
+  padding: 24px 0 8px;
 }
 .bb .place-photos-empty svg {
   width: 32px;
@@ -5190,7 +5191,7 @@ button.review-author {
   justify-content: center;
   background: color-mix(in oklch, var(--night-0) 62%, transparent);
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--t-17);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -5202,5 +5203,5 @@ button.review-author {
 .bb .place-photos .report-thumb {
   flex: 0 0 64px;
   height: 64px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
