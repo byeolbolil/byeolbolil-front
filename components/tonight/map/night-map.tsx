@@ -29,6 +29,14 @@ import {
   type MapLayer,
 } from "@/lib/tonight/night-overlay"
 import { placeKey } from "@/lib/tonight/place"
+import {
+  clusterReportSpots,
+  clusterTarget,
+  isApproximate,
+  type ReportCluster,
+  type ReportSpot,
+  type ReviewsTarget,
+} from "@/lib/tonight/report-map"
 import type { Coordinates } from "@/lib/tonight/settings"
 import type { NightPlace } from "@/lib/tonight/types"
 import { levelStars, levelText } from "@/lib/tonight/wording"
@@ -71,8 +79,14 @@ interface NightMapProps {
   onPick?: (position: Coordinates) => void
   /** 이동 시간을 재는 출발 위치. 있으면 지도에 표시한다 */
   origin?: Coordinates | null
-  /** 지도를 옮겨 보여 줄 곳. `at`이 바뀌면 같은 좌표라도 다시 옮긴다 */
-  focus?: (Coordinates & { at: number }) | null
+  /** 지도를 옮겨 보여 줄 곳. `at`이 바뀌면 같은 좌표라도 다시 옮긴다. `zoom`이 있으면 적어도 그만큼 당긴다 */
+  focus?: (Coordinates & { at: number; zoom?: number }) | null
+  /** 후기 레이어에 올릴 자리. 후기 레이어일 때만 그린다 */
+  reportSpots?: readonly ReportSpot[] | null
+  /** 후기 표식을 눌렀을 때. 그 근처의 후기 화면을 연다 */
+  onOpenReports?: (target: ReviewsTarget) => void
+  /** 후기의 위치 보기로 찍은 표식 */
+  mark?: Coordinates | null
   /** 지도 위 오른쪽에 놓는 조작부(레이어 전환) */
   controls?: ReactNode
   /** 지도 위에 얹는 카드들 */
@@ -228,10 +242,10 @@ function drawCloud(map: MapLibreMap, painter: CloudPainter, field: Float32Array)
   map.triggerRepaint()
 }
 
-/** 구름 레이어에서는 구름과 표식이 잘 보이도록 광해를 흐리게 둔다. */
+/** 구름과 후기 레이어에서는 그 위의 것과 표식이 잘 보이도록 광해를 흐리게 둔다. */
 function tuneOverlay(map: MapLibreMap, layer: MapLayer) {
   if (!map.getLayer(LIGHTS_ID)) return
-  const cloud = layer === "cloud"
+  const cloud = layer === "cloud" || layer === "reviews"
   // 불빛과 빛무리는 가까이 당기면 지명과 길이 묻히지 않도록 옅게 한다
   const fade = (strength: number, near: number): ExpressionSpecification => [
     "interpolate",
@@ -270,6 +284,47 @@ function starSvg(opacity: number): SVGSVGElement {
   path.setAttribute("opacity", String(opacity))
   svg.appendChild(path)
   return svg
+}
+
+/** 카메라. 후기 표식에 그린다(icons.tsx의 CameraIcon과 같은 모양) */
+function cameraSvg(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg")
+  svg.setAttribute("viewBox", "0 0 24 24")
+  svg.setAttribute("aria-hidden", "true")
+  const body = document.createElementNS(SVG_NS, "path")
+  body.setAttribute("d", "M4 8.5h3l1.5-2.5h7L17 8.5h3v10H4z")
+  const lens = document.createElementNS(SVG_NS, "circle")
+  lens.setAttribute("cx", "12")
+  lens.setAttribute("cy", "13")
+  lens.setAttribute("r", "3.2")
+  svg.append(body, lens)
+  return svg
+}
+
+/**
+ * 후기 묶음 하나의 표식. 한 자리면 카메라에 후기 수를, 여럿을 묶었으면 수만 둔다. 위치를 공개하지 않은 지역 묶음은
+ * 테두리를 점선으로 그려 정확한 자리가 아니라는 것을 보인다.
+ */
+function reportMarkerElement(cluster: ReportCluster): HTMLButtonElement {
+  const element = document.createElement("button")
+  element.type = "button"
+  element.className = "rpin"
+  const single = cluster.members.length === 1 ? cluster.members[0] : null
+  element.dataset.approx = isApproximate(cluster) ? "1" : "0"
+  element.dataset.group = single ? "0" : "1"
+  if (single) element.appendChild(cameraSvg())
+  if (!single || cluster.count > 1) {
+    const count = document.createElement("b")
+    count.textContent = String(cluster.count)
+    element.appendChild(count)
+  }
+  const place = single
+    ? single.kind === "area"
+      ? `${single.name ?? "이름 모를 지역"} 근처`
+      : (single.name ?? "후기가 있는 곳")
+    : "이 근처"
+  element.setAttribute("aria-label", `${place} 후기 ${cluster.count}개`)
+  return element
 }
 
 interface MarkerEntry {
@@ -363,6 +418,9 @@ export default function NightMap({
   onPick,
   origin = null,
   focus = null,
+  reportSpots = null,
+  onOpenReports,
+  mark = null,
   controls,
   children,
 }: NightMapProps) {
@@ -375,6 +433,10 @@ export default function NightMap({
   onSelectRef.current = onSelect
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
+  const onOpenReportsRef = useRef(onOpenReports)
+  onOpenReportsRef.current = onOpenReports
+  const reportMarkersRef = useRef<Marker[]>([])
+  const markMarkerRef = useRef<Marker | null>(null)
   const pickMarkerRef = useRef<Marker | null>(null)
   const originMarkerRef = useRef<Marker | null>(null)
   const cloudPainterRef = useRef<CloudPainter | null>(null)
@@ -472,6 +534,9 @@ export default function NightMap({
       markers.clear()
       pickMarkerRef.current = null
       originMarkerRef.current = null
+      for (const marker of reportMarkersRef.current) marker.remove()
+      reportMarkersRef.current = []
+      markMarkerRef.current = null
       if (cloudPainterRef.current?.frame != null) cancelAnimationFrame(cloudPainterRef.current.frame)
       cloudPainterRef.current = null
       styleReadyRef.current = false
@@ -595,6 +660,71 @@ export default function NightMap({
     }
   }, [places, selectedKey, topKey, layer, cloudTime, cloudGrid, cloudCover])
 
+  // 후기 표식. 줌이 바뀔 때마다 화면에서 가까운 것끼리 다시 묶는다
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const clear = () => {
+      for (const marker of reportMarkersRef.current) marker.remove()
+      reportMarkersRef.current = []
+    }
+    if (layer !== "reviews" || !reportSpots || reportSpots.length === 0) {
+      clear()
+      return
+    }
+    const draw = () => {
+      clear()
+      for (const cluster of clusterReportSpots(reportSpots, map.getZoom())) {
+        const element = reportMarkerElement(cluster)
+        element.addEventListener("click", (event) => {
+          event.stopPropagation()
+          const target = clusterTarget(cluster)
+          if (target) {
+            onOpenReportsRef.current?.(target)
+            return
+          }
+          // 서버가 물을 수 있는 반경보다 넓게 퍼진 묶음은 당겨서 푼다
+          const lats = cluster.members.map((member) => member.lat)
+          const lons = cluster.members.map((member) => member.lon)
+          map.fitBounds(
+            [
+              [Math.min(...lons), Math.min(...lats)],
+              [Math.max(...lons), Math.max(...lats)],
+            ],
+            { padding: 80, maxZoom: 11 },
+          )
+        })
+        reportMarkersRef.current.push(new Marker({ element, anchor: "center" }).setLngLat([cluster.lon, cluster.lat]).addTo(map))
+      }
+    }
+    draw()
+    map.on("zoomend", draw)
+    return () => {
+      map.off("zoomend", draw)
+      clear()
+    }
+  }, [layer, reportSpots])
+
+  // 위치 보기로 옮겨 온 후기의 자리
+  const markLat = mark?.lat ?? null
+  const markLon = mark?.lon ?? null
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    markMarkerRef.current?.remove()
+    markMarkerRef.current = null
+    if (markLat === null || markLon === null) return
+    const element = document.createElement("div")
+    element.className = "report-mark"
+    element.setAttribute("role", "img")
+    element.setAttribute("aria-label", "후기를 남긴 자리")
+    // MapLibre가 표식 자체의 transform으로 자리를 잡으므로 기울인 모양은 안쪽에 그린다
+    const pin = document.createElement("span")
+    pin.appendChild(cameraSvg())
+    element.appendChild(pin)
+    markMarkerRef.current = new Marker({ element, anchor: "bottom" }).setLngLat([markLon, markLat]).addTo(map)
+  }, [markLat, markLon])
+
   // 고른 위치 표시
   const pickLat = pick?.lat ?? null
   const pickLon = pick?.lon ?? null
@@ -636,10 +766,13 @@ export default function NightMap({
   const focusLat = focus?.lat ?? null
   const focusLon = focus?.lon ?? null
   const focusAt = focus?.at ?? null
+  const focusZoom = focus?.zoom ?? SEARCH_ZOOM
   useEffect(() => {
     const map = mapRef.current
     if (!map || focusLat === null || focusLon === null) return
-    map.flyTo({ center: [focusLon, focusLat], zoom: Math.max(map.getZoom(), SEARCH_ZOOM) })
+    map.flyTo({ center: [focusLon, focusLat], zoom: Math.max(map.getZoom(), focusZoom) })
+    // 같은 곳이라도 `at`이 바뀌면 다시 옮긴다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusLat, focusLon, focusAt])
 
   // 고른 장소가 화면 밖에 있으면 그쪽으로 옮긴다

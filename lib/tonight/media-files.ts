@@ -2,7 +2,8 @@
  * 고른 사진과 영상을 올릴 모양으로 만든다. 브라우저에서만 돈다.
  *
  * 사진: 줄이기 전에 촬영 정보(EXIF)를 읽고, 긴 변 2048px JPEG와 긴 변 480px 작은 사진으로 다시 그린다. 캔버스로 다시
- * 저장하므로 위치 정보를 포함한 EXIF가 모두 빠진다. 촬영 정보는 따로 읽어 서버에 보낸다.
+ * 저장하므로 위치 정보를 포함한 EXIF가 모두 빠진다. 촬영 정보는 따로 읽어 서버에 보낸다. 좌표 후기를 쓸 때만 지우기 전에
+ * 촬영 위치를 읽어 두고(`readLocation`), 후기의 자리를 그곳으로 맞출지 묻는 데 쓴다. 촬영 위치는 서버에 보내지 않는다.
  * 영상: 서버가 변환하지 않으므로 이 브라우저에서 실제로 재생되는지 시험하고, 첫 화면을 떠서 작은 사진으로 쓴다.
  * 원본을 올리되 파일 안의 위치 상자는 지운다(video-location.ts). 지우지 못하면 올리지 않는다.
  */
@@ -14,6 +15,7 @@ import {
   THUMB_MAX_BYTES,
   VIDEO_PROBLEM_TEXT,
   fitWithin,
+  gpsFromExif,
   shotFromExif,
   takenAtFromExif,
   videoProblem,
@@ -36,6 +38,8 @@ export interface PreparedMedia {
   shot: ShotInfo | null
   /** 사진을 찍은 시각(그 자리의 시계, "2026-11-28T02:10"). 서버에는 보내지 않고 후기의 밤을 미리 채우는 데만 쓴다 */
   takenAt: string | null
+  /** 사진을 찍은 자리. 좌표 후기를 쓸 때만 읽고, 서버에는 보내지 않는다. 후기의 자리를 옮길지 묻는 데만 쓴다 */
+  location: { lat: number; lon: number } | null
 }
 
 /** 올릴 수 없는 파일. 문구는 화면에 그대로 보여 준다 */
@@ -51,14 +55,25 @@ const EXIF_OPTIONS = {
   interop: false,
 }
 
-/** 촬영 정보와 찍은 시각을 읽는다. 읽지 못하면 없는 것으로 친다 */
-export async function readShot(file: Blob): Promise<{ shot: ShotInfo | null; takenAt: string | null }> {
+/** 좌표 후기를 쓸 때 더 읽는 위치 칸 */
+const GPS_FIELDS = ["GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef"]
+
+/** 촬영 정보와 찍은 시각을 읽는다. `readLocation`이면 촬영 위치도 읽는다. 읽지 못하면 없는 것으로 친다 */
+export async function readShot(
+  file: Blob,
+  readLocation = false,
+): Promise<{ shot: ShotInfo | null; takenAt: string | null; location: { lat: number; lon: number } | null }> {
   try {
     const { default: exifr } = await import("exifr/dist/lite.esm.mjs")
-    const raw = (await exifr.parse(file, EXIF_OPTIONS as never)) as Record<string, unknown> | undefined
-    return { shot: shotFromExif(raw ?? null), takenAt: takenAtFromExif(raw ?? null) }
+    const options = readLocation ? { ...EXIF_OPTIONS, gps: GPS_FIELDS } : EXIF_OPTIONS
+    const raw = (await exifr.parse(file, options as never)) as Record<string, unknown> | undefined
+    return {
+      shot: shotFromExif(raw ?? null),
+      takenAt: takenAtFromExif(raw ?? null),
+      location: readLocation ? gpsFromExif(raw ?? null) : null,
+    }
   } catch {
-    return { shot: null, takenAt: null }
+    return { shot: null, takenAt: null, location: null }
   }
 }
 
@@ -111,9 +126,9 @@ async function drawJpeg(
   throw new MediaProblem("사진을 3MB 안으로 줄이지 못했어요.")
 }
 
-export async function preparePhoto(file: File): Promise<PreparedMedia> {
+export async function preparePhoto(file: File, { readLocation = false } = {}): Promise<PreparedMedia> {
   // 다시 그리면 EXIF가 사라지므로 먼저 읽는다
-  const { shot, takenAt } = await readShot(file)
+  const { shot, takenAt, location } = await readShot(file, readLocation)
   const image = await decode(file)
   try {
     const main = await drawJpeg(image, PHOTO_LONG_EDGE, PHOTO_MAX_BYTES)
@@ -128,6 +143,7 @@ export async function preparePhoto(file: File): Promise<PreparedMedia> {
       durationSeconds: null,
       shot,
       takenAt,
+      location,
     }
   } finally {
     if ("close" in image) image.close()
@@ -216,6 +232,7 @@ export async function prepareVideo(file: File): Promise<PreparedMedia> {
       durationSeconds: Math.round(duration * 100) / 100,
       shot: null,
       takenAt: null,
+      location: null,
     }
   } finally {
     video.removeAttribute("src")

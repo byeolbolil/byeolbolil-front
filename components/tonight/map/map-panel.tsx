@@ -7,11 +7,13 @@ import type { FoundPlace, PickedPlace } from "@/lib/tonight/geocode"
 import { hourTimeline, initialTimelineTime } from "@/lib/tonight/hours"
 import { MAP_LAYERS, type MapLayer } from "@/lib/tonight/night-overlay"
 import { placeKey } from "@/lib/tonight/place"
+import { reportSpotsOf, type ReviewsTarget } from "@/lib/tonight/report-map"
 import type { Coordinates } from "@/lib/tonight/settings"
 import { dayHourText, dayOfHour, hourOf, koreanHour } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { useCloudNight } from "@/lib/tonight/use-cloud-night"
 import { useIsTouch } from "@/lib/tonight/use-is-desktop"
+import { useReportMap } from "@/lib/tonight/use-report-map"
 import { PlaceSearch } from "../place-search"
 
 // MapLibre는 window가 있어야 해서 브라우저에서만 불러온다
@@ -45,7 +47,13 @@ interface MapPanelProps {
   /** 지도 위에 얹는 카드(모바일의 장소 미리보기) */
   children?: ReactNode
   /** 바깥에서 지도를 옮겨 보여 줄 곳. 목록에서 장소를 누르면 그쪽으로 간다. `at`이 바뀌면 같은 곳이라도 다시 옮긴다 */
-  focusTo?: (Coordinates & { at: number }) | null
+  focusTo?: (Coordinates & { at: number; zoom?: number }) | null
+  /** 후기 레이어의 표식을 눌렀을 때. 없으면 후기 레이어를 두지 않는다 */
+  onOpenReports?: (target: ReviewsTarget) => void
+  /** 후기를 남기거나 고치거나 지운 횟수. 후기 레이어를 다시 받는다 */
+  reportRevision?: number
+  /** 후기의 위치 보기로 찍은 자리 */
+  mark?: Coordinates | null
 }
 
 /**
@@ -65,6 +73,9 @@ export function MapPanel({
   onPick,
   origin,
   focusTo = null,
+  onOpenReports,
+  reportRevision = 0,
+  mark = null,
   children,
 }: MapPanelProps) {
   const [layer, setLayer] = useState<MapLayer>("night")
@@ -78,8 +89,11 @@ export function MapPanel({
   const [cloudTime, setCloudTime] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
 
-  // 구름 예보는 구름 레이어를 켰을 때만 받는다
+  // 구름 예보는 구름 레이어를, 후기 자리는 후기 레이어를 켰을 때만 받는다
   const clouds = useCloudNight(nightDate, layer === "cloud")
+  const reportMap = useReportMap(layer === "reviews", reportRevision)
+  const reportSpots = useMemo(() => (reportMap.status === "ready" ? reportSpotsOf(reportMap.map) : null), [reportMap])
+  const layers = onOpenReports ? MAP_LAYERS : MAP_LAYERS.filter((option) => option.value !== "reviews")
   // 시간 막대의 칸. 장소들의 시간 예보가 그 밤의 것이면 그 시각들을 쓰고(지난 시각은 빠져 있다),
   // 장소 화면에서 다른 밤을 고른 것처럼 밤이 다르면 그 밤의 구름 격자 시각을 쓴다
   const sameNight = (placesDate ?? nightDate) === nightDate
@@ -137,6 +151,21 @@ export function MapPanel({
         </ul>
         <div className="credit">자료: VIIRS 2024</div>
       </>
+    ) : layer === "reviews" ? (
+      reportMap.status === "ready" ? (
+        reportSpots && reportSpots.length > 0 ? (
+          // 점선 표식이 왜 다른지는 써 봐서는 알 수 없어 그것만 적는다
+          <span className="report-key">
+            <i data-approx="1" /> 점선은 위치를 밝히지 않은 후기예요
+          </span>
+        ) : (
+          "아직 지도에 남은 후기가 없어요"
+        )
+      ) : reportMap.status === "failed" ? (
+        "후기를 받지 못했어요"
+      ) : (
+        "후기를 받는 중이에요"
+      )
     ) : layer === "cloud" ? (
       <>
         {cloudFrame
@@ -173,9 +202,12 @@ export function MapPanel({
         onPick={onPick ? (position) => onPick({ source: "map", ...position }) : undefined}
         origin={origin}
         focus={focusTo && (!focus || focusTo.at > focus.at) ? focusTo : focus}
+        reportSpots={reportSpots}
+        onOpenReports={onOpenReports}
+        mark={mark}
         controls={
           <div className="seg" role="group" aria-label="지도 레이어">
-            {MAP_LAYERS.map((option) => (
+            {layers.map((option) => (
               <button
                 key={option.value}
                 type="button"

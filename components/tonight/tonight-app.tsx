@@ -28,6 +28,7 @@ import { AccountButton } from "./account-button"
 import {
   BookmarkIcon,
   CalendarIcon,
+  CameraIcon,
   ChevronIcon,
   CloseIcon,
   MapTabIcon,
@@ -49,12 +50,14 @@ import { PasswordSheet } from "./password-sheet"
 import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
 import { PlaceView } from "./place-view"
-import { ReportSheet } from "./report-sheet"
+import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
 import { SpotReports } from "./spot-reports"
 import { ReviewsScreen } from "./reviews-screen"
-import type { SpotReport } from "@/lib/tonight/reports"
+import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
+import type { ReviewsTarget } from "@/lib/tonight/report-map"
+import { useNearbyCount } from "@/lib/tonight/use-paged-reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
 import { SavePlaceSheet } from "./save-place-sheet"
@@ -72,6 +75,7 @@ type AfterLogin =
   | { kind: "saveSpot"; spotId: number; name: string }
   | { kind: "savePick" }
   | { kind: "report"; spotId: number; name: string }
+  | { kind: "pointReport"; lat: number; lon: number; name: string }
   | { kind: "alerts" }
   | { kind: "none" }
 
@@ -184,11 +188,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [sheet, setSheet] = useState<SheetKind | null>(null)
   /** 로그인 창을 열면서 미뤄 둔 일 */
   const [afterLogin, setAfterLogin] = useState<AfterLogin | null>(null)
-  /** 후기 시트를 연 명소. 남기거나 지우면 `reportRevision`을 늘려 장소 화면의 후기를 다시 받는다 */
-  const [reportSpot, setReportSpot] = useState<{ spotId: number; name: string; initialNight?: string } | null>(null)
+  /** 후기 시트를 연 명소나 자리. 남기거나 지우면 `reportRevision`을 늘려 후기 카드, 후기 화면, 지도의 후기를 다시 받는다 */
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const [reportRevision, setReportRevision] = useState(0)
-  /** 후기 화면을 연 명소. 장소 화면과 시트 사이의 층이라 그 위로 후기 시트와 큰 사진이 열린다 */
-  const [reviewsSpot, setReviewsSpot] = useState<{ spotId: number; name: string } | null>(null)
+  /** 후기 화면을 연 곳. 장소 화면과 시트 사이의 층이라 그 위로 후기 시트와 큰 사진이 열린다 */
+  const [reviewsTarget, setReviewsTarget] = useState<ReviewsTarget | null>(null)
+  /** 후기의 위치 보기로 지도에 찍은 자리. 지도의 다른 곳을 고르면 지운다 */
+  const [reportMark, setReportMark] = useState<Coordinates | null>(null)
+  /** 위치 보기로 지도를 옮겨 갈 곳. 좁은 화면에서는 지도 탭이 열리면서 이리로 간다 */
+  const [reportFocus, setReportFocus] = useState<(Coordinates & { at: number; zoom: number }) | null>(null)
   /** 크게 연 후기의 사진이나 영상 */
   const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
@@ -338,18 +346,18 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
     if (layer === "sheet") setSheet(null)
-    else if (layer === "reviews") setReviewsSpot(null)
+    else if (layer === "reviews") setReviewsTarget(null)
     else leaveDetail(true)
   })
-  /** 명소의 후기 화면을 연다. 장소 화면 위에 브라우저 기록을 한 칸 쌓는다 */
-  const openReviews = (spot: { spotId: number; name: string }) => {
-    setReviewsSpot(spot)
+  /** 명소나 지도에서 고른 자리의 후기 화면을 연다. 브라우저 기록을 한 칸 쌓는다 */
+  const openReviews = (target: ReviewsTarget) => {
+    setReviewsTarget(target)
     layers.open("reviews")
   }
   /** 후기 화면을 닫는다. 그 위에 열려 있던 시트도 함께 닫힌다 */
   const closeReviews = () => {
     layers.close("reviews")
-    setReviewsSpot(null)
+    setReviewsTarget(null)
   }
   /** 시트를 바꿔 열거나(`null`이면) 닫는다. 브라우저 기록도 함께 맞춘다 */
   const showSheet = useCallback(
@@ -510,6 +518,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const pickOnMap = (place: PickedPlace) => {
     setPick(place)
     setPeekKey(null)
+    setReportMark(null)
   }
   /** 고른 위치를 출발 위치로 삼는다. 이동 시간을 여기서부터 다시 잰다 */
   const startFromPick = () => {
@@ -598,6 +607,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     // 알림을 켜려다 로그인했으면 설정으로 돌려보낸다. 권한 창은 켜기를 다시 눌렀을 때 띄워야 브라우저가 막지 않는다
     if (after?.kind === "alerts") showSheet("settings")
     if (after?.kind === "report") openReport(after)
+    if (after?.kind === "pointReport") openPointReport(after)
   }
   /**
    * 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다.
@@ -608,8 +618,44 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       askLogin({ kind: "report", spotId: spot.spotId, name: spot.name })
       return
     }
-    setReportSpot({ spotId: spot.spotId, name: spot.name, initialNight: spot.initialNight })
+    setReportTarget({ kind: "spot", spotId: spot.spotId, name: spot.name, initialNight: spot.initialNight })
     showSheet("report")
+  }
+  /** 지도에서 고른 자리의 후기 시트. 내 좌표 후기를 고칠 때는 `editing`으로 연다 */
+  const openPointReport = (point: { lat: number; lon: number; name: string; editing?: PlacedReport }) => {
+    if (!authStore.getState().isAuthenticated) {
+      askLogin({ kind: "pointReport", lat: point.lat, lon: point.lon, name: point.name })
+      return
+    }
+    // 로그인 뒤에 이어서 열 때는 미뤄 둔 일(`kind: "pointReport"`)이 그대로 넘어오므로, 펼치지 않고 필요한 것만 옮긴다
+    setReportTarget({ kind: "point", lat: point.lat, lon: point.lon, name: point.name, editing: point.editing })
+    showSheet("report")
+  }
+  /** 근처나 전국 목록의 내 후기를 고친다. 명소 후기는 그 명소의 시트로, 좌표 후기는 좌표 후기 시트로 연다 */
+  const editPlaced = (report: PlacedReport) => {
+    if (report.spotId !== null) {
+      openReport({ spotId: report.spotId, name: report.spotTitle ?? "명소", initialNight: report.nightDate })
+      return
+    }
+    if (report.latitude === null || report.longitude === null) return
+    openPointReport({ lat: report.latitude, lon: report.longitude, name: report.areaName ?? "고른 자리", editing: report })
+  }
+  /**
+   * 후기의 위치 보기. 후기 화면을 닫고 지도를 그 자리로 옮겨 표식을 찍는다. 좁은 화면에서는 지도 탭으로 간다.
+   * 위치 보기는 정확한 자리를 보려는 것이라 군 하나보다 더 당긴다
+   */
+  const showReportOnMap = (report: { latitude: number; longitude: number }) => {
+    closeReviews()
+    const position = { lat: report.latitude, lon: report.longitude }
+    setReportMark(position)
+    setReportFocus({ ...position, at: Date.now(), zoom: 11 })
+    setPick(null)
+    setPeekKey(null)
+    if (!isDesktop && tab !== "map") {
+      selectTab("map")
+      // 후기 화면을 닫으며 되돌린 기록 칸이 그 칸을 쌓을 때의 스크롤(장소 화면 아래쪽)을 되살린다. 지도가 보이도록 그 뒤에 맨 위로 간다
+      window.addEventListener("popstate", () => requestAnimationFrame(() => window.scrollTo({ top: 0 })), { once: true })
+    }
   }
   const finishLogin = () => {
     const after = afterLogin
@@ -625,7 +671,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (!isAuthenticated) return
     // 첫 닉네임 시트와 겹치지 않게, 시트를 여는 일(고른 위치 저장, 후기)은 닉네임을 정한 뒤로 미룬다.
     // 후기 시트는 닉네임과 함께 보이므로 닉네임을 먼저 정해야 하기도 하다
-    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report")) {
+    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report" || resumed.kind === "pointReport")) {
       afterWelcome.current = resumed
       void continueAfterLogin({ kind: "none" })
     } else {
@@ -650,6 +696,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     afterWelcome.current = null
     if (after?.kind === "report") {
       openReport(after)
+      return
+    }
+    if (after?.kind === "pointReport") {
+      openPointReport(after)
       return
     }
     showSheet(after?.kind === "savePick" ? "save" : null)
@@ -694,6 +744,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const selectTab = (next: Tab) => {
     setChosenTab(next)
     closeDetail()
+    // 위치 보기로 옮겨 갈 곳은 한 번만 쓴다. 남겨 두면 지도 탭을 다시 열 때마다 그리로 날아간다
+    if (next !== "map") setReportFocus(null)
     // 이전 탭에서 내려 둔 스크롤이 남으면 새 화면의 중간부터 보인다
     scrollPanelTo(0)
   }
@@ -740,6 +792,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
   }
 
+  const pickReviews = useNearbyCount(pick, reportRevision)
   const pickCard = pick ? (
     <div className="peek pickcard">
       <div className="nm">{pickName}</div>
@@ -763,6 +816,18 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         <button type="button" className="btn wide" onClick={() => showSheet("week")}>
           <CalendarIcon />
           이곳의 이번 주 보기
+        </button>
+        <button
+          type="button"
+          className="btn wide pick-reviews"
+          onClick={() => openReviews({ lat: pick.lat, lon: pick.lon, name: pickName })}
+        >
+          <CameraIcon />
+          {pickReviews === null
+            ? "근처 후기"
+            : pickReviews.count === 0
+              ? "이 근처 첫 후기 남기기"
+              : `근처 후기 ${pickReviews.count}${pickReviews.more ? "개 넘게" : "개"}`}
         </button>
       </div>
       <button type="button" className="x-btn" aria-label="고른 위치 지우기" onClick={() => setPick(null)}>
@@ -843,6 +908,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         pick={pick}
         onPick={pickOnMap}
         origin={origin}
+        focusTo={reportFocus}
+        onOpenReports={openReviews}
+        reportRevision={reportRevision}
+        mark={reportMark}
       >
         {pickCard}
         {peekPlace ? (
@@ -916,7 +985,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                   spotId={shownPlace.spotId}
                   revision={reportRevision}
                   onOpen={() => {
-                    if (shownPlace.spotId !== undefined) openReviews({ spotId: shownPlace.spotId, name: shownPlace.name })
+                    if (shownPlace.spotId !== undefined) {
+                      openReviews({ spotId: shownPlace.spotId, name: shownPlace.name, lat: shownPlace.latitude, lon: shownPlace.longitude })
+                    }
                   }}
                 />
               ) : null
@@ -1023,7 +1094,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               pick={pick}
               onPick={pickOnMap}
               origin={origin}
-              focusTo={mapFocus}
+              focusTo={reportFocus && (!mapFocus || reportFocus.at > mapFocus.at) ? reportFocus : mapFocus}
+              onOpenReports={openReviews}
+              reportRevision={reportRevision}
+              mark={reportMark}
             >
               {pickCard}
               {/* 그 밤의 예보는 오른쪽 장소 화면에 있으므로, 지도 위에는 이름과 하늘 밝기만 둔다 */}
@@ -1150,21 +1224,32 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           }}
         />
       ) : null}
-      {reviewsSpot && tonightDate ? (
+      {reviewsTarget && tonightDate ? (
         <ReviewsScreen
-          spotId={reviewsSpot.spotId}
-          name={reviewsSpot.name}
+          // 다른 곳의 후기 화면으로 바뀌면 범위와 받은 쪽을 처음부터 다시 시작한다
+          key={`${reviewsTarget.spotId ?? ""}/${reviewsTarget.lat},${reviewsTarget.lon}`}
+          target={reviewsTarget}
           tonight={tonightDate}
           revision={reportRevision}
-          onWrite={() => openReport(reviewsSpot)}
-          onEdit={(report) => openReport({ ...reviewsSpot, initialNight: report.nightDate })}
+          onWrite={() =>
+            reviewsTarget.spotId !== undefined
+              ? openReport({ spotId: reviewsTarget.spotId, name: reviewsTarget.name })
+              : openPointReport({ lat: reviewsTarget.lat, lon: reviewsTarget.lon, name: reviewsTarget.name })
+          }
+          onEdit={(report) => {
+            if (reviewsTarget.spotId !== undefined) {
+              openReport({ spotId: reviewsTarget.spotId, name: reviewsTarget.name, initialNight: report.nightDate })
+            }
+          }}
+          onEditPlaced={editPlaced}
+          onShowOnMap={showReportOnMap}
           onRemoved={(ok) => {
             if (!ok) {
               toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
               return
             }
             setReportRevision((value) => value + 1)
-            toast({ title: "후기를 지웠어요", description: reviewsSpot.name })
+            toast({ title: "후기를 지웠어요" })
           }}
           onOpenMedia={(report, index) => {
             setMediaView({ report, index })
@@ -1173,12 +1258,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           onClose={closeReviews}
         />
       ) : null}
-      {sheet === "report" && reportSpot && tonightDate ? (
+      {sheet === "report" && reportTarget && tonightDate ? (
         <ReportSheet
-          spotId={reportSpot.spotId}
-          name={reportSpot.name}
+          key={reportTarget.kind === "spot" ? `spot/${reportTarget.spotId}` : `point/${reportTarget.editing?.reportId ?? "new"}`}
+          target={reportTarget}
           tonight={tonightDate}
-          initialNight={reportSpot.initialNight}
           onDone={(kind, failedUploads) => {
             showSheet(null)
             setReportRevision((value) => value + 1)
@@ -1190,10 +1274,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               })
               return
             }
-            toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportSpot.name })
+            toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportTarget.name })
           }}
-          onFailed={() =>
-            toast({ title: "후기를 남기지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+          onFailed={(reason) =>
+            toast({ title: "후기를 남기지 못했어요", description: reason ?? "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
           }
           onClose={closeSheet}
         />

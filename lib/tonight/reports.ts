@@ -3,6 +3,8 @@
  * 세 개까지 붙이고 글을 함께 적는다. API는 백엔드 저장소 docs/API.md "관측 후기"에 있다.
  */
 import type { ReportMedia } from "./media"
+import type { Coordinates } from "./settings"
+import { straightKm } from "./spots"
 import { addDays, daysBetween, shortDate, weekdayOf } from "./time"
 
 export type ReportOutcome = "CLEAR" | "PARTLY" | "CLOUDED" | "NO_ACCESS"
@@ -171,4 +173,119 @@ export function hiddenReviewCount(reports: SpotReports): number {
   const recentIds = new Set(reports.recent.map((report) => report.reportId))
   const listed = reports.recent.length + reports.mine.filter((report) => !recentIds.has(report.reportId)).length
   return Math.max(0, reports.total - listed)
+}
+
+/**
+ * 자리가 함께 있는 후기. 근처 후기, 전국 최근 후기, 좌표 후기 남기기의 응답이 쓴다(백엔드 docs/API.md "좌표 후기와 근처 후기").
+ * 명소 후기는 명소 좌표에 있고 늘 보인다. 좌표 후기는 위치를 공개하지 않았으면 남에게 `latitude`가 `null`로 온다.
+ */
+export interface PlacedReport extends SpotReport {
+  /** 처음 남긴 시각(UTC) */
+  createdAt: string
+  spotId: number | null
+  spotTitle: string | null
+  /** 좌표 후기의 지역 이름(행정구역). 모르면 null */
+  areaName: string | null
+  locationPublic: boolean
+  latitude: number | null
+  longitude: number | null
+  /** 중심에서 대략의 거리. 1km 단위로 올린 값이고 근처 후기의 `nearby`에만 온다 */
+  distanceKm: number | null
+  mine: boolean
+}
+
+export interface NearbyReports {
+  latitude: number
+  longitude: number
+  radiusKm: number
+  spotId: number | null
+  /** 중심 명소의 후기. 좌표로 물었으면 비어 있다 */
+  here: PlacedReport[]
+  /** 반경 안의 다른 후기. 한 쪽에 20개 */
+  nearby: PlacedReport[]
+  page: number
+  hasNext: boolean
+}
+
+export interface RecentReports {
+  page: number
+  hasNext: boolean
+  reports: PlacedReport[]
+}
+
+/** 근처 후기의 반경. 서버의 기본값과 같다 */
+export const NEARBY_RADIUS_KM = 5
+/** 근처 후기를 물을 수 있는 가장 큰 반경 */
+export const NEARBY_RADIUS_MAX_KM = 30
+
+/** 후기가 남은 곳의 이름. 명소면 명소 이름, 좌표 후기면 지역 이름이다 */
+export function reportPlaceName(report: PlacedReport): string {
+  return report.spotTitle ?? report.areaName ?? "이름 모를 곳"
+}
+
+/** 후기 한 줄에 붙는 자리. "강릉시 왕산면 · 약 3km". 거리는 근처 후기에만 있다 */
+export function reportPlaceLine(report: PlacedReport): string {
+  const place = reportPlaceName(report)
+  return report.distanceKm === null ? place : `${place} · 약 ${report.distanceKm}km`
+}
+
+/** 지도에서 자리를 보여 줄 수 있는 후기인지. 위치를 공개하지 않은 남의 후기는 좌표가 오지 않는다 */
+export function canShowOnMap(report: PlacedReport): report is PlacedReport & { latitude: number; longitude: number } {
+  return report.latitude !== null && report.longitude !== null
+}
+
+/** 신고로 가려진 사진이 붙어 있는지. 그런 좌표 후기는 위치를 공개할 수 없다 */
+export function hasHiddenMedia(report: { media?: ReadonlyArray<{ hidden: boolean }> } | null | undefined): boolean {
+  return (report?.media ?? []).some((media) => media.hidden)
+}
+
+/**
+ * 후기를 남기지 못했을 때 화면에 보일 까닭. 사용자가 고칠 수 있는 것만 따로 알리고, 나머지는 null이다(앱이 일반 문구를 쓴다).
+ */
+export function reportFailureText(status: number, message: string): string | null {
+  if (status === 429) return "좌표 후기는 하루 10개까지 남길 수 있어요."
+  if (status === 400 && message.includes("한국")) return "한국 안에서만 후기를 남길 수 있어요."
+  if (status === 400 && message.includes("아직 오지 않은 밤")) return "아직 오지 않은 밤에는 남길 수 없어요."
+  return null
+}
+
+/** 응답 본문에서 근처 후기를 꺼낸다. 모양이 다르면 null */
+export function unwrapNearby(body: unknown): NearbyReports | null {
+  const data = (body as { data?: unknown } | null)?.data as Partial<NearbyReports> | undefined
+  if (!data || !Array.isArray(data.here) || !Array.isArray(data.nearby)) return null
+  return data as NearbyReports
+}
+
+/** 응답 본문에서 전국 최근 후기를 꺼낸다. 모양이 다르면 null */
+export function unwrapRecent(body: unknown): RecentReports | null {
+  const data = (body as { data?: unknown } | null)?.data as Partial<RecentReports> | undefined
+  if (!data || !Array.isArray(data.reports)) return null
+  return data as RecentReports
+}
+
+/** 쪽을 이어 붙인다. 앞 쪽과 겹치는 후기(그 사이에 새로 올라와 밀린 것)는 한 번만 둔다 */
+export function appendPage<T extends { reportId: number }>(shown: readonly T[], next: readonly T[]): T[] {
+  const seen = new Set(shown.map((report) => report.reportId))
+  return [...shown, ...next.filter((report) => !seen.has(report.reportId))]
+}
+
+/**
+ * 같은 사람이 같은 밤에 이 거리 안에 남긴 좌표 후기가 있으면, 서버는 새로 만들지 않고 그 후기를 통째로 바꾼다(km).
+ * 백엔드 docs/API.md "좌표에 후기 남기기"
+ */
+export const POINT_MERGE_KM = 1
+
+/**
+ * 좌표 후기를 새로 남기면 서버가 고쳐 쓸 내 후기. 그 밤에 그 자리에서 1km 안에 남긴 내 좌표 후기 중 가장 가까운 것이고,
+ * 없으면 null이다. 내 후기에는 위치를 밝히지 않았어도 좌표가 온다
+ */
+export function mergedPointReport(reports: readonly PlacedReport[], nightDate: string, at: Coordinates): PlacedReport | null {
+  let best: { report: PlacedReport; km: number } | null = null
+  for (const report of reports) {
+    if (!report.mine || report.spotId !== null || report.nightDate !== nightDate) continue
+    if (report.latitude === null || report.longitude === null) continue
+    const km = straightKm(at, { lat: report.latitude, lon: report.longitude })
+    if (km <= POINT_MERGE_KM && (!best || km < best.km)) best = { report, km }
+  }
+  return best?.report ?? null
 }

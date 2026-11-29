@@ -115,6 +115,38 @@ async function cloudLayer(page) {
   await page.waitForSelector(".bb .timebar", { timeout: 30_000 })
   await settle(page, 1500)
 }
+/** 고른 자리의 하늘 밝기와 지역 이름. 지도를 누른 자리는 화면 크기마다 달라 녹화본에 없으므로 같은 값으로 답한다 */
+async function fakePickApis(context) {
+  const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+  await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
+    const url = new URL(route.request().url())
+    const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 1, litSurroundings: false }
+    return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+  })
+  await context.route(/\/api\/v1\/geocode\/reverse\?/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: { name: "강릉시 왕산면" } }) }),
+  )
+}
+
+/** 지도의 빈 곳을 골라 그 자리의 카드를 띄운다. 넓은 화면은 누르고, 좁은 화면은 지도 탭에서 꾹 누른다 */
+async function pickOnMap(page, context, kind) {
+  if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+  await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+  await settle(page, 2500)
+  const box = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
+  // 표식이 드문 동해 쪽을 누른다
+  const point = { x: box.x + box.width * 0.8, y: box.y + box.height * 0.35 }
+  if (kind === "mobile") {
+    const cdp = await context.newCDPSession(page)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+    await page.waitForTimeout(700)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  } else {
+    await page.mouse.click(point.x, point.y)
+  }
+  await page.locator(".bb .pickcard").waitFor({ timeout: 10_000 })
+}
+
 /**
  * 로그인과 회원 API를 브라우저 안에서 흉내 낸다. 닉네임 겹침은 서버처럼 대소문자를 가리지 않고 본다.
  * `loggedIn`이면 저장된 로그인이 있는 사람으로 시작한다. 재발급은 서버처럼 리프레시 토큰을 한 번 쓰면 바꾸므로,
@@ -1766,7 +1798,7 @@ const scenarios = {
     await sheet.getByRole("button", { name: "신고" }).click()
     const reasons = await sheet.getByRole("group", { name: "신고 사유" }).innerText().catch(() => "")
     check(
-      ["관계없는 사진", "광고", "욕설", "불쾌한 사진"].every((label) => reasons.includes(label)) && !reasons.includes("장비"),
+      ["관계없는 사진", "광고", "욕설", "불쾌한 사진", "사유지나 개인 위치"].every((label) => reasons.includes(label)) && !reasons.includes("장비"),
       `사유는 내용이 부적절한 것만 고른다 (${reasons.replace(/\s+/g, " ")})`,
     )
     await sheet.getByRole("button", { name: "광고", exact: true }).click()
@@ -2008,6 +2040,363 @@ const scenarios = {
     check((await gap.innerText().catch(() => "")).includes("1개"), "로그인한 뒤에는 내 후기를 빼고 센다")
     const [gapBox, lastBox] = await Promise.all([gap.boundingBox(), items.nth(count - 1).boundingBox()])
     check(gapBox && lastBox && gapBox.y < lastBox.y, "보이지 않는 후기 수는 더 지난 내 후기 위에 있다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 명소의 후기 화면은 그 장소의 후기와 반경 5km 안의 다른 후기를 나눠 보여 준다. 근처 후기에는 남은 곳과 대략의 거리가
+   * 붙고, 위치를 공개한 남의 후기에만 '위치 보기'가 있다. 범위를 전국으로 바꾸면 최근에 올라온 순서이고 더 보기로 다음 쪽을
+   * 받는다. 위치 보기를 누르면 후기 화면이 닫히고 지도에 그 자리의 표식이 찍히며, 좁은 화면에서는 지도 탭으로 간다.
+   */
+  async nearbyReviews(browser, kind) {
+    const tonight = tapeTonight()
+    const filler = Array.from({ length: 21 }, (_, index) => ({
+      nickname: `나그네${index + 1}`,
+      nightDate: addDays(tonight, -5 - index),
+      outcome: "PARTLY",
+      areaName: "평창군 대관령면",
+      distanceKm: 4,
+    }))
+    const reports = fakeReports({
+      origin: BASE,
+      seed: [{ nickname: "지나가는 사람", nightDate: addDays(tonight, -2), outcome: "CLEAR" }],
+      placed: [
+        { nickname: "은하수 사냥꾼", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 777, spotTitle: "다른 명소", latitude: 37.65, longitude: 128.7, locationPublic: true, distanceKm: 3 },
+        { nickname: "밤산책", nightDate: addDays(tonight, -2), outcome: "CLOUDED", areaName: "강릉시 왕산면", distanceKm: 2 },
+        ...filler,
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    const screen = await openReviews(page)
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review-sec").length === 2, null, { timeout: 10_000 }).catch(() => {})
+    const titles = await screen.locator(".review-sec-title").allInnerTexts()
+    check(titles.join("|") === "이 장소|근처 5km", `이 장소의 후기와 근처 후기를 나눠 보여 준다 (${titles.join(", ")})`)
+    const [here, near] = [screen.locator(".review-sec").nth(0), screen.locator(".review-sec").nth(1)]
+    check((await here.locator(".review").count()) === 1 && (await here.innerText()).includes("지나가는 사람"), "이 장소에는 그 장소의 후기만 있다")
+    check(reports.server.nearbyQueries[0]?.spotId !== undefined, `근처 후기는 명소로 묻는다 ${JSON.stringify(reports.server.nearbyQueries[0])}`)
+    const privateItem = near.locator(".review", { hasText: "밤산책" })
+    check((await privateItem.locator(".review-place").innerText().catch(() => "")) === "강릉시 왕산면 · 약 2km", "위치를 밝히지 않은 후기는 지역 이름과 대략의 거리만 보인다")
+    check((await privateItem.getByRole("button", { name: "위치 보기" }).count()) === 0, "위치를 밝히지 않은 후기에는 위치 보기가 없다")
+    const publicItem = near.locator(".review", { hasText: "은하수 사냥꾼" })
+    check((await publicItem.locator(".review-place").innerText().catch(() => "")) === "다른 명소 · 약 3km", "다른 명소의 후기는 그 명소 이름과 거리가 붙는다")
+    check((await near.locator(".review").count()) === 20, "근처 후기는 한 쪽에 20개다")
+    await near.getByRole("button", { name: "더 보기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review-sec:nth-child(2) .review").length === 23, null, { timeout: 5_000 }).catch(() => {})
+    check((await near.locator(".review").count()) === 23 && (await near.getByRole("button", { name: "더 보기" }).count()) === 0, "더 보기로 다음 쪽을 이어 붙인다")
+
+    await screen.getByRole("button", { name: "전국", exact: true }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .reviews-title h2")?.textContent === "전국 후기", null, { timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    const firstAll = await screen.locator(".review").first().innerText().catch(() => "")
+    check((await screen.locator(".review-sec").count()) === 0 && firstAll.includes("은하수 사냥꾼"), `전국은 나누지 않고 최근에 올라온 것부터다 (${firstAll.replace(/\s+/g, " ")})`)
+    check((await screen.locator(".review").count()) === 20, "전국도 한 쪽에 20개다")
+    await screen.getByRole("button", { name: "더 보기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review").length === 23, null, { timeout: 5_000 }).catch(() => {})
+    check((await screen.locator(".review").count()) === 23, "전국도 더 보기로 다음 쪽을 받는다")
+    await screen.getByRole("button", { name: "이 근처" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .reviews .review-sec").length === 2, null, { timeout: 5_000 }).catch(() => {})
+
+    await screen.locator(".review", { hasText: "은하수 사냥꾼" }).getByRole("button", { name: "위치 보기" }).click()
+    await page.waitForFunction(() => !document.querySelector(".bb .reviews"), null, { timeout: 5_000 }).catch(() => {})
+    check((await page.locator(".bb .reviews").count()) === 0, "위치 보기를 누르면 후기 화면이 닫힌다")
+    if (kind === "mobile") {
+      await page.waitForFunction(() => document.querySelector('.bb .nav [aria-selected="true"]')?.textContent?.includes("지도"), null, { timeout: 5_000 }).catch(() => {})
+      check((await page.getByRole("tab", { name: "지도" }).getAttribute("aria-selected")) === "true", "좁은 화면에서는 지도 탭으로 간다")
+    }
+    const mark = page.locator(".bb .report-mark")
+    await mark.waitFor({ timeout: 30_000 }).catch(() => {})
+    await settle(page, 2500)
+    const [markBox, mapBox] = await Promise.all([mark.boundingBox(), page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()])
+    const centered =
+      markBox && mapBox && Math.abs(markBox.x + markBox.width / 2 - (mapBox.x + mapBox.width / 2)) < 40 && Math.abs(markBox.y + markBox.height - (mapBox.y + mapBox.height / 2)) < 40
+    check(Boolean(centered), `지도가 그 자리로 옮겨 표식을 찍는다 (${JSON.stringify(markBox)} / ${JSON.stringify(mapBox)})`)
+    const viewport = page.viewportSize()
+    check(Boolean(markBox && markBox.y > 0 && markBox.y + markBox.height < viewport.height), `표식이 화면 안에 보인다 (${JSON.stringify(markBox)})`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 지도에서 고른 자리의 카드에 근처 후기 수가 붙고, 누르면 그 자리의 후기 화면이 열린다. 거기서 좌표 후기를 남긴다.
+   * 정확한 위치 공개는 기본으로 꺼져 있다. 고치기에서는 밤을 바꿀 수 없고 공개 여부를 바꾼다. 위치가 든 사진을 붙이면
+   * 사진을 찍은 자리로 옮길지 묻고, 옮기면 그 좌표로 고친다. 가려진 사진이 붙은 후기는 공개를 켤 수 없다.
+   * 하루 개수를 넘으면 그 까닭을 알린다.
+   */
+  async pointReport(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({
+      origin: BASE,
+      nickname: "별지기",
+      dailyLimit: 1,
+      placed: [{ nickname: "밤산책", nightDate: addDays(tonight, -3), outcome: "CLEAR", areaName: "강릉시 성산면", distanceKm: 2 }],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+        await fakePickApis(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await pickOnMap(page, context, kind)
+    const row = page.locator(".bb .pickcard .pick-reviews")
+    await page.waitForFunction(() => document.querySelector(".bb .pickcard .pick-reviews")?.textContent?.includes("1개"), null, { timeout: 10_000 }).catch(() => {})
+    check((await row.innerText().catch(() => "")).includes("근처 후기 1개"), `고른 자리의 카드에 근처 후기 수가 붙는다 (${await row.innerText().catch(() => "")})`)
+    await row.click()
+    const screen = page.locator(".bb .reviews")
+    await screen.locator(".review").first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await screen.locator(".reviews-title h2").innerText().catch(() => "")) === "강릉시 왕산면 근처", "그 자리의 후기 화면이 열린다")
+    check((await screen.locator(".review-sec").count()) === 0 && (await screen.locator(".review").count()) === 1, "명소가 아닌 자리는 근처 후기만 있다")
+    check(reports.server.nearbyQueries.some((query) => query.lat && !query.spotId), "근처 후기는 좌표로 묻는다")
+
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    const publicSwitch = sheet.getByRole("switch", { name: "정확한 위치 공개" })
+    check((await publicSwitch.count()) === 1 && !(await publicSwitch.isChecked()), "정확한 위치 공개는 기본으로 꺼져 있다")
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 10_000 }).catch(() => {})
+    const post = reports.server.posts[0]
+    check(
+      post?.nightDate === addDays(tonight, -1) && post?.locationPublic === false && typeof post?.latitude === "number" && post?.outcome === "CLEAR",
+      `고른 자리에 위치를 밝히지 않은 좌표 후기로 남긴다 ${JSON.stringify(post)}`,
+    )
+    const mineItem = screen.locator(".review", { hasText: "별지기" })
+    await mineItem.waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await mineItem.locator(".review-place").innerText().catch(() => "")).startsWith("강릉시 왕산면"), "남긴 후기가 그 자리의 후기 화면에 지역 이름과 함께 보인다")
+
+    // 같은 자리에서 같은 밤으로 다시 남기려 하면, 서버가 고쳐 쓸 그 후기로 채우고 그렇다고 적는다
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    const mergeNote = sheet.getByText("이 밤 1km 안에 남긴 후기를 고쳐 써요")
+    await mergeNote.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await mergeNote.isVisible().catch(() => false), "같은 밤 1km 안에 남긴 내 후기가 있으면 고쳐 쓴다고 적는다")
+    // 고쳐 쓸 후기로 채우는 것은 찾은 다음 그림에서다
+    await sheet.locator('button[aria-pressed="true"]', { hasText: "잘 보였어요" }).waitFor({ timeout: 3_000 }).catch(() => {})
+    check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "고쳐 쓸 후기의 고른 것으로 채운다")
+    check((await sheet.getByRole("button", { name: "고쳐 남기기" }).count()) === 1, "남기기 대신 고쳐 남기기다")
+    await sheet.getByRole("button", { name: "오늘 밤" }).click()
+    check(!(await mergeNote.isVisible().catch(() => false)), "그 밤에 남긴 후기가 없으면 적지 않는다")
+    check(reports.server.nearbyQueries.some((query) => query.radiusKm === "3"), "새 좌표 후기를 열면 둘레의 내 후기를 찾는다")
+    await page.goBack()
+    await settle(page, 600)
+
+    // 고치기: 밤은 잠겨 있고, 위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다
+    await mineItem.getByRole("button", { name: "고치기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    check(await sheet.getByRole("button", { name: "어젯밤" }).isDisabled(), "좌표 후기를 고칠 때는 밤을 바꿀 수 없다")
+    check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "고치기로 열면 고른 것이 그대로다")
+    await publicSwitch.check()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    const ask = sheet.locator(".photo-place")
+    await ask.getByRole("button", { name: "그 자리로 옮기기" }).waitFor({ timeout: 15_000 }).catch(() => {})
+    check((await ask.innerText().catch(() => "")).includes("사진을 찍은 자리가"), `위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다 (${await ask.innerText().catch(() => "")})`)
+    await ask.getByRole("button", { name: "그 자리로 옮기기" }).click({ timeout: 3_000 })
+    await sheet.getByRole("button", { name: "고쳐 남기기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    const update = reports.server.updates[0]
+    check(
+      update?.locationPublic === true && Math.abs((update?.latitude ?? 0) - 37.6167) < 0.001 && Math.abs((update?.longitude ?? 0) - 128.7333) < 0.001,
+      `공개로 바꾸고 사진을 찍은 자리로 옮겨 고친다 ${JSON.stringify(update)}`,
+    )
+    const created = reports.server.creates[0]
+    check(typeof created?.reportId === "number", `좌표 후기의 사진은 후기 ID로 붙인다 ${JSON.stringify(created && { reportId: created.reportId })}`)
+    check(created && !/latitude|location|GPS/i.test(JSON.stringify(created)), "사진의 위치는 업로드 요청에 싣지 않는다")
+
+    // 신고로 사진이 가려진 후기는 위치를 공개할 수 없다
+    const own = reports.server.reports.find((item) => item.spotId === null)
+    if (own) {
+      own.media.forEach((media) => (media.hidden = true))
+      own.locationPublic = false
+    }
+    await screen.getByRole("button", { name: "전국", exact: true }).click()
+    await screen.getByRole("button", { name: "이 근처" }).click()
+    await mineItem.getByRole("button", { name: "고치기" }).waitFor({ timeout: 5_000 }).catch(() => {})
+    await mineItem.getByRole("button", { name: "고치기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    check(await publicSwitch.isDisabled().catch(() => false), "가려진 사진이 붙은 후기는 위치 공개를 켤 수 없다")
+    check((await sheet.innerText()).includes("가려진 사진이 있어 위치를 공개할 수 없어요"), "왜 켤 수 없는지 적는다")
+    await page.goBack()
+    await settle(page, 600)
+
+    // 지우기
+    await mineItem.getByRole("button", { name: "지우기" }).click()
+    await mineItem.getByRole("button", { name: "지우기" }).click()
+    await page.waitForFunction(() => !document.querySelector(".bb .reviews .review [data-mine]"), null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.removals.length === 1, "내 좌표 후기는 후기 ID로 지운다")
+
+    // 하루 개수를 넘으면 그 까닭을 알린다
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "오늘 밤" }).click()
+    await sheet.getByRole("button", { name: "구름에 가렸어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    const limit = page.getByText("좌표 후기는 하루 10개까지 남길 수 있어요.").first()
+    await limit.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await limit.isVisible().catch(() => false), "하루 개수를 넘으면 그 까닭을 알린다")
+    const unexpected = errors.filter((message) => !/status of 429/.test(message))
+    check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 새 좌표 후기에 위치가 든 사진을 붙여 그 자리로 옮기면, 사진을 찍은 자리에 바로 남긴다. 사진의 위치는 업로드에 싣지 않는다.
+   * 한국 밖이라 서버가 400으로 답하면 그 까닭을 알린다.
+   */
+  async pointReportMove(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+        await fakePickApis(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await pickOnMap(page, context, kind)
+    await page.locator(".bb .pickcard .pick-reviews").click()
+    const screen = page.locator(".bb .reviews")
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    await sheet.getByRole("button", { name: "어젯밤" }).click()
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    const ask = sheet.locator(".photo-place")
+    const move = ask.getByRole("button", { name: "그 자리로 옮기기" })
+    await move.waitFor({ timeout: 15_000 }).catch(() => {})
+    check(await move.isVisible().catch(() => false), "새 좌표 후기에도 위치가 든 사진을 붙이면 그 자리로 옮길지 묻는다")
+    await move.click({ timeout: 3_000 })
+    check((await ask.innerText().catch(() => "")).includes("사진을 찍은 자리로 남겨요"), "옮기면 사진을 찍은 자리로 남긴다고 적는다")
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    const post = reports.server.posts[0]
+    check(
+      reports.server.posts.length === 1 && Math.abs((post?.latitude ?? 0) - 37.6167) < 0.001 && Math.abs((post?.longitude ?? 0) - 128.7333) < 0.001,
+      `사진을 찍은 자리에 바로 남긴다 ${JSON.stringify(post)}`,
+    )
+    check(reports.server.updates.length === 0, "남긴 뒤에 다시 옮기지 않는다")
+    const created = reports.server.creates[0]
+    check(
+      typeof created?.reportId === "number" && !/latitude|location|GPS/i.test(JSON.stringify(created)),
+      `사진의 위치는 업로드 요청에 싣지 않는다 ${JSON.stringify(created)}`,
+    )
+
+    // 한국 밖의 자리면 서버가 400으로 답한다
+    await context.route(/\/api\/v1\/reports$/, (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      return route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+        body: JSON.stringify({ success: false, status: 400, message: "지금은 한국 안의 위치만 볼 수 있습니다." }),
+      })
+    })
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
+    await sheet.getByRole("button", { name: "오늘 밤" }).click()
+    await sheet.getByRole("button", { name: "구름에 가렸어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    const outside = page.getByText("한국 안에서만 후기를 남길 수 있어요.").first()
+    await outside.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await outside.isVisible().catch(() => false), "한국 밖이라 남기지 못하면 그 까닭을 알린다")
+    const unexpected = errors.filter((message) => !/status of 400/.test(message))
+    check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 로그인하지 않고 고른 자리의 후기 화면에서 '후기 남기기'를 누르면 로그인 창이 먼저 뜨고, 로그인하면 그 자리의 후기 시트가
+   * 이어서 열린다. 소셜로 처음 가입하면 돌아와서 닉네임을 정한 뒤에 열린다.
+   */
+  async pointReportLogin(browser, kind) {
+    for (const way of ["email", "social"]) {
+      const members =
+        way === "email"
+          ? fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+          : fakeMembers({ nickname: "별지기4821", loggedIn: false, socialSignup: true })
+      const reports = fakeReports({ origin: BASE, nickname: way === "email" ? "별지기" : "별지기4821" })
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await members.setup(context)
+          await reports.setup(context)
+          await fakePickApis(context)
+        },
+      })
+      await pickOnMap(page, context, kind)
+      await page.locator(".bb .pickcard .pick-reviews").click()
+      await page.locator(".bb .reviews").getByRole("button", { name: "후기 남기기" }).click()
+      const sheet = page.locator(".bb .sheet")
+      if (way === "email") {
+        await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+        await page.getByLabel("이메일").fill("star@example.com")
+        await page.getByLabel("비밀번호").fill("password1!")
+        await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+      } else {
+        await sheet.locator('[data-provider="kakao"]').click()
+        const input = page.locator(".bb .sheet #nickname")
+        await input.waitFor({ timeout: 90_000 })
+        check((await input.inputValue()) === "별지기4821", "소셜로 처음 가입했으면 닉네임 시트가 먼저 뜬다")
+        await sheet.getByRole("button", { name: "이대로 시작" }).click()
+      }
+      const publicSwitch = sheet.getByRole("switch", { name: "정확한 위치 공개" })
+      await publicSwitch.waitFor({ state: "attached", timeout: 10_000 }).catch(() => {})
+      check((await publicSwitch.count()) === 1, `${way === "email" ? "이메일로 로그인하면" : "닉네임을 정하면"} 고른 자리의 후기 시트가 이어서 열린다`)
+      check((await sheet.locator(".sheet-head h2").innerText().catch(() => "")).startsWith("강릉시 왕산면"), "고른 자리의 이름으로 연다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
+  /**
+   * 지도의 후기 레이어. 후기가 있는 곳에 카메라 표식을 두고, 멀리서는 가까운 것끼리 수로 묶는다. 위치를 밝히지 않은 후기의
+   * 지역 묶음은 점선이다. 표식을 누르면 그 근처의 후기 화면이 열린다.
+   */
+  async reviewLayer(browser, kind) {
+    const reports = fakeReports({
+      origin: BASE,
+      reportMap: {
+        points: [
+          { spotId: 501, spotTitle: "안반데기", latitude: 37.6263, longitude: 128.7394, count: 3 },
+          { spotId: null, spotTitle: null, latitude: 37.645, longitude: 128.75, count: 1 },
+        ],
+        areas: [
+          { areaName: "강릉시 성산면", latitude: 37.7, longitude: 128.8, count: 2 },
+          { areaName: "제주시 애월읍", latitude: 33.46, longitude: 126.33, count: 1 },
+        ],
+      },
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await page.getByRole("button", { name: "후기", exact: true }).click()
+    const pins = page.locator(".bb .rpin:visible")
+    await pins.first().waitFor({ timeout: 15_000 }).catch(() => {})
+    await settle(page, 1500)
+    const labels = await pins.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.group}/${node.dataset.approx}/${node.textContent}`))
+    check(labels.includes("1/0/6"), `멀리서는 가까운 후기를 수로 묶는다 (${labels.join(", ")})`)
+    check(labels.includes("0/1/"), `위치를 밝히지 않은 지역 묶음은 따로 점선으로 그린다 (${labels.join(", ")})`)
+    const legend = await page.locator(".bb .map-card.bl:visible, .bb .map-legend:visible").first().innerText().catch(() => "")
+    check(legend.includes("점선은 위치를 밝히지 않은 후기예요"), `점선의 뜻만 적는다 (${legend})`)
+
+    await pins.filter({ hasText: "6" }).first().click()
+    const screen = page.locator(".bb .reviews")
+    await screen.waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await screen.locator(".reviews-title h2").innerText().catch(() => "")) === "안반데기 근처", "묶음을 누르면 그 근처의 후기 화면이 열린다")
+    const query = reports.server.nearbyQueries.at(-1)
+    check(query?.lat && Number(query?.radiusKm) > 5 && Number(query?.radiusKm) <= 30, `묶음이 다 들어오는 반경으로 묻는다 ${JSON.stringify(query)}`)
+    await page.goBack()
+    await settle(page, 600)
+    check((await page.locator(".bb .reviews").count()) === 0, "후기 화면은 뒤로 가기로 닫힌다")
+    await pins.filter({ hasNotText: "6" }).first().click()
+    await screen.waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await screen.locator(".reviews-title h2").innerText().catch(() => "")) === "제주시 애월읍 근처", "지역 묶음을 누르면 그 지역 근처의 후기 화면이 열린다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

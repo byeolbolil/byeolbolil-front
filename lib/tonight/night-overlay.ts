@@ -44,10 +44,12 @@ export const KOREA_BOUNDS: [[number, number], [number, number]] = [
   [129.8, 38.7],
 ]
 
-export type MapLayer = "night" | "cloud" | "base"
+/** 지도 레이어. 후기 레이어는 광해 지도를 흐리게 깔고 후기가 있는 곳에 카메라 표식을 둔다 */
+export type MapLayer = "night" | "cloud" | "reviews" | "base"
 
 export const MAP_LAYERS: ReadonlyArray<{ value: MapLayer; label: string }> = [
   { value: "night", label: "광해 지도" },
   { value: "cloud", label: "구름" },
+  { value: "reviews", label: "후기" },
   { value: "base", label: "일반 지도" },
 ]

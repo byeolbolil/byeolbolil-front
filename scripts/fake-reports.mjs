@@ -5,11 +5,26 @@
  * 후기의 사진과 영상(업로드 주소, 저장소에 바로 올리기, 완료 알림, 지우기, 신고)과 장비 묶음도 흉내 낸다.
  * 저장소는 https://upload.fake-r2.test 로 올리고 https://img.fake-r2.test 에서 읽는다. 서버처럼 올라온 크기와 형식을 본다.
  *
- * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[], text?: string, media?: object[] }>, seedImage?: Buffer }} options
+ * 좌표 후기와 근처, 전국, 지도 레이어 API(/api/v1/reports...)도 흉내 낸다. 좌표 후기는 위치를 공개하지 않았으면 남에게
+ * 좌표를 주지 않고, 한국 밖의 좌표는 400, 하루 개수를 넘으면 429로 답한다. 거리는 재지 않고 `placed`에 적힌 값을 쓴다.
+ *
+ * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[], text?: string, media?: object[] }>, seedImage?: Buffer, placed?: object[], reportMap?: { points: object[], areas: object[] }, dailyLimit?: number, areaName?: string }} options
  *   seed는 어느 명소를 열어도 다른 사람이 남겨 둔 후기다. seed의 media 주소는 seedImage로 답한다
  *   own은 내가 전에 남겨 둔 후기다. 처음 연 명소에 내 후기로 들어간다
+ *   placed는 다른 사람이 근처에 남겨 둔 자리가 있는 후기다(좌표 후기나 다른 명소의 후기). 근처와 전국 목록에 나온다
+ *   reportMap은 지도 레이어가 줄 자리다. 내가 남긴 좌표 후기는 저절로 더해진다
  */
-export function fakeReports({ origin, nickname = "별지기", seed = [], own: ownSeed = [], seedImage = null }) {
+export function fakeReports({
+  origin,
+  nickname = "별지기",
+  seed = [],
+  own: ownSeed = [],
+  seedImage = null,
+  placed = [],
+  reportMap = { points: [], areas: [] },
+  dailyLimit = 10,
+  areaName = "강릉시 왕산면",
+}) {
   let nextId = 100
   let nextMedia = 500
   let nextGear = 1
@@ -25,6 +40,27 @@ export function fakeReports({ origin, nickname = "별지기", seed = [], own: ow
     mediaDeletes: [],
     flags: [],
     gears: [],
+    /** 좌표 후기 남기기와 후기 ID로 고치기, 지우기에 보낸 본문 */
+    posts: [],
+    updates: [],
+    removals: [],
+    /** 근처 후기를 물은 쿼리 */
+    nearbyQueries: [],
+    placed: placed.map((item, index) => ({
+      reportId: 9000 + index,
+      createdAt: new Date(Date.UTC(2026, 10, 20, 12, 0, 0) - index * 3600_000).toISOString(),
+      conditions: [],
+      text: null,
+      media: [],
+      spotId: null,
+      spotTitle: null,
+      areaName: null,
+      locationPublic: false,
+      latitude: null,
+      longitude: null,
+      distanceKm: null,
+      ...item,
+    })),
   }
   const seeded = (spotId) =>
     seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
@@ -62,6 +98,22 @@ export function fakeReports({ origin, nickname = "별지기", seed = [], own: ow
     }
   }
   const allMedia = () => server.reports.flatMap((report) => report.media ?? [])
+  // 자리가 함께 있는 후기. 위치를 공개하지 않은 남의 후기에는 좌표를 싣지 않는다
+  const placedShape = (report, mine, distanceKm = null) => ({
+    ...shape(report, mine),
+    createdAt: report.createdAt,
+    spotId: report.spotId ?? null,
+    spotTitle: report.spotTitle ?? null,
+    areaName: report.spotId ? null : (report.areaName ?? null),
+    locationPublic: report.spotId ? true : Boolean(report.locationPublic),
+    latitude: mine || report.spotId || report.locationPublic ? (report.latitude ?? null) : null,
+    longitude: mine || report.spotId || report.locationPublic ? (report.longitude ?? null) : null,
+    distanceKm,
+    mine,
+  })
+  const inKorea = (lat, lon) => lat >= 33 && lat <= 39 && lon >= 124 && lon <= 132
+  const roughKm = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 88)
+  const page20 = (list, page) => ({ items: list.slice(page * 20, page * 20 + 20), hasNext: list.length > page * 20 + 20 })
 
   const setup = async (context) => {
     await context.route(/\/api\/v1\/spots\/\d+\/reports(\/[^/?]+)?(\?.*)?$/, (route) => {
@@ -211,6 +263,136 @@ export function fakeReports({ origin, nickname = "별지기", seed = [], own: ow
       if (request.method() === "DELETE") {
         server.mediaDeletes.push(mediaId)
         for (const report of server.reports) report.media = report.media.filter((item) => item.mediaId !== mediaId)
+        return reply(route, 200, { success: true, status: 200, message: "scenarios" })
+      }
+      return reply(route, 405, { success: false, status: 405, message: "scenarios" })
+    })
+
+    // 좌표 후기, 후기 ID로 고치기와 지우기, 근처, 전국, 지도 레이어
+    await context.route(/\/api\/v1\/reports(\/[^?]*)?(\?.*)?$/, (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      const url = new URL(request.url())
+      const rest = url.pathname.replace(/^.*\/api\/v1\/reports/, "")
+      const loggedIn = Boolean(request.headers()["authorization"])
+      const coordinate = server.reports.filter((item) => item.spotId === null)
+      const page = Number(url.searchParams.get("page") ?? 0)
+
+      if (request.method() === "GET" && rest === "/nearby") {
+        const query = Object.fromEntries(url.searchParams)
+        server.nearbyQueries.push(query)
+        const spotId = query.spotId ? Number(query.spotId) : null
+        const center = query.lat ? { lat: Number(query.lat), lon: Number(query.lon) } : null
+        const others = [
+          ...coordinate.map((item) => ({ report: item, mine: loggedIn })),
+          ...server.placed.filter((item) => item.spotId === null || item.spotId !== spotId).map((item) => ({ report: item, mine: false })),
+        ]
+        const list = others.map(({ report, mine }) =>
+          placedShape(report, mine, report.distanceKm ?? (center && report.latitude ? Math.max(1, Math.ceil(roughKm(center, { lat: report.latitude, lon: report.longitude }))) : 1)),
+        )
+        const { items, hasNext } = page20(list, page)
+        return ok(route, { latitude: center?.lat ?? 37.6, longitude: center?.lon ?? 128.7, radiusKm: Number(query.radiusKm ?? 5), spotId, here: [], nearby: items, page, hasNext })
+      }
+      if (request.method() === "GET" && rest === "/recent") {
+        const list = [
+          ...coordinate.map((item) => ({ report: item, mine: loggedIn })),
+          ...server.placed.map((item) => ({ report: item, mine: false })),
+        ]
+          .sort((a, b) => (a.report.createdAt < b.report.createdAt ? 1 : -1))
+          .map(({ report, mine }) => placedShape(report, mine))
+        const { items, hasNext } = page20(list, page)
+        return ok(route, { page, hasNext, reports: items })
+      }
+      if (request.method() === "GET" && rest === "/map") {
+        const points = [...reportMap.points]
+        const areas = [...reportMap.areas]
+        for (const item of coordinate) {
+          if (item.locationPublic) points.push({ spotId: null, spotTitle: null, latitude: item.latitude, longitude: item.longitude, count: 1 })
+          else areas.push({ areaName: item.areaName, latitude: Math.round(item.latitude * 50) / 50, longitude: Math.round(item.longitude * 50) / 50, count: 1 })
+        }
+        return ok(route, { points, areas })
+      }
+
+      if (!loggedIn) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
+      if (request.method() === "POST" && rest === "") {
+        const body = request.postDataJSON()
+        server.posts.push(body)
+        if (!inKorea(body.latitude, body.longitude)) return reply(route, 400, { success: false, status: 400, message: "지금은 한국 안의 위치만 볼 수 있습니다." })
+        const order = ["STREETLIGHTS", "MANY_CARS", "ICY_ROAD", "RESTROOM_LOCKED"]
+        const fields = {
+          outcome: body.outcome,
+          conditions: order.filter((value) => (body.conditions ?? []).includes(value)),
+          text: body.text?.trim() ? body.text.trim() : null,
+          latitude: body.latitude,
+          longitude: body.longitude,
+          locationPublic: Boolean(body.locationPublic),
+        }
+        // 같은 밤 1km 안에 남긴 내 좌표 후기는 고쳐 쓴다
+        const same = coordinate.find((item) => item.nightDate === body.nightDate && roughKm(item, { lat: body.latitude, lon: body.longitude }) <= 1)
+        if (same) {
+          Object.assign(same, fields)
+          return ok(route, placedShape(same, true))
+        }
+        if (server.posts.filter((post) => post.created).length >= dailyLimit) {
+          return reply(route, 429, { success: false, status: 429, message: "좌표 후기는 하루 10개까지 남길 수 있습니다." })
+        }
+        server.posts[server.posts.length - 1].created = true
+        const report = { reportId: nextId++, spotId: null, nightDate: body.nightDate, nickname, media: [], areaName, createdAt: new Date().toISOString(), ...fields }
+        server.reports.push(report)
+        return ok(route, placedShape(report, true))
+      }
+      const match = rest.match(/^\/(\d+)(\/media)?$/)
+      if (!match) return reply(route, 404, { success: false, status: 404, message: "scenarios" })
+      const reportId = Number(match[1])
+      const report = server.reports.find((item) => item.reportId === reportId)
+      if (!report) {
+        const theirs = server.placed.some((item) => item.reportId === reportId)
+        return reply(route, theirs ? 403 : 404, { success: false, status: theirs ? 403 : 404, message: theirs ? "다른 사람의 후기입니다." : "없는 후기입니다." })
+      }
+      if (match[2]) {
+        // 후기 ID로 업로드 주소 받기. 명소의 밤으로 받는 주소와 같은 일을 한다
+        if (report.media.length >= 3) {
+          return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 세 개까지 붙일 수 있습니다." })
+        }
+        const body = request.postDataJSON()
+        server.creates.push({ reportId, ...body })
+        const mediaId = nextMedia++
+        const key = `reports/${reportId}/${mediaId}.jpg`
+        const thumbKey = `reports/${reportId}/${mediaId}-s.jpg`
+        report.media.push({
+          mediaId, reportId, kind: body.kind, url: `https://img.fake-r2.test/${key}`, thumbUrl: `https://img.fake-r2.test/${thumbKey}`,
+          contentType: body.contentType, width: body.width, height: body.height, durationSeconds: body.durationSeconds ?? null,
+          shot: null, gear: null, hidden: false, status: "PENDING", key, thumbKey, size: body.size, thumbSize: body.thumbSize,
+        })
+        return ok(route, {
+          mediaId,
+          uploadUrl: `https://upload.fake-r2.test/${key}?signature=scenarios`,
+          contentType: body.contentType,
+          thumbUploadUrl: `https://upload.fake-r2.test/${thumbKey}?signature=scenarios`,
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        })
+      }
+      if (request.method() === "PUT") {
+        const body = request.postDataJSON()
+        server.updates.push({ reportId, ...body })
+        if (report.spotId && ("latitude" in body || "locationPublic" in body)) {
+          return reply(route, 400, { success: false, status: 400, message: "명소 후기의 위치는 바꿀 수 없습니다." })
+        }
+        if ("latitude" in body && !inKorea(body.latitude, body.longitude)) {
+          return reply(route, 400, { success: false, status: 400, message: "지금은 한국 안의 위치만 볼 수 있습니다." })
+        }
+        Object.assign(report, {
+          outcome: body.outcome,
+          conditions: body.conditions ?? [],
+          text: body.text?.trim() ? body.text.trim() : null,
+          ...("locationPublic" in body ? { locationPublic: body.locationPublic } : {}),
+          ...("latitude" in body ? { latitude: body.latitude, longitude: body.longitude } : {}),
+        })
+        return ok(route, placedShape(report, true))
+      }
+      if (request.method() === "DELETE") {
+        server.removals.push(reportId)
+        server.reports.splice(server.reports.indexOf(report), 1)
         return reply(route, 200, { success: true, status: 200, message: "scenarios" })
       }
       return reply(route, 405, { success: false, status: 405, message: "scenarios" })
