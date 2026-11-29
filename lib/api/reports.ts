@@ -19,6 +19,7 @@ import {
   type SpotReports,
 } from '@/lib/tonight/reports';
 import { unwrapReportMap, type ReportMap } from '@/lib/tonight/report-map';
+import { unwrapPhotoSummary, type PhotoSummary } from '@/lib/tonight/photo-summary';
 
 type Body<T> = { success?: boolean; status?: number; message?: string; data?: T };
 
@@ -127,6 +128,14 @@ export const reportsApi = {
   async recent(page = 0, signal?: AbortSignal): Promise<RecentReports> {
     const response = await apiClient.get('/api/v1/reports/recent', { params: { page }, signal });
     const data = unwrapRecent(response.data);
+    if (!data) rejected(response.data as Body<unknown>, response.status);
+    return data;
+  },
+
+  /** 명소들의 공개 사진 수와 최근 사진. 사진이 없는 명소는 빠진다. 한 번에 50곳까지 */
+  async photoSummary(spotIds: number[], signal?: AbortSignal): Promise<PhotoSummary[]> {
+    const response = await apiClient.get('/api/v1/reports/photos/summary', { params: { spotIds: spotIds.join(',') }, signal });
+    const data = unwrapPhotoSummary(response.data);
     if (!data) rejected(response.data as Body<unknown>, response.status);
     return data;
   },
