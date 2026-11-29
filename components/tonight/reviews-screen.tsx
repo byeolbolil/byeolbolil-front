@@ -5,6 +5,7 @@ import { reportsApi } from "@/lib/api/reports"
 import { conditionsText, hiddenReviewCount, outcomeLabel, reportDateText, reviewList, type SpotReport } from "@/lib/tonight/reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
 import { CameraIcon, ChevronIcon } from "./icons"
+import { ReviewAuthor } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
 interface ReviewsScreenProps {
@@ -21,16 +22,19 @@ interface ReviewsScreenProps {
   /** 내 후기를 지웠거나 지우지 못했을 때. 문구는 앱이 알린다 */
   onRemoved: (ok: boolean) => void
   onOpenMedia: (report: SpotReport, index: number) => void
+  /** 닉네임을 눌렀을 때. 그 사람의 프로필을 연다 */
+  onOpenProfile: (memberId: number) => void
   onClose: () => void
 }
 
-/** 후기 하나. 첫 줄은 닉네임과 날짜이고, 다음 차례에 닉네임 옆에 달 아이콘과 프로필이 붙는다 */
+/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 날짜다. 닉네임을 누르면 프로필이 열린다 */
 function ReviewItem({
   report,
   mine,
   tonight,
   removing,
   onOpenMedia,
+  onOpenProfile,
   onEdit,
   onRemove,
 }: {
@@ -39,6 +43,7 @@ function ReviewItem({
   tonight: string
   removing: boolean
   onOpenMedia: (index: number) => void
+  onOpenProfile: (memberId: number) => void
   onEdit: () => void
   onRemove: () => void
 }) {
@@ -48,7 +53,7 @@ function ReviewItem({
   return (
     <li className="review" data-outcome={report.outcome} data-mine={mine ? "true" : undefined}>
       <div className="review-who">
-        <b className="review-name">{report.nickname}</b>
+        <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
         <small className="review-date">{reportDateText(report.nightDate, tonight)}</small>
       </div>
       <span className="review-outcome">{outcomeLabel(report.outcome)}</span>
@@ -90,7 +95,7 @@ function ReviewItem({
  * 이 화면 위로 후기 시트, 큰 사진, 로그인 창이 열린다. 앱이 브라우저 기록을 한 칸 쌓아 뒤로 가기로 닫힌다.
  * 머리 아래는 다음 차례의 "이 근처/전국" 범위 자리다.
  */
-export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit, onRemoved, onOpenMedia, onClose }: ReviewsScreenProps) {
+export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit, onRemoved, onOpenMedia, onOpenProfile, onClose }: ReviewsScreenProps) {
   const state = useSpotReports(spotId, revision)
   const [removing, setRemoving] = useState<number | null>(null)
   const backRef = useRef<HTMLButtonElement>(null)
@@ -101,8 +106,8 @@ export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     backRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      // 위에 시트가 떠 있으면 Esc는 그 시트를 닫는다
-      if (event.key === "Escape" && !document.querySelector(".bb .sheet-back")) onCloseRef.current()
+      // 위에 시트나 프로필이 떠 있으면 Esc는 그것을 닫는다
+      if (event.key === "Escape" && !document.querySelector(".bb .sheet-back, .bb .profile-back")) onCloseRef.current()
     }
     document.addEventListener("keydown", onKeyDown)
     const overflow = document.body.style.overflow
@@ -176,6 +181,7 @@ export function ReviewsScreen({ spotId, name, tonight, revision, onWrite, onEdit
                   tonight={tonight}
                   removing={removing === report.reportId}
                   onOpenMedia={(index) => onOpenMedia(report, index)}
+                  onOpenProfile={onOpenProfile}
                   onEdit={() => onEdit(report)}
                   onRemove={() => void remove(report)}
                 />,

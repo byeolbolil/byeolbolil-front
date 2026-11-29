@@ -53,6 +53,7 @@ import { ReportSheet } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
 import { SpotReports } from "./spot-reports"
+import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
 import type { SpotReport } from "@/lib/tonight/reports"
 import { PlaceRow } from "./place-row"
@@ -189,6 +190,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [reportRevision, setReportRevision] = useState(0)
   /** 후기 화면을 연 명소. 장소 화면과 시트 사이의 층이라 그 위로 후기 시트와 큰 사진이 열린다 */
   const [reviewsSpot, setReviewsSpot] = useState<{ spotId: number; name: string } | null>(null)
+  /** 프로필을 열어 둔 회원. 후기 화면 위에 덮인다 */
+  const [profileMember, setProfileMember] = useState<number | null>(null)
   /** 크게 연 후기의 사진이나 영상 */
   const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
@@ -338,6 +341,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
     if (layer === "sheet") setSheet(null)
+    else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsSpot(null)
     else leaveDetail(true)
   })
@@ -350,6 +354,43 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const closeReviews = () => {
     layers.close("reviews")
     setReviewsSpot(null)
+    setProfileMember(null)
+  }
+  /** 후기 닉네임에서 그 사람의 프로필을 연다. 후기 화면 위에 브라우저 기록을 한 칸 쌓는다 */
+  const openProfile = (memberId: number) => {
+    setProfileMember(memberId)
+    layers.open("profile")
+  }
+  const closeProfile = () => {
+    layers.close("profile")
+    setProfileMember(null)
+  }
+  /**
+   * 프로필의 후기에서 그 명소의 장소 화면으로 간다. 프로필과 후기 화면은 닫는다.
+   * 오늘 추천 목록에 없는 명소는 이번 주 평가를 받아 지금 보는 밤으로 띄운다.
+   */
+  const openSpotOfReport = async (report: SpotReport) => {
+    const spotId = report.spotId
+    if (spotId == null) return
+    const listed = places.find((place) => place.spotId === spotId)
+    closeReviews()
+    if (listed) {
+      showDetail(placeKey(listed))
+      setMapFocus({ lat: listed.latitude, lon: listed.longitude, at: Date.now() })
+      return
+    }
+    try {
+      const outlook = await fetchSpotWeek(spotId, { minClearHours: query.minClearHours, preferBefore: query.preferBefore })
+      const place = outlook.places[0]
+      const weekNight = place?.nights.find((item) => item.date === data?.date) ?? place?.nights[0]
+      if (!place || !weekNight) throw new Error("평가가 없는 명소")
+      const shown = entryPlaceOf(place, weekNight, place.name ?? report.spotName ?? "")
+      showDetail(placeKey(shown))
+      setDetailSnapshot(shown)
+      setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
+    } catch {
+      toast({ title: "이 장소를 열지 못했어요", description: report.spotName ?? undefined, variant: "destructive" })
+    }
   }
   /** 시트를 바꿔 열거나(`null`이면) 닫는다. 브라우저 기록도 함께 맞춘다 */
   const showSheet = useCallback(
@@ -1170,7 +1211,21 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             setMediaView({ report, index })
             showSheet("media")
           }}
+          onOpenProfile={openProfile}
           onClose={closeReviews}
+        />
+      ) : null}
+      {profileMember !== null && reviewsSpot && tonightDate ? (
+        <ProfileScreen
+          key={profileMember}
+          memberId={profileMember}
+          tonight={tonightDate}
+          onOpenSpot={(report) => void openSpotOfReport(report)}
+          onOpenMedia={(report, index) => {
+            setMediaView({ report, index })
+            showSheet("media")
+          }}
+          onClose={closeProfile}
         />
       ) : null}
       {sheet === "report" && reportSpot && tonightDate ? (

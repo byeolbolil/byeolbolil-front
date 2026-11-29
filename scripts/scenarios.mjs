@@ -1853,6 +1853,89 @@ const scenarios = {
   },
 
   /**
+   * 닉네임 옆의 달과 프로필. 목록과 장소 카드에 달이 붙고, 닉네임을 누르면 프로필이 후기 화면 위에 열린다.
+   * 더 보기로 다음 쪽을 받고, 뒤로 가기와 Esc는 프로필만 닫는다. 없는 회원은 짧게 알리고,
+   * 프로필의 후기를 누르면 프로필과 후기 화면이 닫히고 그 장소 화면이 열린다.
+   */
+  async moonProfile(browser, kind) {
+    const tonight = tapeTonight()
+    const profiles = {
+      7: {
+        nickname: "은하수 사냥꾼",
+        moon: "FULL",
+        nights: 31,
+        photos: 12,
+        reports: [
+          { spotId: "listed", spotName: "", nightDate: addDays(tonight, -1), outcome: "CLEAR", text: "주차장 끝이 가장 어두웠어요" },
+          { spotId: "listed", spotName: "", nightDate: addDays(tonight, -5), outcome: "PARTLY" },
+          { spotId: null, nightDate: addDays(tonight, -9), outcome: "CLOUDED" },
+        ],
+      },
+    }
+    const reports = fakeReports({
+      origin: BASE,
+      pageSize: 2,
+      profiles,
+      seed: [
+        { nickname: "은하수 사냥꾼", memberId: 7, moon: "FULL", nightDate: addDays(tonight, -1), outcome: "CLEAR" },
+        { nickname: "지나가는 사람", memberId: 9, moon: "CRESCENT", nightDate: addDays(tonight, -2), outcome: "CLEAR" },
+        { nickname: "탈퇴한 사람", memberId: 10, moon: "HALF", nightDate: addDays(tonight, -3), outcome: "PARTLY" },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    const card = page.locator(".bb .place-view .review-card")
+    await card.waitFor({ timeout: 15_000 })
+    check((await card.locator(".moon-badge").count()) === 1, "장소의 후기 카드에서 가장 최근 후기의 닉네임 옆에 달이 있다")
+    const screen = await openReviews(page)
+    const spotName = (await screen.locator(".reviews-title h2").innerText()).trim()
+    for (const item of profiles[7].reports) if (item.spotId === "listed") item.spotName = spotName
+    const stages = await screen.locator(".review-who .moon-badge").evaluateAll((nodes) => nodes.map((node) => node.dataset.stage))
+    check(stages.join(",") === "FULL,CRESCENT,HALF", `후기마다 닉네임 옆에 그 사람의 달이 있다 (${stages.join(",")})`)
+    const labels = await screen.locator(".review-who .moon-badge").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))
+    check(labels.join("|") === "다녀온 밤 30 이상|다녀온 밤 1~4|다녀온 밤 5~14", `달은 글자 없이 툴팁과 읽는 말로만 몇 밤인지 알려 준다 (${labels.join("|")})`)
+    check(!(await screen.locator(".review-who").first().innerText()).includes("밤 30"), "달 옆에 글자 칭호가 보이지 않는다")
+
+    const profile = page.locator(".bb .profile")
+    // 프로필 없는 회원
+    await screen.getByRole("button", { name: /^탈퇴한 사람/ }).click()
+    await profile.waitFor({ timeout: 5_000 })
+    await page.waitForFunction(() => /볼 수 없어요/.test(document.querySelector(".bb .profile")?.textContent ?? ""), null, { timeout: 5_000 }).catch(() => {})
+    check((await profile.innerText()).includes("이 프로필은 볼 수 없어요"), "프로필이 없으면 짧게 알린다")
+    await page.goBack()
+    await page.waitForFunction(() => !document.querySelector(".bb .profile"), null, { timeout: 3_000 }).catch(() => {})
+    check((await profile.count()) === 0 && (await screen.isVisible()), "뒤로 가기는 프로필만 닫고 후기 화면은 남는다")
+
+    await screen.getByRole("button", { name: /^은하수 사냥꾼/ }).click()
+    await profile.waitFor({ timeout: 5_000 })
+    await page.waitForFunction(() => document.querySelectorAll(".bb .profile .review").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    const head = (await profile.locator(".reviews-head").innerText()).replace(/\s+/g, " ")
+    check(head.includes("은하수 사냥꾼") && head.includes("다녀온 밤 31") && head.includes("사진 12장"), `프로필에 닉네임, 다녀온 밤, 사진 수가 있다 (${head})`)
+    check((await profile.locator(".reviews-head .moon-badge").getAttribute("aria-label")) === "다녀온 밤 31", "프로필의 달에는 정확한 밤 수가 있다")
+    check((await profile.locator(".review").count()) === 2, "후기를 한 쪽만 먼저 보여 준다")
+    await profile.getByRole("button", { name: "더 보기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .profile .review").length === 3, null, { timeout: 5_000 }).catch(() => {})
+    check((await profile.locator(".review").count()) === 3, "더 보기로 다음 쪽이 이어 붙는다")
+    check((await profile.getByRole("button", { name: "더 보기" }).count()) === 0, "마지막 쪽이면 더 보기가 없다")
+    check(reports.server.profileGets.filter((get) => get.memberId === 7).map((get) => get.page).join(",") === "0,1", "쪽 번호를 올려 받는다")
+    await page.keyboard.press("Escape")
+    await page.waitForFunction(() => !document.querySelector(".bb .profile"), null, { timeout: 3_000 }).catch(() => {})
+    check((await profile.count()) === 0 && (await screen.isVisible()), "Esc는 프로필만 닫는다")
+
+    await screen.getByRole("button", { name: /^은하수 사냥꾼/ }).click()
+    const spotButton = profile.locator(".profile-spot").first()
+    await spotButton.waitFor({ timeout: 5_000 })
+    await spotButton.click()
+    await page.waitForFunction(() => !document.querySelector(".bb .profile") && !document.querySelector(".bb .reviews"), null, { timeout: 5_000 }).catch(() => {})
+    check((await page.locator(".bb .profile, .bb .reviews").count()) === 0, "프로필의 후기를 누르면 프로필과 후기 화면이 닫힌다")
+    check((await page.locator(".bb .place-view").innerText()).includes(spotName), `그 장소 화면이 열려 있다 (${spotName})`)
+    check(page.url().startsWith(BASE), "뒤로 가기 칸이 맞게 되돌려져 사이트를 떠나지 않았다")
+    // 없는 회원의 프로필은 브라우저가 404를 콘솔에 적는다. 그 한 건만 빼고 본다
+    const unexpected = errors.filter((message) => !/status of 404/.test(message))
+    check(unexpected.length === 0 && errors.length <= 1, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 지난 밤은 날짜 제한 없이 고른다. 미래의 밤은 고를 수 없다. 밤을 고르기 전에 찍은 날짜가 있는 사진을 붙이면
    * 그 사진을 찍은 밤으로 미리 채운다.
    */
