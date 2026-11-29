@@ -4084,14 +4084,64 @@
   gap: 8px;
   align-items: baseline;
 }
-.bb .gear-pick {
-  display: flex;
-  gap: 4px;
+/* 후기 시트의 장비 칩. 고른 칩에는 고치기 연필이 붙는다 */
+.bb .gear-chips {
   align-items: center;
 }
-.bb .gear-pick select {
-  flex: 1;
+.bb .gear-chips button {
+  padding: 7px 13px;
+  font-size: 13.5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb .gear-chip {
+  display: inline-flex;
+  max-width: 100%;
+  border: 1px solid var(--ink-3);
+  border-radius: 999px;
+  background: var(--night-3);
+}
+.bb .gear-chips .gear-chip button {
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.bb .gear-chips .gear-chip button[aria-pressed="true"] {
   min-width: 0;
+  padding-right: 6px;
+}
+.bb .gear-chips .gear-chip-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0 11px 0 7px;
+  color: var(--ink-2);
+  border-left: 1px solid var(--hair);
+  border-radius: 0 999px 999px 0;
+}
+.bb .gear-chip-edit svg {
+  width: 15px;
+  height: 15px;
+}
+.bb .gear-chips .gear-add {
+  border-style: dashed;
+  color: var(--ink-2);
+}
+.bb .gear-suggest {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--star);
+  cursor: pointer;
+  text-align: left;
+}
+.bb .gear-suggest:disabled {
+  opacity: 0.55;
 }
 /* 후기 시트의 밤 칸. 이미 남긴 밤에는 작은 점을 찍는다 */
 .bb .sheet .seg button[data-reported="true"]::after {
@@ -4215,8 +4265,7 @@
 .bb .media-pick-text small.media-hidden {
   color: var(--warn);
 }
-.bb .media-add,
-.bb .gear-suggest {
+.bb .media-add {
   align-self: flex-start;
 }
 .bb .report-text-input {
@@ -4292,8 +4341,85 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 13px;
   color: var(--ink-2);
+}
+.bb .gear-field .text-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/*
+ * 시트 위에 띄우는 장비 패널. 좁은 화면에서는 화면 위쪽에 붙인다. 휴대폰 키보드는 아래에서 올라오므로 위에 붙은 패널과
+ * 머리의 저장 버튼은 가려지지 않는다. 넓은 화면에서는 시트처럼 가운데에 띄운다
+ */
+.bb .gear-panel-back {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: oklch(0.05 0.02 268 / 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.bb .gear-panel {
+  width: min(560px, 100%);
+  max-height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--night-1);
+  color: var(--ink);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 12px 40px oklch(0.05 0.02 268 / 0.6);
+  padding: 0 max(20px, env(safe-area-inset-right, 0px)) 20px max(20px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bb .gear-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline: -4px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 4px 6px;
+  background: var(--night-1);
+}
+.bb .gear-panel-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.bb .gear-panel-head h2:focus {
+  outline: none;
+}
+.bb .gear-panel-head .btn {
+  padding: 8px 18px;
+}
+.bb .gear-panel .field-error {
+  margin: -4px 0 0;
+}
+.bb .gear-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (min-width: 720px) {
+  .bb .gear-panel-back {
+    align-items: center;
+  }
+  .bb .gear-panel {
+    width: min(460px, 100%);
+    border-radius: 22px;
+    padding-bottom: 22px;
+  }
+  .bb .gear-panel-head {
+    padding-top: 18px;
+  }
 }
 
 /* 후기 화면의 범위. 머리 바로 아래에 둔다 */

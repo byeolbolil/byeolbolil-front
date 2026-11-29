@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import {
   cameraName,
   clip,
+  deviceName,
   exposureText,
   fitWithin,
+  gearFromShot,
   kindOf,
   matchingGear,
   needsFold,
@@ -129,6 +131,40 @@ describe("suggestedGear와 matchingGear", () => {
     expect(suggestedGear(shot, [same])).toBeNull()
     expect(matchingGear(shot, [...saved, same])?.gearSetId).toBe(7)
     expect(matchingGear(shot, saved)).toBeNull()
+  })
+})
+
+describe("deviceName와 gearFromShot", () => {
+  it("갤럭시의 모델 번호를 기종 이름으로 바꾼다", () => {
+    expect(deviceName("samsung SM-G998N")).toBe("Galaxy S21 Ultra")
+    expect(deviceName("SM-S928B")).toBe("Galaxy S24 Ultra")
+    expect(deviceName("samsung SM-F946N")).toBe("Galaxy Z Fold5")
+  })
+  it("모르는 번호와 카메라는 그대로 둔다", () => {
+    expect(deviceName("samsung SM-A536N")).toBe("samsung SM-A536N")
+    expect(deviceName("SONY ILCE-7M4")).toBe("SONY ILCE-7M4")
+    expect(deviceName("Canon EOS R6")).toBe("Canon EOS R6")
+  })
+  it("폰 이름 앞의 제조사는 뺀다", () => {
+    expect(deviceName("samsung Galaxy S23 Ultra")).toBe("Galaxy S23 Ultra")
+    expect(deviceName("Apple iPhone 15 Pro")).toBe("iPhone 15 Pro")
+  })
+  it("이전 폰 사진이면 그 폰 이름으로 채운다", () => {
+    const shot = { camera: "samsung SM-G998N", lens: null, iso: 800, exposureSeconds: 10, fNumber: 1.8, focalLengthMm: 6.7 }
+    expect(gearFromShot(shot)).toEqual({ name: "Galaxy S21 Ultra", body: "Galaxy S21 Ultra", lens: null, extras: null })
+  })
+  it("렌즈 이름에 기종이 들어 있으면 이름은 기종만 쓴다", () => {
+    const shot = { camera: "Apple iPhone 15 Pro", lens: "iPhone 15 Pro back triple camera 6.86mm f/1.78", iso: null, exposureSeconds: null, fNumber: null, focalLengthMm: null }
+    expect(gearFromShot(shot)?.name).toBe("iPhone 15 Pro")
+    expect(gearFromShot(shot)?.lens).toBe(shot.lens)
+  })
+  it("기종 이름으로 저장한 묶음도 같은 기종으로 찾는다", () => {
+    const shot = { camera: "samsung SM-G998N", lens: null, iso: null, exposureSeconds: null, fNumber: null, focalLengthMm: null }
+    const old: GearSet = { gearSetId: 3, name: "이전 폰", body: "Galaxy S21 Ultra", lens: null, extras: null }
+    const now: GearSet = { gearSetId: 4, name: "지금 폰", body: "Galaxy S24 Ultra", lens: null, extras: null }
+    expect(matchingGear(shot, [now, old])?.gearSetId).toBe(3)
+    expect(suggestedGear(shot, [now, old])).toBeNull()
+    expect(suggestedGear(shot, [now])?.name).toBe("Galaxy S21 Ultra")
   })
 })
 

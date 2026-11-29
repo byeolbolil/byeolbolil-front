@@ -1,9 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react"
 
-/** 화면 위에 겹쳐 여는 것. 장소 화면(좁은 화면에서 목록을 덮는다), 후기 화면, 그 위의 프로필 화면(그 위로 시트가 열린다)과 시트 */
-export type Layer = "detail" | "reviews" | "profile" | "sheet"
+/**
+ * 화면 위에 겹쳐 여는 것. 장소 화면(좁은 화면에서 목록을 덮는다), 후기 화면, 그 위의 프로필 화면(그 위로 시트가 열린다),
+ * 시트와 시트 위에 잠깐 띄우는 패널(후기 시트의 새 장비 같은)
+ */
+export type Layer = "detail" | "reviews" | "profile" | "sheet" | "panel"
 
 /** 브라우저 기록의 한 칸이 몇 번째 층인지. 층을 열 때 쌓은 칸에만 있다 */
 export function layerDepth(state: unknown): number {
@@ -77,4 +80,29 @@ export function useHistoryLayers(onBack: (layer: Layer) => void) {
   }, [])
 
   return useMemo(() => ({ open, close, restore }), [open, close, restore])
+}
+
+/** 시트 위의 패널이 기록 칸을 쌓고 되돌리는 길. 앱이 `useHistoryLayers`의 "panel" 층으로 이어 준다 */
+export interface PanelLayer {
+  /** 패널을 연다. 뒤로 가기로 닫히면 `onBack`을 부른다. 돌려준 표는 닫을 때 넘긴다 */
+  open: (onBack: () => void) => number
+  /** 패널을 화면의 버튼으로 닫았을 때. 이미 뒤로 가기로 닫혔으면 아무것도 하지 않는다 */
+  close: (token: number) => void
+}
+
+export const PanelLayerContext = createContext<PanelLayer | null>(null)
+
+/**
+ * 시트 위에 띄운 패널이 떠 있는 동안 기록 칸을 하나 쌓아서, 뒤로 가기가 시트가 아니라 패널만 닫게 한다.
+ * 앱 밖에서 쓰면(이어 줄 앱이 없으면) 아무것도 하지 않는다.
+ */
+export function usePanelLayer(onBack: () => void) {
+  const panel = useContext(PanelLayerContext)
+  const onBackRef = useRef(onBack)
+  onBackRef.current = onBack
+  useEffect(() => {
+    if (!panel) return
+    const token = panel.open(() => onBackRef.current())
+    return () => panel.close(token)
+  }, [panel])
 }

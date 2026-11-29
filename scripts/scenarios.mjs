@@ -96,6 +96,35 @@ async function openReviews(page) {
   return screen
 }
 
+/** 후기 화면에서 후기 시트를 열고 어젯밤, 잘 보였어요를 고른 뒤 사진을 붙인다. 촬영 정보를 읽을 때까지 기다린다 */
+async function openReportWithPhoto(page, file) {
+  const screen = await openReviews(page)
+  await screen.getByRole("button", { name: "후기 남기기" }).click()
+  const sheet = page.locator(".bb .sheet")
+  await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+  await sheet.getByRole("button", { name: "어젯밤" }).click()
+  await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+  await sheet.getByLabel("사진이나 영상 고르기").setInputFiles(file)
+  await sheet.locator(".media-shot").waitFor({ timeout: 15_000 }).catch(() => {})
+  return sheet
+}
+/** 후기 시트에서 골라 둔 장비 칩의 이름. 고른 것이 없으면 null */
+async function pressedGear(sheet) {
+  const chip = sheet.locator('.gear-chips button[aria-pressed="true"]')
+  return (await chip.count()) === 0 ? null : (await chip.first().innerText()).trim()
+}
+/** 장비 패널의 저장 버튼이 화면 안에 다 보이는지 */
+async function saveVisible(panel) {
+  return panel
+    .getByRole("button", { name: "저장", exact: true })
+    .evaluate((button) => {
+      const box = button.getBoundingClientRect()
+      const view = window.visualViewport
+      return box.height > 0 && box.top >= 0 && box.bottom <= (view?.height ?? window.innerHeight)
+    }, null, { timeout: 3_000 })
+    .catch(() => false)
+}
+
 /** 날짜 칸의 이름 부분. 칸의 aria-label은 "월요일 밤 11월 30일, 별 보기 좋아요"이다 */
 const nightNameOf = (label) => label?.match(/^(.*?) \d+월 \d+일/)?.[1] ?? null
 async function pressedNight(page, selector) {
@@ -1624,13 +1653,13 @@ const scenarios = {
       shot.includes("SONY ILCE-7M4") && shot.includes("14mm") && shot.includes("f/1.8") && shot.includes("15초") && shot.includes("ISO 3200"),
       `고른 사진의 촬영 정보를 읽어 보여 준다 (${shot})`,
     )
-    const suggest = sheet.getByRole("button", { name: /묶음으로 저장하기/ })
-    check(await suggest.isVisible().catch(() => false), "고른 장비 묶음이 없으면 촬영 정보로 묶음을 만들자고 한다")
+    const suggest = sheet.getByRole("button", { name: "'SONY ILCE-7M4 + FE 14mm F1.8 GM' 장비로 저장" })
+    check(await suggest.isVisible().catch(() => false), "고른 장비가 없으면 촬영 정보로 장비를 만들자고 한다")
     await suggest.click().catch(() => {})
-    await page.waitForFunction(() => document.querySelector(".bb .sheet #report-gear")?.value, null, { timeout: 5_000 }).catch(() => {})
+    await sheet.locator('.gear-chips button[aria-pressed="true"]').waitFor({ timeout: 5_000 }).catch(() => {})
     const gear = reports.server.gears[0]
-    check(gear?.body === "SONY ILCE-7M4" && gear?.lens === "FE 14mm F1.8 GM", `제안한 묶음은 기종과 렌즈로 만든다 ${JSON.stringify(gear)}`)
-    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(gear?.gearSetId), "만든 묶음이 골라진다")
+    check(gear?.body === "SONY ILCE-7M4" && gear?.lens === "FE 14mm F1.8 GM", `제안한 장비는 기종과 렌즈로 만든다 ${JSON.stringify(gear)}`)
+    check((await pressedGear(sheet)) === gear?.name, "만든 장비가 바로 골라진다")
     const textBox = sheet.getByLabel("사진에 대해 적기")
     check(await textBox.isVisible().catch(() => false), "사진을 고르면 글 칸이 열린다")
     const longText = "주차장 왼쪽 끝이 가장 어두웠어요.\n은하수가 머리 위로 지나갔어요.\n바람이 세서 삼각대가 흔들렸어요.\n장갑을 꼭 챙기세요."
@@ -2811,7 +2840,10 @@ const scenarios = {
     await context.close()
   },
 
-  /** 후기 시트 안에서 장비 묶음을 새로 만들고 고친다. 새 묶음은 사진의 기종과 렌즈로 채워 두고, 만든 묶음이 골라진다 */
+  /**
+   * 후기 시트의 장비 칩. '+ 새 장비'는 시트 위의 패널로 열리고 사진의 기종과 렌즈로 채워 둔다. 저장하면 칩이 생기며 바로
+   * 골라지고, 고른 칩의 연필로 같은 패널에서 고친다. 고른 칩을 다시 누르면 고르지 않는다. 사진은 고른 장비로 붙는다
+   */
   async reportGear(browser, kind) {
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const reports = fakeReports({ origin: BASE, nickname: "별지기" })
@@ -2822,38 +2854,152 @@ const scenarios = {
       },
     })
     await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
-    const screen = await openReviews(page)
-    await screen.getByRole("button", { name: "후기 남기기" }).click()
-    const sheet = page.locator(".bb .sheet")
-    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
-    await sheet.getByRole("button", { name: "어젯밤" }).click()
-    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
-    await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
-    await sheet.locator(".media-shot").waitFor({ timeout: 15_000 }).catch(() => {})
-    await sheet.getByRole("button", { name: "새 묶음" }).click({ timeout: 3_000 }).catch(() => {})
-    const name = sheet.getByLabel("이름")
-    check((await name.inputValue({ timeout: 3_000 }).catch(() => "")) === "SONY ILCE-7M4 + FE 14mm F1.8 GM", "새 묶음은 사진의 기종과 렌즈로 채워 둔다")
+    const sheet = await openReportWithPhoto(page, { name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    await sheet.getByRole("button", { name: "+ 새 장비" }).click({ timeout: 3_000 }).catch(() => {})
+    const panel = page.locator(".bb .gear-panel")
+    await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    check((await panel.getAttribute("aria-label").catch(() => null)) === "새 장비", "'+ 새 장비'는 시트 위의 패널로 열린다")
+    const name = panel.getByLabel("이름")
+    check(
+      (await name.inputValue({ timeout: 3_000 }).catch(() => "")) === "SONY ILCE-7M4 + FE 14mm F1.8 GM" &&
+        (await panel.getByLabel("본체").inputValue().catch(() => "")) === "SONY ILCE-7M4" &&
+        (await panel.getByLabel("렌즈").inputValue().catch(() => "")) === "FE 14mm F1.8 GM",
+      "새 장비는 사진의 기종과 렌즈로 채워 둔다",
+    )
+    check(await saveVisible(panel), "패널의 저장 버튼이 화면 안에 보인다")
     await name.fill("A7M4 별 사진", { timeout: 3_000 }).catch(() => {})
-    await sheet.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
-    await page.waitForFunction(() => document.querySelector(".bb .sheet #report-gear")?.value, null, { timeout: 5_000 }).catch(() => {})
+    await panel.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    await panel.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {})
     const created = reports.server.gears[0]
-    check(created?.name === "A7M4 별 사진" && created?.body === "SONY ILCE-7M4", `시트 안에서 묶음을 만든다 ${JSON.stringify(created)}`)
-    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(created?.gearSetId), "만든 묶음이 골라진다")
+    check(created?.name === "A7M4 별 사진" && created?.body === "SONY ILCE-7M4", `패널에서 장비를 만든다 ${JSON.stringify(created)}`)
+    check((await pressedGear(sheet)) === "A7M4 별 사진", "만든 장비가 칩 줄에 생기고 바로 골라진다")
+    check((await sheetCount(page)) === 1 && (await sheet.locator(".media-pick li").count()) === 1, "패널을 닫아도 후기 시트와 고른 사진은 그대로다")
 
-    await sheet.getByRole("button", { name: "고치기" }).click({ timeout: 3_000 }).catch(() => {})
-    await sheet.getByLabel("그 밖의 장비").fill("삼각대", { timeout: 3_000 }).catch(() => {})
-    await sheet.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
-    await page.waitForFunction(() => !document.querySelector(".bb .sheet .gear-form"), null, { timeout: 5_000 }).catch(() => {})
-    check(reports.server.gears.length === 1 && reports.server.gears[0].extras === "삼각대", "고른 묶음을 그 자리에서 고친다")
-    check((await sheet.locator("#report-gear").inputValue().catch(() => "")) === String(created?.gearSetId), "고친 뒤에도 그 묶음이 골라져 있다")
+    await sheet.getByRole("button", { name: "A7M4 별 사진 고치기" }).click({ timeout: 3_000 }).catch(() => {})
+    await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    check((await panel.getAttribute("aria-label").catch(() => null)) === "장비 고치기", "고른 칩의 연필은 같은 패널로 고친다")
+    check((await panel.getByLabel("이름").inputValue().catch(() => "")) === "A7M4 별 사진", "고칠 때는 그 장비의 값으로 채운다")
+    await panel.getByLabel("그 밖의 장비").fill("삼각대", { timeout: 3_000 }).catch(() => {})
+    await panel.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    await panel.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {})
+    check(reports.server.gears.length === 1 && reports.server.gears[0].extras === "삼각대", "고른 장비를 그 자리에서 고친다")
+    check((await pressedGear(sheet)) === "A7M4 별 사진", "고친 뒤에도 그 장비가 골라져 있다")
+
+    await sheet.getByRole("button", { name: "A7M4 별 사진", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    check(
+      (await pressedGear(sheet)) === null && (await sheet.getByRole("button", { name: "A7M4 별 사진 고치기" }).count()) === 0,
+      "고른 칩을 다시 누르면 고르지 않는다",
+    )
+    await sheet.getByRole("button", { name: "A7M4 별 사진", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    check((await pressedGear(sheet)) === "A7M4 별 사진", "칩을 한 번 누르면 고른다")
     await sheet.getByRole("button", { name: "남기기", exact: true }).click()
     await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
-    check(created && reports.server.creates[0]?.gearSetId === created.gearSetId, "고른 묶음으로 사진을 붙인다")
+    check(created && reports.server.creates[0]?.gearSetId === created.gearSetId, "고른 장비로 사진을 붙인다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
 
-  /** 계정 메뉴의 '내 장비'에서 장비 묶음을 만들고 고치고 지운다. 시트는 뒤로 가기로 닫힌다 */
+  /**
+   * 장비 패널은 뒤로 가기, Esc, 바깥 누르기, 닫기 버튼으로 패널만 닫힌다. 후기 시트와 고른 사진, 답은 그대로 남는다.
+   * 전에는 장비를 적다가 Esc나 뒤로 가기를 누르면 후기 시트까지 닫혀 붙인 사진을 잃었다
+   */
+  async gearPanelBack(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const sheet = await openReportWithPhoto(page, { name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
+    const panel = page.locator(".bb .gear-panel")
+    const intact = async () =>
+      (await sheetCount(page)) === 1 &&
+      (await sheet.locator(".media-pick li").count()) === 1 &&
+      (await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed").catch(() => null)) === "true"
+    const openPanel = async () => {
+      await sheet.getByRole("button", { name: "+ 새 장비" }).click({ timeout: 3_000 }).catch(() => {})
+      await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    }
+
+    await openPanel()
+    const opened = (await panel.count()) === 1
+    await page.goBack()
+    await settle(page, 600)
+    check(opened && (await panel.count()) === 0 && (await intact()), "뒤로 가기는 패널만 닫고 후기 시트와 고른 사진은 남긴다")
+    await openPanel()
+    await page.keyboard.press("Escape")
+    await settle(page, 300)
+    check(opened && (await panel.count()) === 0 && (await intact()), "Esc도 패널만 닫는다")
+    await openPanel()
+    await page.mouse.click(5, (page.viewportSize()?.height ?? 800) - 5)
+    await settle(page, 300)
+    check(opened && (await panel.count()) === 0 && (await intact()), "패널 바깥을 누르면 패널만 닫힌다")
+    await openPanel()
+    await panel.getByRole("button", { name: "닫기" }).click({ timeout: 3_000 }).catch(() => {})
+    await settle(page, 600)
+    check(opened && (await panel.count()) === 0 && (await intact()), "패널의 닫기 버튼도 패널만 닫는다")
+    check(reports.server.gears.length === 0, "닫으면 장비를 만들지 않는다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "패널을 닫은 뒤의 뒤로 가기는 후기 시트를 닫는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 지금 폰의 장비가 있는 사람이 이전 갤럭시로 찍은 사진을 붙인다. 맞는 장비가 없으니 아무것도 고르지 않고 그 폰 이름으로
+   * 저장하자고 한 줄 제안한다. '+ 새 장비'는 그 폰 이름으로 채운다. 휴대폰 키보드가 올라와 화면이 줄어도 저장 버튼이 보인다
+   */
+  async gearOldPhone(browser, kind) {
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    reports.server.gears.push({ gearSetId: 50, name: "S24 Ultra", body: "Galaxy S24 Ultra", lens: null, extras: null })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    const dng = galaxyDng({ taken: "2026:11:20 23:10:00" })
+    const sheet = await openReportWithPhoto(page, { name: "20231120_231000.dng", mimeType: "image/x-adobe-dng", buffer: dng })
+    await sheet.getByRole("button", { name: "S24 Ultra", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await pressedGear(sheet)) === null, "사진의 기종과 맞는 장비가 없으면 아무것도 고르지 않는다")
+    const suggest = sheet.locator(".gear-suggest")
+    const suggestText = await suggest.innerText().catch(() => "")
+    check(suggestText === "'Galaxy S23 Ultra' 장비로 저장", `사진의 폰 이름으로 저장하자고 한다 (${suggestText})`)
+
+    // 휴대폰 키보드가 올라온 것처럼 화면 높이를 줄인다
+    if (kind === "mobile") await page.setViewportSize({ width: 390, height: 460 })
+    await sheet.getByRole("button", { name: "+ 새 장비" }).click({ timeout: 3_000 }).catch(() => {})
+    const panel = page.locator(".bb .gear-panel")
+    await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    check(
+      (await panel.getByLabel("이름").inputValue().catch(() => "")) === "Galaxy S23 Ultra" &&
+        (await panel.getByLabel("본체").inputValue().catch(() => "")) === "Galaxy S23 Ultra",
+      "새 장비는 이전 폰의 이름으로 채운다",
+    )
+    await panel.getByLabel("이름").fill("이전 폰", { timeout: 3_000 }).catch(() => {})
+    await panel.getByLabel("그 밖의 장비").focus({ timeout: 3_000 }).catch(() => {})
+    check(await saveVisible(panel), "키보드로 화면이 줄어도 저장 버튼이 보인다")
+    await panel.getByRole("button", { name: "저장", exact: true }).click({ timeout: 3_000 }).catch(() => {})
+    await panel.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {})
+    if (kind === "mobile") await page.setViewportSize(VIEWPORTS.mobile.viewport)
+    const created = reports.server.gears.find((gear) => gear.name === "이전 폰")
+    check(created?.body === "Galaxy S23 Ultra", `이전 폰 장비를 만든다 ${JSON.stringify(created)}`)
+    check((await pressedGear(sheet)) === "이전 폰", "만든 장비가 바로 골라진다")
+    check((await suggest.count()) === 0, "골랐으면 제안은 사라진다")
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    check(created && reports.server.creates[0]?.gearSetId === created.gearSetId, "이전 폰 장비로 사진을 붙인다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 계정 메뉴의 '내 장비'에서 장비를 만들고 고치고 지운다. 후기 시트와 같은 패널을 쓰고, 뒤로 가기는 패널부터 닫는다 */
   async gearSets(browser, kind) {
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const reports = fakeReports({ origin: BASE, nickname: "별지기" })
@@ -2868,27 +3014,35 @@ const scenarios = {
     await account.click()
     await page.getByRole("menuitem", { name: "내 장비" }).click()
     const sheet = page.locator(".bb .sheet")
-    await sheet.getByRole("button", { name: "묶음 더하기" }).click()
-    await sheet.getByLabel("이름").fill("A7M4 + 14mm")
-    await sheet.getByLabel("본체").fill("Sony A7M4")
-    await sheet.getByLabel("렌즈").fill("14mm f/1.8")
-    await sheet.getByLabel("그 밖의 장비").fill("삼각대")
-    check((await sheet.getByLabel("이름").getAttribute("maxlength")) === "40", "장비 칸은 40자까지다")
-    await sheet.getByRole("button", { name: "저장" }).click()
+    const panel = page.locator(".bb .gear-panel")
+    await sheet.getByRole("button", { name: "+ 새 장비" }).click()
+    await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    check((await panel.getAttribute("aria-label").catch(() => null)) === "새 장비", "내 장비 시트도 같은 패널로 연다")
+    await panel.getByLabel("이름").fill("A7M4 + 14mm")
+    await panel.getByLabel("본체").fill("Sony A7M4")
+    await panel.getByLabel("렌즈").fill("14mm f/1.8")
+    await panel.getByLabel("그 밖의 장비").fill("삼각대")
+    check((await panel.getByLabel("이름").getAttribute("maxlength")) === "40", "장비 칸은 40자까지다")
+    await panel.getByRole("button", { name: "저장", exact: true }).click()
     await sheet.locator(".gear-list li").first().waitFor({ timeout: 5_000 }).catch(() => {})
     const row = await sheet.locator(".gear-list li").first().innerText().catch(() => "")
-    check(row.includes("A7M4 + 14mm") && row.includes("Sony A7M4 · 14mm f/1.8 · 삼각대"), `만든 묶음이 목록에 보인다 (${row.replace(/\s+/g, " ")})`)
-    check(reports.server.gears[0]?.extras === "삼각대", "묶음을 서버에 저장한다")
+    check(row.includes("A7M4 + 14mm") && row.includes("Sony A7M4 · 14mm f/1.8 · 삼각대"), `만든 장비가 목록에 보인다 (${row.replace(/\s+/g, " ")})`)
+    check(reports.server.gears[0]?.extras === "삼각대", "장비를 서버에 저장한다")
 
     await sheet.getByRole("button", { name: "고치기" }).click()
-    await sheet.getByLabel("이름").fill("A7M4 + 20mm")
-    await sheet.getByLabel("렌즈").fill("20mm f/1.8")
-    await sheet.getByRole("button", { name: "저장" }).click()
+    await panel.waitFor({ timeout: 3_000 }).catch(() => {})
+    await page.goBack()
+    await settle(page, 600)
+    check((await panel.count()) === 0 && (await sheetCount(page)) === 1, "뒤로 가기는 패널만 닫고 내 장비 시트는 남긴다")
+    await sheet.getByRole("button", { name: "고치기" }).click()
+    await panel.getByLabel("이름").fill("A7M4 + 20mm")
+    await panel.getByLabel("렌즈").fill("20mm f/1.8")
+    await panel.getByRole("button", { name: "저장", exact: true }).click()
     await page.waitForFunction(() => document.querySelector(".bb .sheet .gear-list li")?.textContent?.includes("20mm"), null, { timeout: 5_000 }).catch(() => {})
-    check(reports.server.gears[0]?.name === "A7M4 + 20mm" && (await sheet.locator(".gear-list li").first().innerText()).includes("A7M4 + 20mm"), "고친 묶음이 보인다")
+    check(reports.server.gears[0]?.name === "A7M4 + 20mm" && (await sheet.locator(".gear-list li").first().innerText()).includes("A7M4 + 20mm"), "고친 장비가 보인다")
     await sheet.getByRole("button", { name: "지우기" }).click()
     await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .gear-list li").length === 0, null, { timeout: 5_000 }).catch(() => {})
-    check(reports.server.gears.length === 0 && (await sheet.locator(".gear-list li").count()) === 0, "지운 묶음은 목록에서 빠진다")
+    check(reports.server.gears.length === 0 && (await sheet.locator(".gear-list li").count()) === 0, "지운 장비는 목록에서 빠진다")
     await page.goBack()
     await settle(page, 600)
     check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "장비 시트도 뒤로 가기로 닫힌다")

@@ -20,7 +20,7 @@ import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
-import { layerDepth, useHistoryLayers } from "@/lib/tonight/history-layers"
+import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import type { Entry } from "@/lib/tonight/share-url"
 import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
@@ -374,12 +374,37 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 장소 화면과 시트는 열 때 브라우저 기록을 한 칸씩 쌓는다. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 맨 위의 것을 닫는다.
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
+    if (layer === "panel") {
+      const panel = panelBack.current
+      panelBack.current = null
+      panel?.onBack()
+      return
+    }
     cancelOpening()
     if (layer === "sheet") setSheet(null)
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsTarget(null)
     else leaveDetail(true)
   })
+  /** 시트 위에 떠 있는 패널과 그 패널을 닫을 함수. 패널은 한 번에 하나만 뜬다 */
+  const panelBack = useRef<{ token: number; onBack: () => void } | null>(null)
+  const panelSeq = useRef(0)
+  const panelLayer = useMemo<PanelLayer>(
+    () => ({
+      open: (onBack) => {
+        const token = ++panelSeq.current
+        panelBack.current = { token, onBack }
+        layers.open("panel")
+        return token
+      },
+      close: (token) => {
+        if (panelBack.current?.token !== token) return
+        panelBack.current = null
+        layers.close("panel")
+      },
+    }),
+    [layers],
+  )
   const cancelOpening = () => {
     openingTicket.current += 1
     setOpeningReport(null)
@@ -1417,28 +1442,30 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         />
       ) : null}
       {sheet === "report" && reportTarget && tonightDate ? (
-        <ReportSheet
-          key={reportTarget.kind === "spot" ? `spot/${reportTarget.spotId}` : `point/${reportTarget.editing?.reportId ?? "new"}`}
-          target={reportTarget}
-          tonight={tonightDate}
-          onDone={(kind, failedUploads) => {
-            showSheet(null)
-            setReportRevision((value) => value + 1)
-            if (kind === "partial") {
-              toast({
-                title: "후기를 남겼어요",
-                description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 다시 열어 붙여 주세요.`,
-                variant: "destructive",
-              })
-              return
+        <PanelLayerContext.Provider value={panelLayer}>
+          <ReportSheet
+            key={reportTarget.kind === "spot" ? `spot/${reportTarget.spotId}` : `point/${reportTarget.editing?.reportId ?? "new"}`}
+            target={reportTarget}
+            tonight={tonightDate}
+            onDone={(kind, failedUploads) => {
+              showSheet(null)
+              setReportRevision((value) => value + 1)
+              if (kind === "partial") {
+                toast({
+                  title: "후기를 남겼어요",
+                  description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 다시 열어 붙여 주세요.`,
+                  variant: "destructive",
+                })
+                return
+              }
+              toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportTarget.name })
+            }}
+            onFailed={(reason) =>
+              toast({ title: "후기를 남기지 못했어요", description: reason ?? "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
             }
-            toast({ title: kind === "saved" ? "후기를 남겼어요" : "후기를 지웠어요", description: reportTarget.name })
-          }}
-          onFailed={(reason) =>
-            toast({ title: "후기를 남기지 못했어요", description: reason ?? "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
-          }
-          onClose={closeSheet}
-        />
+            onClose={closeSheet}
+          />
+        </PanelLayerContext.Provider>
       ) : null}
       {sheet === "media" && mediaView && tonightDate ? (
         <MediaSheet
@@ -1461,7 +1488,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           onClose={closeSheet}
         />
       ) : null}
-      {sheet === "gear" && isAuthenticated ? <GearSheet onClose={closeSheet} /> : null}
+      {sheet === "gear" && isAuthenticated ? (
+        <PanelLayerContext.Provider value={panelLayer}>
+          <GearSheet onClose={closeSheet} />
+        </PanelLayerContext.Provider>
+      ) : null}
       {sheet === "save" && pick ? (
         <SavePlaceSheet
           position={pick}

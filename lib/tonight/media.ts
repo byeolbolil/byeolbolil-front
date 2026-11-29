@@ -182,27 +182,103 @@ export function gearDetail(gear: Gear | null): string {
 }
 
 /**
+ * 갤럭시 JPEG의 EXIF는 기종을 "SM-G998N" 같은 모델 번호로 적는다. 사람이 아는 이름으로 바꿀 번호의 앞 네 자리다.
+ * 끝의 글자는 나라마다 다르다(N 한국, B 해외판, U 미국). 여기 없는 기종은 번호를 그대로 쓴다.
+ * 별 사진을 찍을 만한 S, Note, Z 시리즈만 두었다. 새 기종이 나오면 더한다.
+ */
+const GALAXY_MODELS: Record<string, string> = {
+  G970: "Galaxy S10e",
+  G973: "Galaxy S10",
+  G975: "Galaxy S10+",
+  G977: "Galaxy S10 5G",
+  N970: "Galaxy Note10",
+  N971: "Galaxy Note10",
+  N975: "Galaxy Note10+",
+  N976: "Galaxy Note10+",
+  G980: "Galaxy S20",
+  G981: "Galaxy S20",
+  G985: "Galaxy S20+",
+  G986: "Galaxy S20+",
+  G988: "Galaxy S20 Ultra",
+  G780: "Galaxy S20 FE",
+  G781: "Galaxy S20 FE",
+  N980: "Galaxy Note20",
+  N981: "Galaxy Note20",
+  N985: "Galaxy Note20 Ultra",
+  N986: "Galaxy Note20 Ultra",
+  G990: "Galaxy S21 FE",
+  G991: "Galaxy S21",
+  G996: "Galaxy S21+",
+  G998: "Galaxy S21 Ultra",
+  S901: "Galaxy S22",
+  S906: "Galaxy S22+",
+  S908: "Galaxy S22 Ultra",
+  S711: "Galaxy S23 FE",
+  S911: "Galaxy S23",
+  S916: "Galaxy S23+",
+  S918: "Galaxy S23 Ultra",
+  S721: "Galaxy S24 FE",
+  S921: "Galaxy S24",
+  S926: "Galaxy S24+",
+  S928: "Galaxy S24 Ultra",
+  S931: "Galaxy S25",
+  S936: "Galaxy S25+",
+  S937: "Galaxy S25 Edge",
+  S938: "Galaxy S25 Ultra",
+  F711: "Galaxy Z Flip3",
+  F721: "Galaxy Z Flip4",
+  F731: "Galaxy Z Flip5",
+  F741: "Galaxy Z Flip6",
+  F926: "Galaxy Z Fold3",
+  F936: "Galaxy Z Fold4",
+  F946: "Galaxy Z Fold5",
+  F956: "Galaxy Z Fold6",
+}
+
+/**
+ * 장비 이름으로 쓸 기종 이름. 갤럭시의 모델 번호는 기종 이름으로 바꾸고("samsung SM-G998N" → "Galaxy S21 Ultra"),
+ * 폰 이름 앞의 제조사는 뺀다("samsung Galaxy S23 Ultra" → "Galaxy S23 Ultra", "Apple iPhone 15 Pro" → "iPhone 15 Pro").
+ * 카메라는 그대로 둔다("SONY ILCE-7M4").
+ */
+export function deviceName(camera: string): string {
+  const code = camera.match(/\bSM-([A-Z]\d{3})/i)?.[1]?.toUpperCase()
+  if (code && GALAXY_MODELS[code]) return GALAXY_MODELS[code]
+  const phone = camera.match(/^(?:samsung|apple)\s+((?:Galaxy|iPhone)\b.*)$/i)
+  return phone ? phone[1] : camera
+}
+
+/** 저장해 둔 본체가 사진의 기종과 같은지. 촬영 정보 그대로 적었거나 기종 이름으로 적었으면 같다. 대소문자는 가리지 않는다 */
+function sameBody(body: string | null, camera: string): boolean {
+  const saved = (body ?? "").toLowerCase()
+  return saved === camera.toLowerCase() || saved === deviceName(camera).toLowerCase()
+}
+
+/**
+ * 촬영 정보로 채운 장비. 본체는 기종 이름, 렌즈는 사진의 렌즈, 이름은 둘을 잇는다. 폰처럼 렌즈 이름에 기종이 들어 있으면
+ * ("iPhone 15 Pro back camera 6.86mm f/1.78") 이름은 기종만 쓴다. 기종을 모르면 null이다.
+ */
+export function gearFromShot(shot: ShotInfo | null): Gear | null {
+  if (!shot?.camera) return null
+  const body = deviceName(shot.camera)
+  const lensNamesBody = shot.lens?.toLowerCase().includes(body.toLowerCase()) ?? false
+  const name = clip(shot.lens && !lensNamesBody ? `${body} + ${shot.lens}` : body)!
+  return { name, body, lens: shot.lens, extras: null }
+}
+
+/**
  * 고른 묶음이 없을 때 촬영 정보로 만들자고 제안할 묶음. 기종이 없으면 제안하지 않는다.
  * 이미 같은 본체와 렌즈의 묶음이 있으면 그것을 고르면 되므로 제안하지 않는다.
  */
 export function suggestedGear(shot: ShotInfo | null, saved: readonly GearSet[]): Gear | null {
-  if (!shot?.camera) return null
-  const same = saved.some(
-    (set) => (set.body ?? "").toLowerCase() === shot.camera!.toLowerCase() && (set.lens ?? "") === (shot.lens ?? ""),
-  )
-  if (same) return null
-  const name = clip(shot.lens ? `${shot.camera} + ${shot.lens}` : shot.camera)!
-  return { name, body: shot.camera, lens: shot.lens, extras: null }
+  if (matchingGear(shot, saved)) return null
+  return gearFromShot(shot)
 }
 
 /** 촬영 정보로 저장해 둔 묶음 가운데 같은 본체와 렌즈의 것 */
 export function matchingGear(shot: ShotInfo | null, saved: readonly GearSet[]): GearSet | null {
   if (!shot?.camera) return null
-  return (
-    saved.find(
-      (set) => (set.body ?? "").toLowerCase() === shot.camera!.toLowerCase() && (set.lens ?? "") === (shot.lens ?? ""),
-    ) ?? null
-  )
+  const camera = shot.camera
+  return saved.find((set) => sameBody(set.body, camera) && (set.lens ?? "") === (shot.lens ?? "")) ?? null
 }
 
 export type VideoProblem = "type" | "size" | "long" | "noDuration" | "unplayable" | "location"

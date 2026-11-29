@@ -8,6 +8,7 @@ import { reportsApi, type PlacedReportBody } from "@/lib/api/reports"
 import {
   MAX_MEDIA_PER_REPORT,
   TEXT_MAX,
+  gearFromShot,
   kindOf,
   matchingGear,
   suggestedGear,
@@ -35,7 +36,8 @@ import {
   type SpotReports,
 } from "@/lib/tonight/reports"
 import { straightKm } from "@/lib/tonight/spots"
-import { GearForm } from "./gear-form"
+import { GearPanel } from "./gear-form"
+import { PencilIcon } from "./icons"
 import { ReportMediaPicker, type PickedMedia } from "./report-media-picker"
 import { Sheet } from "./sheet"
 
@@ -183,7 +185,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
   const [gearId, setGearId] = useState<number | null>(null)
   const gearTouched = useRef(false)
   const [gearBusy, setGearBusy] = useState(false)
-  /** 시트 안에서 장비 묶음을 새로 적거나 고치는 중인지 */
+  /** 시트 위의 패널에서 장비를 새로 적거나 고치는 중인지 */
   const [gearEditing, setGearEditing] = useState<number | "new" | null>(null)
   const [gearFailure, setGearFailure] = useState<string | null>(null)
 
@@ -314,16 +316,22 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
   const createSuggested = async () => {
     if (!suggestion || gearBusy) return
     setGearBusy(true)
+    setGearFailure(null)
     try {
       const created = await gearApi.create(suggestion)
       setGearSets((current) => [...current, created])
       gearTouched.current = true
       setGearId(created.gearSetId)
-    } catch {
-      // 만들지 못하면 고르지 않은 채로 둔다
+    } catch (error) {
+      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.")
     } finally {
       setGearBusy(false)
     }
+  }
+  /** 장비 칩을 누르면 고르고, 고른 칩을 다시 누르면 고르지 않는다 */
+  const toggleGear = (gearSetId: number) => {
+    gearTouched.current = true
+    setGearId((current) => (current === gearSetId ? null : gearSetId))
   }
 
   const saveGear = async (gear: Gear) => {
@@ -546,51 +554,55 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
       ) : null}
       {usable.some((item) => item.kind === "PHOTO") ? (
         <div className="q">
-          <label className="ql" htmlFor="report-gear">
+          <div className="ql" id="report-gear-label">
             장비
-          </label>
-          <div className="gear-pick">
-            <select
-              id="report-gear"
-              className="text-input"
-              value={gearId ?? ""}
-              disabled={busy || gearEditing !== null}
-              onChange={(event) => {
-                gearTouched.current = true
-                setGearId(event.target.value ? Number(event.target.value) : null)
-              }}
-            >
-              <option value="">고르지 않음</option>
-              {gearSets.map((set) => (
-                <option key={set.gearSetId} value={set.gearSetId}>
-                  {set.name}
-                </option>
-              ))}
-            </select>
-            {gearEditing === null && gearId !== null ? (
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => editGear(gearId)}>
-                고치기
-              </button>
-            ) : null}
-            {gearEditing === null ? (
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => editGear("new")}>
-                새 묶음
-              </button>
-            ) : null}
           </div>
+          {suggestion ? (
+            <button type="button" className="gear-suggest" disabled={gearBusy || busy} onClick={() => void createSuggested()}>
+              {`'${suggestion.name}' 장비로 저장`}
+            </button>
+          ) : null}
+          <div className="chips gear-chips" role="group" aria-labelledby="report-gear-label">
+            {gearSets.map((set) =>
+              gearId === set.gearSetId ? (
+                <span key={set.gearSetId} className="gear-chip">
+                  <button type="button" aria-pressed="true" disabled={busy} onClick={() => toggleGear(set.gearSetId)}>
+                    {set.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="gear-chip-edit"
+                    aria-label={`${set.name} 고치기`}
+                    disabled={busy}
+                    onClick={() => editGear(set.gearSetId)}
+                  >
+                    <PencilIcon />
+                  </button>
+                </span>
+              ) : (
+                <button key={set.gearSetId} type="button" aria-pressed="false" disabled={busy} onClick={() => toggleGear(set.gearSetId)}>
+                  {set.name}
+                </button>
+              ),
+            )}
+            <button type="button" className="gear-add" disabled={busy} onClick={() => editGear("new")}>
+              + 새 장비
+            </button>
+          </div>
+          {gearFailure && gearEditing === null ? <p className="field-error">{gearFailure}</p> : null}
           {gearEditing !== null ? (
-            <GearForm
+            <GearPanel
               key={gearEditing}
-              initial={gearEditing === "new" ? suggestion : gearSets.find((set) => set.gearSetId === gearEditing)}
+              editing={gearEditing !== "new"}
+              initial={gearEditing === "new" ? gearFromShot(firstShot) : gearSets.find((set) => set.gearSetId === gearEditing)}
               busy={gearBusy || busy}
               failure={gearFailure}
               onSubmit={(gear) => void saveGear(gear)}
-              onCancel={() => setGearEditing(null)}
+              onCancel={() => {
+                setGearEditing(null)
+                setGearFailure(null)
+              }}
             />
-          ) : suggestion ? (
-            <button type="button" className="btn ghost gear-suggest" disabled={gearBusy || busy} onClick={() => void createSuggested()}>
-              {`'${suggestion.name}' 묶음으로 저장하기`}
-            </button>
           ) : null}
         </div>
       ) : null}
