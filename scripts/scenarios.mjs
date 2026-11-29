@@ -3637,6 +3637,8 @@ const scenarios = {
       seed: [
         { nickname: "은하수 사냥꾼", nightDate: addDays(tonight, -1), outcome: "CLEAR", text: "주차장 끝이 가장 어두웠어요", media: [photo(9101), photo(9102)] },
         { nickname: "밤산책", nightDate: addDays(tonight, -6), outcome: "PARTLY", media: [photo(9103), photo(9104), photo(9105)] },
+        { nickname: "새벽별", nightDate: addDays(tonight, -9), outcome: "CLEAR", media: [photo(9106), photo(9107), photo(9108)] },
+        { nickname: "별마루", nightDate: addDays(tonight, -12), outcome: "CLEAR", media: [photo(9109), photo(9110), photo(9111), photo(9112)] },
       ],
     })
     const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
@@ -3674,7 +3676,12 @@ const scenarios = {
     check((await thumbRow.locator(".row-thumb img").count()) === 1, "사진이 있는 명소의 줄 왼쪽에 작은 사진이 있다")
     check((await thumbRow.locator(".row-thumb span").innerText().catch(() => "")).trim().length > 0, "작은 사진 구석에 순위가 남는다")
     const plainRow = rows.filter({ hasText: "고성 미시령 옛길" }).first()
-    check((await plainRow.locator(".row-thumb").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 순위 번호 그대로다")
+    check((await plainRow.locator(".row-thumb").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 순위 번호다")
+    check((await plainRow.locator(".row-rank.row-slot").count()) === 1, "사진이 없는 줄도 같은 크기의 칸에 순위를 둔다")
+    const nameX = async (row) => row.locator(".row-name").evaluate((node) => Math.round(node.getBoundingClientRect().left))
+    const selectedRow = page.locator('.bb .side .rows .row[aria-current="true"]').first()
+    const [xThumb, xPlain, xSelected] = await Promise.all([nameX(thumbRow), nameX(plainRow), nameX(selectedRow)])
+    check(xThumb === xPlain && xPlain === xSelected, `사진이 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
     // 둘 다 주의 사항이 없는 줄이다
     const [thumbH, plainH] = await Promise.all([thumbRow, plainRow].map((row) => row.evaluate((node) => node.getBoundingClientRect().height)))
     check(thumbH <= plainH + 4, `작은 사진이 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
@@ -3687,13 +3694,16 @@ const scenarios = {
       .waitForFunction(() => document.querySelector(".bb .place-view .card-tabs [aria-selected=true]")?.textContent?.includes("사진·후기"), null, { timeout: 5_000 })
       .catch(() => {})
     check((await selectedTab()).startsWith("사진·후기"), "맨 위 사진을 누르면 사진·후기 탭이 열린다")
-    check((await selectedTab()) === "사진·후기 2", `탭 이름에 후기 수가 붙는다 (${await selectedTab()})`)
+    check((await selectedTab()) === "사진·후기", `탭 이름에는 숫자를 붙이지 않는다 (${await selectedTab()})`)
     const cells = page.locator(".bb .place-view .photo-grid .photo-cell")
     await cells.first().waitFor({ timeout: 10_000 }).catch(() => {})
-    check((await cells.count()) === 5, `사진 격자에 이 장소의 사진이 모두 있다 (${await cells.count()})`)
+    check((await cells.count()) === 9, `사진 격자는 아홉 칸까지다 (${await cells.count()})`)
+    check((await cells.nth(8).locator(".photo-more").innerText().catch(() => "")).trim() === "+3", "마지막 칸에 남은 사진 수를 적는다")
     const columns = await page.locator(".bb .place-view .photo-grid").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length).catch(() => 0)
     check(columns === 3, "격자는 3열이다")
-    check((await page.locator(".bb .place-view .place-photos .review").count()) === 2, "격자 아래에 후기 목록이 있다")
+    check((await page.locator(".bb .place-view .place-photos .review").count()) === 4, "격자 아래에 후기 목록이 있다")
+    const listThumb = await page.locator(".bb .place-view .place-photos .review .report-thumb").first().boundingBox()
+    check(listThumb && listThumb.height <= 70, `후기 목록의 사진은 작은 줄이다 (${listThumb?.height})`)
     check(await page.locator(".bb .place-view .place-photos").getByRole("button", { name: "후기 남기기" }).isVisible().catch(() => false), "후기 남기기가 있다")
     check((await page.locator(".bb .place-view .review-card").count()) === 1, "아래의 후기 카드는 그대로 있다")
 
@@ -3701,15 +3711,23 @@ const scenarios = {
     await cells.nth(1).click()
     const sheet = page.locator(".bb .sheet")
     await sheet.locator(".media-view").waitFor({ timeout: 5_000 })
-    check((await sheet.locator(".media-count").innerText()).trim() === "2 / 5", "누른 사진부터 이 장소의 사진 사이를 넘긴다")
+    check((await sheet.locator(".media-count").innerText()).trim() === "2 / 12", "누른 사진부터 이 장소의 사진 사이를 넘긴다")
     await page.keyboard.press("ArrowRight")
     await settle(page, 400)
-    check((await sheet.locator(".media-count").innerText()).trim() === "3 / 5", "다음 사진으로 넘긴다")
+    check((await sheet.locator(".media-count").innerText()).trim() === "3 / 12", "다음 사진으로 넘긴다")
     check((await sheet.locator("figcaption").innerText()).includes("밤산책"), "다른 후기의 사진으로 넘어가면 그 사람의 것으로 적는다")
     await page.goBack()
     await settle(page, 600)
     check((await sheetCount(page)) === 0 && page.url().startsWith(BASE), "뒤로 가기는 큰 사진만 닫는다")
     check((await selectedTab()).startsWith("사진·후기"), "닫으면 사진·후기 탭에 그대로 있다")
+    await cells.nth(8).click()
+    await sheet.locator(".media-view").waitFor({ timeout: 5_000 })
+    check((await sheet.locator(".media-count").innerText()).trim() === "9 / 12", "남은 수 칸을 누르면 그 사진부터 열린다")
+    await page.keyboard.press("ArrowRight")
+    await settle(page, 400)
+    check((await sheet.locator(".media-count").innerText()).trim() === "10 / 12", "격자에 없는 사진으로 이어 넘긴다")
+    await page.goBack()
+    await settle(page, 600)
 
     // 밤을 바꿔도 탭과 받은 요약은 그대로다
     const asked = reports.server.summaryQueries.length

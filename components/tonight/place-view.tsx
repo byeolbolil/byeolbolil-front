@@ -13,7 +13,7 @@ import { placeOnNight } from "@/lib/tonight/week"
 import { HeroCard, type CardTab } from "./hero-card"
 import { MoonIcon } from "./icons"
 import { NightPicker } from "./night-picker"
-import { PlacePhotos, placePhotosLabel } from "./place-photos"
+import { PlacePhotos } from "./place-photos"
 import { ShareButton } from "./share-button"
 import { PlaceReviewCard } from "./spot-reports"
 
@@ -88,7 +88,8 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
   const photosTab =
     reviews && reportState.status !== "failed"
       ? {
-          label: placePhotosLabel(reportState),
+          // 숫자는 붙이지 않는다. 맨 위 배지의 사진 수와 후기 수가 섞여 헷갈린다
+          label: "사진·후기",
           content: (
             <PlacePhotos
               state={reportState}

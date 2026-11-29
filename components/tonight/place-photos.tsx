@@ -17,13 +17,12 @@ interface PlacePhotosProps {
   onOpenProfile: (memberId: number) => void
 }
 
-/** 탭 이름. 후기 수를 붙인다. 받기 전이거나 후기가 없으면 수를 적지 않는다 */
-export function placePhotosLabel(state: PlaceReportsState): string {
-  return state.status === "ready" && state.total > 0 ? `사진·후기 ${state.total}${state.more ? "+" : ""}` : "사진·후기"
-}
+/** 격자에 보이는 사진 수. 넘으면 마지막 칸에 남은 수를 적고, 누르면 큰 사진 보기에서 이어 넘긴다 */
+const GRID_MAX = 9
 
 /**
- * 장소 화면의 사진·후기 탭. 위는 다녀온 사람들의 사진 격자(3열), 아래는 후기 목록이다. 명소가 아닌 자리는 근처 후기를 보여 준다.
+ * 장소 화면의 사진·후기 탭. 위는 다녀온 사람들의 사진 격자(3열, 아홉 칸까지), 아래는 후기 목록이다. 사진은 격자에서 크게 보므로
+ * 후기 목록의 사진은 작은 줄로 줄인다(.place-photos .report-media). 명소가 아닌 자리는 근처 후기를 보여 준다.
  * 사진도 후기도 없으면 첫 사진을 부탁하고 후기 남기기를 둔다.
  */
 export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, onOpenProfile }: PlacePhotosProps) {
@@ -50,18 +49,20 @@ export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, o
     <div className="place-photos">
       {gallery.length > 0 ? (
         <div className="photo-grid" role="list" aria-label="다녀온 사람들의 사진">
-          {gallery.map((item, index) => {
+          {gallery.slice(0, GRID_MAX).map((item, index) => {
             const media = item.report.media[item.mediaIndex]
+            const more = index === GRID_MAX - 1 ? gallery.length - GRID_MAX : 0
             return (
               <button
                 key={`${item.report.reportId}/${media.mediaId}`}
                 type="button"
                 role="listitem"
                 className="photo-cell"
-                aria-label={`${item.report.nickname}님의 사진 크게 보기`}
+                aria-label={more > 0 ? `사진 ${more}장 더 보기` : `${item.report.nickname}님의 사진 크게 보기`}
                 onClick={() => onOpenMedia(gallery, index)}
               >
                 <img src={media.thumbUrl} alt="" loading="lazy" />
+                {more > 0 ? <span className="photo-more">+{more}</span> : null}
               </button>
             )
           })}
