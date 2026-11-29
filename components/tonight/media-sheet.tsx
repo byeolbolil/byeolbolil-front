@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { MediaFailed, mediaApi } from "@/lib/api/media"
 import { FLAG_REASONS, gearDetail, shotText, type FlagReason } from "@/lib/tonight/media"
-import { pastNightName, type SpotReport } from "@/lib/tonight/reports"
+import { reportDateText, type SpotReport } from "@/lib/tonight/reports"
 import { Sheet } from "./sheet"
 
 interface MediaSheetProps {
@@ -64,11 +64,11 @@ export function MediaSheet({
         {media.kind === "VIDEO" ? (
           <video key={media.mediaId} src={media.url} poster={media.thumbUrl} controls autoPlay playsInline loop />
         ) : (
-          <img key={media.mediaId} src={media.url} alt={`${report.nickname}님이 ${pastNightName(report.nightDate, tonight)} 찍은 사진`} />
+          <img key={media.mediaId} src={media.url} alt={`${report.nickname}님이 ${reportDateText(report.nightDate, tonight)} 찍은 사진`} />
         )}
         <figcaption>
           <small>
-            {pastNightName(report.nightDate, tonight)} · {report.nickname}
+            {reportDateText(report.nightDate, tonight)} · {report.nickname}
           </small>
           {gear ? <span className="media-gear">{gear}</span> : null}
           {shot ? <span className="media-shot">{shot}</span> : null}

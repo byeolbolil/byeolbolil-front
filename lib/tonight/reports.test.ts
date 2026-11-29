@@ -5,6 +5,9 @@ import {
   myReportOn,
   pastNightName,
   reportableNights,
+  reportDateText,
+  reviewList,
+  reviewSummary,
   unwrapReports,
   type SpotReports,
 } from "./reports"
@@ -52,6 +55,67 @@ describe("pastNightName", () => {
     expect(pastNightName("2026-11-28", "2026-11-28")).toBe("오늘 밤")
     expect(pastNightName("2026-11-27", "2026-11-28")).toBe("어젯밤")
     expect(pastNightName("2026-11-25", "2026-11-28")).toBe("11/25 (수)")
+  })
+})
+
+describe("reportDateText", () => {
+  it("최근 일주일은 밤의 이름이나 날짜와 요일이다", () => {
+    expect(reportDateText("2026-11-28", "2026-11-28")).toBe("오늘 밤")
+    expect(reportDateText("2026-11-27", "2026-11-28")).toBe("어젯밤")
+    expect(reportDateText("2026-11-22", "2026-11-28")).toBe("11/22 (일)")
+  })
+  it("일주일부터 반년 전까지는 달과 날이다", () => {
+    expect(reportDateText("2026-11-21", "2026-11-28")).toBe("11월 21일")
+    expect(reportDateText("2026-06-02", "2026-11-28")).toBe("6월 2일")
+  })
+  it("반년이 넘으면 해와 달만 적는다", () => {
+    expect(reportDateText("2026-06-01", "2026-11-28")).toBe("2026년 6월")
+    expect(reportDateText("2023-08-12", "2026-11-28")).toBe("2023년 8월")
+  })
+})
+
+describe("reviewSummary", () => {
+  const photo = (mediaId: number, hidden = false) => ({
+    mediaId,
+    kind: "PHOTO" as const,
+    url: `u${mediaId}`,
+    thumbUrl: `t${mediaId}`,
+    contentType: "image/jpeg",
+    width: 1,
+    height: 1,
+    durationSeconds: null,
+    shot: null,
+    gear: null,
+    hidden,
+  })
+  it("최근 후기의 가려지지 않은 작은 사진을 세 장까지 고르고 가장 최근 후기를 준다", () => {
+    const reports: SpotReports = {
+      ...REPORTS,
+      recent: [
+        { ...REPORTS.mine[0], reportId: 9, media: [photo(1), photo(2, true)] },
+        { ...REPORTS.mine[1], reportId: 8, media: [photo(3), photo(4), photo(5)] },
+      ],
+    }
+    const summary = reviewSummary(reports)
+    expect(summary.thumbUrls).toEqual(["t1", "t3", "t4"])
+    expect(summary.latest?.reportId).toBe(9)
+  })
+  it("후기가 없으면 비어 있다", () => {
+    expect(reviewSummary({ ...REPORTS, recent: [] })).toEqual({ thumbUrls: [], latest: null })
+  })
+})
+
+describe("reviewList", () => {
+  it("다녀온 밤이 늦은 것부터이고 내 후기는 내 것으로 바꿔 표시한다", () => {
+    const other = { reportId: 7, nightDate: "2026-11-26", nickname: "나그네", outcome: "PARTLY" as const, conditions: [], text: null, media: [] }
+    const publicMine = { ...REPORTS.mine[0], text: null }
+    const rows = reviewList({ ...REPORTS, recent: [publicMine, other], mine: [{ ...REPORTS.mine[0], text: "내 글" }, REPORTS.mine[1]] })
+    expect(rows.map((row) => [row.report.reportId, row.mine])).toEqual([
+      [3, true],
+      [7, false],
+      [2, true],
+    ])
+    expect(rows[0].report.text).toBe("내 글")
   })
 })
 

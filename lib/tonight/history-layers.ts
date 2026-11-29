@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react"
 
-/** 화면 위에 겹쳐 여는 것. 장소 화면(좁은 화면에서 목록을 덮는다)과 시트 */
-export type Layer = "detail" | "sheet"
+/** 화면 위에 겹쳐 여는 것. 장소 화면(좁은 화면에서 목록을 덮는다), 후기 화면(그 위로 시트가 열린다)과 시트 */
+export type Layer = "detail" | "reviews" | "sheet"
 
 /** 브라우저 기록의 한 칸이 몇 번째 층인지. 층을 열 때 쌓은 칸에만 있다 */
 export function layerDepth(state: unknown): number {

@@ -20,7 +20,7 @@ interface PlaceViewProps {
   /** 오늘 밤부터 7일 */
   dates: readonly string[]
   criteria: Pick<NightQuery, "minClearHours" | "preferBefore">
-  /** 북마크 버튼 */
+  /** 북마크 버튼. 카드 아래 공유 버튼과 한 줄에 둔다 */
   save?: ReactNode
   /** 이 장소의 6주 달력을 연다. 이번 주 너머의 밤을 찾는 곳이라 이번 주 제목 옆과 카드의 달 칸에 둔다 */
   onOpenMoon?: () => void
@@ -32,7 +32,7 @@ interface PlaceViewProps {
   date: string
   /** 날짜 칸으로 밤을 고를 때 */
   onDateChange: (date: string) => void
-  /** 카드 아래에 놓는 다녀온 사람들의 후기. 명소에만 있다 */
+  /** 북마크와 공유 아래에 놓는 후기 카드. 명소에만 있다 */
   reports?: ReactNode
 }
 
@@ -92,8 +92,6 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           place={shown}
           eyebrow={nightName(date, tonight)}
           nightLabel={nightName(date, tonight)}
-          save={save}
-          share={<ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />}
           onOpenMoon={onOpenMoon}
           onOpenGuide={onOpenGuide}
           milkyWayNext={milkyWayNext}
@@ -107,6 +105,11 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
               : "이 밤의 하늘을 살펴보는 중이에요."}
         </p>
       )}
+      {/* 북마크와 공유는 한 줄에 두고, 그 아래에 폭을 다 쓰는 후기 카드를 둔다 */}
+      <div className="place-actions">
+        {save}
+        <ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />
+      </div>
       {reports}
     </div>
   )

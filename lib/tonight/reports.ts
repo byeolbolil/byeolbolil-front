@@ -81,6 +81,20 @@ export function pastNightName(date: string, tonight: string): string {
   return `${shortDate(date)} (${weekdayOf(date).slice(0, 1)})`
 }
 
+/** 이보다 오래된 후기는 날짜 대신 해와 달로 적는다. 한 계절이 지난 밤의 요일은 쓸모가 없다 */
+export const OLD_REPORT_DAYS = 180
+
+/**
+ * 후기 목록의 날짜. 최근 일주일은 "어젯밤"이나 "11/25 (수)", 반년 안은 "8월 3일", 그보다 오래되면 "2023년 8월"이다.
+ */
+export function reportDateText(date: string, tonight: string): string {
+  const diff = daysBetween(date, tonight)
+  const [y, m, d] = date.split("-").map(Number)
+  if (diff < 7) return pastNightName(date, tonight)
+  if (diff < OLD_REPORT_DAYS) return `${m}월 ${d}일`
+  return `${y}년 ${m}월`
+}
+
 /** 그 밤에 내가 남긴 후기 */
 export function myReportOn(reports: SpotReports | null, nightDate: string): SpotReport | null {
   return reports?.mine.find((report) => report.nightDate === nightDate) ?? null
@@ -96,4 +110,31 @@ export function unwrapReports(body: unknown): SpotReports | null {
   const data = (body as { data?: unknown } | null)?.data as Partial<SpotReports> | undefined
   if (!data || !Array.isArray(data.recent) || !Array.isArray(data.mine) || typeof data.counts !== "object") return null
   return data as SpotReports
+}
+
+/** 장소 화면의 후기 카드에 쓰는 것. 최근 후기의 작은 사진 몇 장과 가장 최근 후기 */
+export function reviewSummary(reports: SpotReports, thumbs = 3): { thumbUrls: string[]; latest: SpotReport | null } {
+  const thumbUrls = reports.recent
+    .flatMap((report) => report.media ?? [])
+    .filter((media) => !media.hidden && media.thumbUrl)
+    .slice(0, thumbs)
+    .map((media) => media.thumbUrl)
+  return { thumbUrls, latest: reports.recent[0] ?? null }
+}
+
+/** 후기 목록. 다녀온 밤이 늦은 것부터이고, 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다 */
+export function reviewList(reports: SpotReports): Array<{ report: SpotReport; mine: boolean }> {
+  const mine = new Map(reports.mine.map((report) => [report.reportId, report]))
+  const seen = new Set<number>()
+  const rows: Array<{ report: SpotReport; mine: boolean }> = []
+  for (const report of reports.recent) {
+    seen.add(report.reportId)
+    const own = mine.get(report.reportId)
+    rows.push({ report: own ?? report, mine: own !== undefined })
+  }
+  // 최근 20개에 들지 못한 내 후기도 목록에 넣는다
+  for (const report of reports.mine) if (!seen.has(report.reportId)) rows.push({ report, mine: true })
+  return rows.sort((a, b) =>
+    a.report.nightDate === b.report.nightDate ? b.report.reportId - a.report.reportId : a.report.nightDate < b.report.nightDate ? 1 : -1,
+  )
 }

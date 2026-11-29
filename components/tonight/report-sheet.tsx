@@ -32,6 +32,8 @@ interface ReportSheetProps {
   name: string
   /** 오늘 밤의 날짜 */
   tonight: string
+  /** 후기 화면에서 내 후기를 고치려고 열었으면 그 후기의 밤 */
+  initialNight?: string
   /** 남기거나 지웠을 때. 문구는 앱이 알린다. partial은 후기는 남겼지만 올리지 못한 파일이 있을 때다 */
   onDone: (kind: "saved" | "removed" | "partial", failedUploads?: number) => void
   onFailed: () => void
@@ -49,9 +51,11 @@ let pickSeq = 0
  * 다녀온 밤의 후기를 고르는 시트. 밤, 어땠는지, 현장 사정을 고르고, 원하면 사진과 영상을 세 개까지 붙인다.
  * 사진을 붙이면 장비와 글 칸이 열린다. 그 밤에 이미 남겼으면 고른 것과 붙은 사진이 그대로 보이고 지울 수 있다.
  */
-export function ReportSheet({ spotId, name, tonight, onDone, onFailed, onClose }: ReportSheetProps) {
+export function ReportSheet({ spotId, name, tonight, initialNight, onDone, onFailed, onClose }: ReportSheetProps) {
   const nights = reportableNights(tonight)
-  const [night, setNight] = useState(() => defaultReportNight(tonight, seoulHour()))
+  const [night, setNight] = useState(() =>
+    initialNight && nights.includes(initialNight) ? initialNight : defaultReportNight(tonight, seoulHour()),
+  )
   const [mine, setMine] = useState<SpotReports | null>(null)
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null)
   const [conditions, setConditions] = useState<ReportCondition[]>([])
