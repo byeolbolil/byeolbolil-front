@@ -3,6 +3,8 @@
  * 세 개까지 붙이고 글을 함께 적는다. API는 백엔드 저장소 docs/API.md "관측 후기"에 있다.
  */
 import type { ReportMedia } from "./media"
+import type { Coordinates } from "./settings"
+import { straightKm } from "./spots"
 import { addDays, daysBetween, shortDate, weekdayOf } from "./time"
 
 export type ReportOutcome = "CLEAR" | "PARTLY" | "CLOUDED" | "NO_ACCESS"
@@ -265,4 +267,25 @@ export function unwrapRecent(body: unknown): RecentReports | null {
 export function appendPage<T extends { reportId: number }>(shown: readonly T[], next: readonly T[]): T[] {
   const seen = new Set(shown.map((report) => report.reportId))
   return [...shown, ...next.filter((report) => !seen.has(report.reportId))]
+}
+
+/**
+ * 같은 사람이 같은 밤에 이 거리 안에 남긴 좌표 후기가 있으면, 서버는 새로 만들지 않고 그 후기를 통째로 바꾼다(km).
+ * 백엔드 docs/API.md "좌표에 후기 남기기"
+ */
+export const POINT_MERGE_KM = 1
+
+/**
+ * 좌표 후기를 새로 남기면 서버가 고쳐 쓸 내 후기. 그 밤에 그 자리에서 1km 안에 남긴 내 좌표 후기 중 가장 가까운 것이고,
+ * 없으면 null이다. 내 후기에는 위치를 밝히지 않았어도 좌표가 온다
+ */
+export function mergedPointReport(reports: readonly PlacedReport[], nightDate: string, at: Coordinates): PlacedReport | null {
+  let best: { report: PlacedReport; km: number } | null = null
+  for (const report of reports) {
+    if (!report.mine || report.spotId !== null || report.nightDate !== nightDate) continue
+    if (report.latitude === null || report.longitude === null) continue
+    const km = straightKm(at, { lat: report.latitude, lon: report.longitude })
+    if (km <= POINT_MERGE_KM && (!best || km < best.km)) best = { report, km }
+  }
+  return best?.report ?? null
 }

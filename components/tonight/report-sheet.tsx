@@ -22,6 +22,7 @@ import {
   defaultReportNight,
   hasHiddenMedia,
   isReportableNight,
+  mergedPointReport,
   myReportOn,
   nightOfShot,
   pastNightName,
@@ -62,6 +63,14 @@ interface ReportSheetProps {
   onFailed: (reason?: string) => void
   onClose: () => void
 }
+
+/**
+ * 새 좌표 후기를 열 때 내 후기를 찾을 반경(km). 서버는 위치를 밝히지 않은 후기를 0.02도 칸(가운데까지 1.4km쯤)의 가운데로
+ * 보고 거리를 재므로, 1km 안의 내 후기가 빠지지 않게 그만큼 넓게 묻는다
+ */
+const MINE_LOOKUP_KM = 3
+/** 내 후기를 찾으며 넘겨 볼 근처 후기의 쪽 수. 한 쪽에 20개다 */
+const MINE_LOOKUP_PAGES = 5
 
 /** 사진을 찍은 자리가 이보다 가까우면 옮길지 묻지 않는다(km). 같은 주차장 안에서 몇 걸음 옮기는 것은 묻지 않으려는 정책값이다 */
 const PHOTO_MOVE_MIN_KM = 0.1
@@ -130,9 +139,40 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
   const [movedToPhoto, setMovedToPhoto] = useState(false)
   /** 옮기지 않겠다고 답한 사진의 위치. 같은 사진으로 다시 묻지 않는다 */
   const [keptFor, setKeptFor] = useState<string | null>(null)
+  /** 이 자리 둘레에 남긴 내 좌표 후기. 새로 남기면 서버가 같은 밤 1km 안의 것을 고쳐 쓰므로 미리 찾아 그 후기로 채운다 */
+  const [minePlaced, setMinePlaced] = useState<PlacedReport[]>([])
+  const lookupAt = target.kind === "point" && !editing && position ? `${position.lat.toFixed(4)},${position.lon.toFixed(4)}` : null
+  useEffect(() => {
+    if (!lookupAt) return
+    const [lat, lon] = lookupAt.split(",").map(Number)
+    const controller = new AbortController()
+    void (async () => {
+      const found: PlacedReport[] = []
+      try {
+        for (let page = 0; page < MINE_LOOKUP_PAGES; page += 1) {
+          const result = await reportsApi.nearby({ lat, lon, radiusKm: MINE_LOOKUP_KM }, page, controller.signal)
+          found.push(...result.nearby.filter((report) => report.mine))
+          if (!result.hasNext) break
+        }
+      } catch {
+        // 받지 못하면 찾은 데까지만 본다. 남기면 서버가 고쳐 쓴다
+      }
+      if (!controller.signal.aborted) setMinePlaced(found)
+    })()
+    return () => controller.abort()
+  }, [lookupAt])
+  /** 새로 남기면 서버가 고쳐 쓸 내 후기 */
+  const merging = target.kind === "point" && !editing && position ? mergedPointReport(minePlaced, night, position) : null
+  const ownPlaced = editing ?? merging
   /** 가려진 사진이 붙은 좌표 후기는 위치를 공개할 수 없다(서버가 위치를 거둔다) */
-  const publicLocked = hasHiddenMedia(editing)
+  const publicLocked = hasHiddenMedia(ownPlaced)
   const [locationPublic, setLocationPublic] = useState(() => (publicLocked ? false : (editing?.locationPublic ?? false)))
+  // 고쳐 쓸 후기를 찾으면 그 후기의 공개 여부로 맞춘다
+  useEffect(() => {
+    if (merging) setLocationPublic(hasHiddenMedia(merging) ? false : merging.locationPublic)
+    // 고쳐 쓸 후기가 바뀔 때만 맞춘다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merging?.reportId])
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null)
   const [conditions, setConditions] = useState<ReportCondition[]>([])
   const [text, setText] = useState("")
@@ -169,7 +209,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
       .then(setGearSets)
       .catch(() => {})
   }, [])
-  const existing: SpotReport | null = spotId === null ? editing : myReportOn(mine, night)
+  const existing: SpotReport | null = spotId === null ? ownPlaced : myReportOn(mine, night)
   useEffect(() => {
     setOutcome(existing?.outcome ?? null)
     setConditions(existing?.conditions ?? [])
@@ -368,7 +408,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
     setBusy(true)
     try {
       if (spotId !== null) await reportsApi.remove(spotId, night)
-      else if (editing) await reportsApi.removeById(editing.reportId)
+      else if (ownPlaced) await reportsApi.removeById(ownPlaced.reportId)
       onDone("removed")
     } catch (error) {
       setBusy(false)
@@ -386,7 +426,9 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
               key={date}
               type="button"
               aria-pressed={night === date}
-              data-reported={myReportOn(mine, date) ? "true" : undefined}
+              data-reported={
+                myReportOn(mine, date) || (position && mergedPointReport(minePlaced, date, position)) ? "true" : undefined
+              }
               disabled={nightLocked}
               onClick={() => chooseNight(date)}
             >
@@ -414,6 +456,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onClose }: Repo
           </label>
         </div>
         {nightFromShot ? <p className="hint">사진을 찍은 밤이에요</p> : null}
+        {merging ? <p className="hint merge-note">이 밤 1km 안에 남긴 후기를 고쳐 써요</p> : null}
         {shotNight && shotNight !== night ? (
           <p className="hint shot-night">
             {`사진은 ${pastNightName(shotNight, tonight)}에 찍었어요`}

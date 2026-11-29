@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  areaCellCenter,
   clusterReportSpots,
   clusterTarget,
   isApproximate,
@@ -10,10 +11,12 @@ import {
   type ReportSpot,
 } from "./report-map"
 import { gpsFromExif } from "./media"
+import { straightKm } from "./spots"
 import {
   appendPage,
   canShowOnMap,
   hasHiddenMedia,
+  mergedPointReport,
   reportFailureText,
   reportPlaceLine,
   reportPlaceName,
@@ -52,6 +55,13 @@ describe("지도의 후기 레이어", () => {
     expect(spots).toHaveLength(3)
     expect(spots[0]).toMatchObject({ kind: "point", name: "강릉 안반데기", spotId: 1, count: 2 })
     expect(spots[2]).toMatchObject({ kind: "area", name: "강릉시 왕산면", spotId: null })
+  })
+
+  it("지역 묶음은 서버가 준 자리 대신 그 자리가 든 0.1도 칸의 가운데에 올린다", () => {
+    expect(reportSpotsOf(MAP)[2]).toMatchObject({ lat: 37.55, lon: 128.65 })
+    // 후기 하나뿐인 지역은 서버가 그 후기의 0.02도 칸 가운데를 준다. 칸 경계 바로 안쪽이어도 같은 0.1도 칸이다
+    expect(areaCellCenter({ lat: 37.61, lon: 128.69 })).toEqual({ lat: 37.65, lon: 128.65 })
+    expect(areaCellCenter({ lat: 37.69, lon: 128.71 })).toEqual({ lat: 37.65, lon: 128.75 })
   })
 
   it("줌이 하나 오르면 화면 좌표가 두 배가 된다", () => {
@@ -97,11 +107,22 @@ describe("지도의 후기 레이어", () => {
 
   it("좌표 후기와 지역 묶음은 묶음이 다 들어오는 반경으로 연다", () => {
     expect(clusterTarget({ lat: 37, lon: 127, count: 1, members: [spot(37, 127)] })).toMatchObject({ radiusKm: 5, name: "후기가 있는 곳" })
-    const area = { ...spot(37, 127, 2, { name: "강릉시 왕산면" }), kind: "area" as const }
-    // 지역 묶음은 0.1도 칸 안 어디든 있을 수 있어 반 칸쯤을 더 본다
-    expect(clusterTarget({ lat: 37, lon: 127, count: 2, members: [area] })).toMatchObject({ radiusKm: 6, name: "강릉시 왕산면 근처" })
+    const area = { ...spot(37.05, 127.05, 2, { name: "강릉시 왕산면" }), kind: "area" as const }
+    // 지역 묶음의 후기는 0.1도 칸 가운데에서 가로세로 0.04도 떨어진 모퉁이 칸까지 있을 수 있다(북위 37도에서 5.7km쯤)
+    expect(clusterTarget({ lat: 37.05, lon: 127.05, count: 2, members: [area] })).toMatchObject({ radiusKm: 6, name: "강릉시 왕산면 근처" })
     const wide = clusterTarget({ lat: 37, lon: 127, count: 2, members: [spot(37, 127), spot(37.1, 127)] })
     expect(wide?.radiusKm).toBe(12)
+  })
+
+  it("반대쪽 모퉁이 칸의 후기 둘이 든 지역 묶음도 반경 안에 다 들어온다", () => {
+    // 서버의 평균(37.55, 128.65)에서 각 후기의 0.02도 칸 가운데까지는 5.7km쯤이고, 칸 가운데로 옮겨도 그대로다
+    const [area] = reportSpotsOf({ points: [], areas: [{ areaName: "강릉시 왕산면", latitude: 37.55, longitude: 128.65, count: 2 }] })
+    const target = clusterTarget({ lat: area.lat, lon: area.lon, count: 2, members: [area] })
+    const corners = [
+      { lat: 37.51, lon: 128.61 },
+      { lat: 37.59, lon: 128.69 },
+    ]
+    for (const corner of corners) expect(straightKm(target!, corner)).toBeLessThanOrEqual(target!.radiusKm!)
   })
 
   it("30km보다 넓게 퍼진 묶음은 열지 않고 지도를 당긴다", () => {
@@ -158,6 +179,20 @@ describe("자리가 있는 후기", () => {
     expect(unwrapNearby({ data: { nearby: [] } })).toBeNull()
     expect(unwrapRecent({ data: { reports: [], page: 0, hasNext: false } })?.reports).toEqual([])
     expect(unwrapRecent({ data: {} })).toBeNull()
+  })
+
+  it("같은 밤 1km 안에 남긴 내 좌표 후기 중 가장 가까운 것을 서버가 고쳐 쓸 후기로 본다", () => {
+    const at = { lat: 37.6, lon: 128.7 }
+    const near = placed({ reportId: 2, mine: true, latitude: 37.605, longitude: 128.7 })
+    const nearer = placed({ reportId: 3, mine: true, latitude: 37.602, longitude: 128.7 })
+    const far = placed({ reportId: 4, mine: true, latitude: 37.61, longitude: 128.7 })
+    const theirs = placed({ reportId: 5, mine: false, latitude: 37.6, longitude: 128.7 })
+    const otherNight = placed({ reportId: 6, mine: true, nightDate: "2026-11-26", latitude: 37.6, longitude: 128.7 })
+    const spotReport = placed({ reportId: 7, mine: true, spotId: 1, latitude: 37.6, longitude: 128.7 })
+    expect(mergedPointReport([near, nearer, far, theirs, otherNight, spotReport], "2026-11-27", at)?.reportId).toBe(3)
+    // 0.009도는 1km 남짓이라 고쳐 쓰지 않는다
+    expect(mergedPointReport([placed({ mine: true, latitude: 37.609, longitude: 128.7 })], "2026-11-27", at)).toBeNull()
+    expect(mergedPointReport([theirs, otherNight], "2026-11-27", at)).toBeNull()
   })
 
   it("다음 쪽을 이을 때 앞 쪽과 겹친 후기는 한 번만 둔다", () => {
