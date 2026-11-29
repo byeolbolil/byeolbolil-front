@@ -627,7 +627,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       askLogin({ kind: "pointReport", lat: point.lat, lon: point.lon, name: point.name })
       return
     }
-    setReportTarget({ kind: "point", ...point })
+    // 로그인 뒤에 이어서 열 때는 미뤄 둔 일(`kind: "pointReport"`)이 그대로 넘어오므로, 펼치지 않고 필요한 것만 옮긴다
+    setReportTarget({ kind: "point", lat: point.lat, lon: point.lon, name: point.name, editing: point.editing })
     showSheet("report")
   }
   /** 근처나 전국 목록의 내 후기를 고친다. 명소 후기는 그 명소의 시트로, 좌표 후기는 좌표 후기 시트로 연다 */
