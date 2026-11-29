@@ -9,7 +9,6 @@ import {
   conditionsText,
   hiddenReviewCount,
   outcomeLabel,
-  reportDateText,
   reportPlaceLine,
   reviewList,
   type PlacedReport,
@@ -17,8 +16,8 @@ import {
 } from "@/lib/tonight/reports"
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
-import { CameraIcon, ChevronIcon } from "./icons"
-import { ReviewAuthor } from "./review-author"
+import { CameraIcon, ChevronIcon, PencilIcon, TrashIcon } from "./icons"
+import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
 /** 후기 화면의 범위. 이 근처는 그 장소와 반경 안의 후기, 전국은 최근에 올라온 순서다 */
@@ -47,7 +46,7 @@ interface ReviewsScreenProps {
   onClose: () => void
 }
 
-/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 날짜다. 닉네임을 누르면 프로필이 열린다 */
+/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다 */
 function ReviewItem({
   report,
   mine,
@@ -80,8 +79,8 @@ function ReviewItem({
     <li className="review" data-outcome={report.outcome} data-mine={mine ? "true" : undefined}>
       <div className="review-who">
         <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
-        <small className="review-date">{reportDateText(report.nightDate, tonight)}</small>
       </div>
+      <ReviewWhen report={report} tonight={tonight} />
       {place ? <span className="review-place">{place}</span> : null}
       <span className="review-outcome">{outcomeLabel(report.outcome)}</span>
       {conditions ? <span className="report-conditions">{conditions}</span> : null}
@@ -92,28 +91,31 @@ function ReviewItem({
         <div className="review-actions">
           {confirming ? (
             <>
-              <span className="review-confirm">지울까요?</span>
-              <button type="button" className="btn danger" disabled={removing} onClick={onRemove}>
-                {removing ? "지우는 중" : "지우기"}
+              <span className="review-confirm">삭제할까요?</span>
+              <button type="button" className="btn tool danger" disabled={removing} onClick={onRemove}>
+                <TrashIcon />
+                {removing ? "삭제하는 중" : "삭제"}
               </button>
-              <button type="button" className="btn ghost" disabled={removing} onClick={() => setConfirming(false)}>
-                그만두기
+              <button type="button" className="btn tool" disabled={removing} onClick={() => setConfirming(false)}>
+                취소
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="btn ghost" onClick={onEdit}>
-                고치기
+              <button type="button" className="btn tool" onClick={onEdit}>
+                <PencilIcon />
+                수정
               </button>
-              <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>
-                지우기
+              <button type="button" className="btn tool danger" onClick={() => setConfirming(true)}>
+                <TrashIcon />
+                삭제
               </button>
             </>
           )}
         </div>
       ) : onShowOnMap ? (
         <div className="review-actions">
-          <button type="button" className="btn ghost" onClick={onShowOnMap}>
+          <button type="button" className="btn tool" onClick={onShowOnMap}>
             위치 보기
           </button>
         </div>

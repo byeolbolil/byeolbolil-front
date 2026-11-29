@@ -2,6 +2,7 @@
 
 import { moonLitPath } from "@/lib/tonight/moon"
 import { MOON_SHAPES, isMoonStage, moonLabel, type MoonStage } from "@/lib/tonight/profile"
+import { reportWhen, type SpotReport } from "@/lib/tonight/reports"
 
 const RADIUS = 9
 
@@ -51,5 +52,18 @@ export function ReviewAuthor({ nickname, moon, memberId, onOpenProfile }: Review
     <button type="button" className="review-author" onClick={() => onOpenProfile(memberId)}>
       {body}
     </button>
+  )
+}
+
+/**
+ * 후기의 다녀온 밤과 올린 날. 닉네임 아래 한 줄이다. 한참 지나 올린 후기만 올린 날이 붙는다("2023년 8월 밤 · 11월 30일에 올림")
+ */
+export function ReviewWhen({ report, tonight }: { report: Pick<SpotReport, "nightDate" | "createdAt">; tonight: string }) {
+  const { night, posted } = reportWhen(report, tonight)
+  return (
+    <span className="review-when">
+      <small className="review-date">{night}</small>
+      {posted ? <small className="review-posted">{posted}</small> : null}
+    </span>
   )
 }

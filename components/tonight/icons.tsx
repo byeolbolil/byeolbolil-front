@@ -171,6 +171,23 @@ export function PencilIcon() {
 }
 
 /** 책갈피. 내 장소를 뜻한다. 저장한 곳은 속을 채운다 */
+export function TrashIcon() {
+  return (
+    <svg {...STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" />
+    </svg>
+  )
+}
+
+/** 큰 사진 보기의 앞뒤 화살표. 오른쪽(다음)을 가리키고, 앞은 돌려서 쓴다 */
+export function ArrowIcon() {
+  return (
+    <svg {...STROKE} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  )
+}
+
 export function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
     <svg {...STROKE} strokeLinejoin="round" fill={filled ? "currentColor" : "none"}>

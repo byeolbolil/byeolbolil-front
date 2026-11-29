@@ -77,10 +77,30 @@ export const mediaApi = {
     }
   },
 
-  /** 저장소에 바로 올린다. 서명에 형식과 크기가 들어 있어 Content-Type 하나만 붙인다. 로그인 쿠키는 보내지 않는다 */
-  async put(url: string, blob: Blob, contentType: string): Promise<void> {
-    const response = await fetch(url, { method: 'PUT', body: blob, headers: { 'Content-Type': contentType } });
-    if (!response.ok) throw new MediaFailed(response.status, '');
+  /**
+   * 저장소에 바로 올린다. 서명에 형식과 크기가 들어 있어 Content-Type 하나만 붙인다. 로그인 쿠키는 보내지 않는다.
+   * 올라간 정도를 알 수 있게 XHR로 보낸다. `onProgress`는 0에서 1 사이의 값을 받는다
+   */
+  put(url: string, blob: Blob, contentType: string, onProgress?: (fraction: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url);
+      xhr.setRequestHeader('Content-Type', contentType);
+      if (onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+        };
+      }
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(1);
+          resolve();
+        } else reject(new MediaFailed(xhr.status, ''));
+      };
+      xhr.onerror = () => reject(new MediaFailed(0, ''));
+      xhr.onabort = () => reject(new MediaFailed(0, ''));
+      xhr.send(blob);
+    });
   },
 
   async complete(mediaId: number): Promise<ReportMedia> {
@@ -115,6 +135,7 @@ export const mediaApi = {
   /**
    * 준비한 파일 하나를 후기에 붙인다. 주소를 받고, 두 파일을 올리고, 완료를 알린다.
    * 중간에 실패하면 받은 자리를 지워 후기의 세 칸을 비워 둔다.
+   * `onProgress`는 두 파일을 합친 크기로 올라간 정도(0~1)를 받는다. 완료를 알리기 전에 1이 된다
    */
   async attach(
     target: MediaTarget,
@@ -129,6 +150,7 @@ export const mediaApi = {
       shot: ShotInfo | null;
     },
     gearSetId: number | null,
+    onProgress?: (fraction: number) => void,
   ): Promise<ReportMedia> {
     const upload = await mediaApi.createUpload(target, {
       kind: file.kind,
@@ -142,8 +164,11 @@ export const mediaApi = {
       ...(gearSetId !== null ? { gearSetId } : {}),
     });
     try {
-      await mediaApi.put(upload.uploadUrl, file.main, upload.contentType);
-      await mediaApi.put(upload.thumbUploadUrl, file.thumb, 'image/jpeg');
+      const total = file.main.size + file.thumb.size || 1;
+      await mediaApi.put(upload.uploadUrl, file.main, upload.contentType, (part) => onProgress?.((part * file.main.size) / total));
+      await mediaApi.put(upload.thumbUploadUrl, file.thumb, 'image/jpeg', (part) =>
+        onProgress?.((file.main.size + part * file.thumb.size) / total),
+      );
       return await mediaApi.complete(upload.mediaId);
     } catch (error) {
       await mediaApi.remove(upload.mediaId).catch(() => {});

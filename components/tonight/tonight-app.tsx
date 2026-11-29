@@ -374,6 +374,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 장소 화면과 시트는 열 때 브라우저 기록을 한 칸씩 쌓는다. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 맨 위의 것을 닫는다.
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
+    // 후기의 사진을 올리는 동안은 뒤로 가기로 시트를 닫지 않는다. 닫으면 올리던 것이 끊긴다
+    if (layer === "sheet" && reportBusy.current) return false
     if (layer === "panel") {
       const panel = panelBack.current
       panelBack.current = null
@@ -386,6 +388,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     else if (layer === "reviews") setReviewsTarget(null)
     else leaveDetail(true)
   })
+  /** 후기 시트가 남기거나 올리는 중인지 */
+  const reportBusy = useRef(false)
   /** 시트 위에 떠 있는 패널과 그 패널을 닫을 함수. 패널은 한 번에 하나만 뜬다 */
   const panelBack = useRef<{ token: number; onBack: () => void } | null>(null)
   const panelSeq = useRef(0)
@@ -909,6 +913,31 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     // 이전 탭에서 내려 둔 스크롤이 남으면 새 화면의 중간부터 보인다
     scrollPanelTo(0)
   }
+  /**
+   * 머리의 로고. 열린 층(장소 화면, 후기 화면, 프로필, 시트, 패널)을 모두 닫고 목록의 맨 위로 간다. 좁은 화면의 지도 탭이면
+   * 목록 탭으로 간다. 쌓아 둔 기록 칸은 되돌려서, 그 뒤의 뒤로 가기가 닫은 층을 다시 열지 않고 사이트에 들어오기 전으로 간다.
+   * 보던 밤은 그대로 둔다
+   */
+  const goHome = () => {
+    cancelOpening()
+    const steps = layers.closeAll()
+    // 주소로 들어와 띄운 장소는 기록 칸이 없어 위에서 닫히지 않는다
+    leaveDetail(false)
+    setMediaView(null)
+    setPick(null)
+    setPeekKey(null)
+    setChosenTab("tonight")
+    setReportFocus(null)
+    // 넓은 화면은 카드와 후보 목록이 따로 스크롤된다. 둘 다 맨 위로 올린다
+    const toTop = () => {
+      scrollPanelTo(0)
+      for (const node of document.querySelectorAll<HTMLElement>(".bb .panel, .bb .panel > .view")) node.scrollTop = 0
+    }
+    toTop()
+    // 기록 칸을 되돌리면 브라우저가 그 칸의 스크롤을 되살린다. 그 뒤에 다시 맨 위로 간다
+    if (steps > 0) window.addEventListener("popstate", () => requestAnimationFrame(toTop), { once: true })
+    else requestAnimationFrame(toTop)
+  }
   const openSettings = useCallback(() => showSheet("settings"), [showSheet])
   const openOrigin = useCallback(() => showSheet("origin"), [showSheet])
   const openSources = useCallback(() => showSheet("sources"), [showSheet])
@@ -1145,6 +1174,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                 <SpotReports
                   spotId={shownPlace.spotId}
                   revision={reportRevision}
+                  tonight={tonightDate}
                   onOpen={() => {
                     if (shownPlace.spotId !== undefined) {
                       openReviews({ spotId: shownPlace.spotId, name: shownPlace.name, lat: shownPlace.latitude, lon: shownPlace.longitude })
@@ -1156,6 +1186,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                   lat={shownPlace.latitude}
                   lon={shownPlace.longitude}
                   revision={reportRevision}
+                  tonight={tonightDate}
                   onOpen={() => openReviews({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name })}
                 />
               )
@@ -1214,7 +1245,19 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     <div className="bb">
       <header className="top">
         <div className="brand">
-          <img src="/icons/wordmark.svg" alt="별볼일" width={86} height={30} />
+          {/* 새 창으로 열거나 주소를 복사할 수 있게 링크로 두고, 누르면 다시 받지 않고 화면 안에서 처음으로 돌아간다 */}
+          <a
+            href="/"
+            className="home-link"
+            aria-label="처음으로"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+              event.preventDefault()
+              goHome()
+            }}
+          >
+            <img src="/icons/wordmark.svg" alt="" width={86} height={30} />
+          </a>
           <span className="slogan">오늘 밤, 별 볼 일 있나요?</span>
         </div>
         <button type="button" className="where" title="출발 위치 바꾸기" onClick={openOrigin}>
@@ -1453,7 +1496,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               if (kind === "partial") {
                 toast({
                   title: "후기를 남겼어요",
-                  description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 다시 열어 붙여 주세요.`,
+                  description: `사진이나 영상 ${failedUploads}개는 올리지 못했어요. 수정에서 다시 붙여 주세요.`,
                   variant: "destructive",
                 })
                 return
@@ -1463,6 +1506,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onFailed={(reason) =>
               toast({ title: "후기를 남기지 못했어요", description: reason ?? "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
             }
+            onBusyChange={(busy) => {
+              reportBusy.current = busy
+            }}
             onClose={closeSheet}
           />
         </PanelLayerContext.Provider>

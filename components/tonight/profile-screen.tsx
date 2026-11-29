@@ -1,10 +1,10 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { conditionsText, outcomeLabel, reportDateText, type SpotReport } from "@/lib/tonight/reports"
+import { conditionsText, outcomeLabel, type SpotReport } from "@/lib/tonight/reports"
 import { useMemberProfile } from "@/lib/tonight/use-member-profile"
 import { ChevronIcon } from "./icons"
-import { MoonBadge } from "./review-author"
+import { MoonBadge, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
 interface ProfileScreenProps {
@@ -46,8 +46,8 @@ function ProfileReview({
         ) : (
           <b className="review-name">지도에서 고른 곳</b>
         )}
-        <small className="review-date">{reportDateText(report.nightDate, tonight)}</small>
       </div>
+      <ReviewWhen report={report} tonight={tonight} />
       <span className="review-outcome">{outcomeLabel(report.outcome)}</span>
       {conditions ? <span className="report-conditions">{conditions}</span> : null}
       {media.length > 0 ? <ReportMediaRow report={{ ...report, media }} onOpen={onOpenMedia} /> : null}
