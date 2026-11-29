@@ -379,6 +379,113 @@ function photoTakenAt(taken) {
 }
 
 /**
+ * 갤럭시처럼 짠 작은 DNG. IFD0은 무손실 JPEG(SOF3) RAW 데이터 자리이고 방향은 6(시계 방향 90도)이다. SubIFD에 별 사진을
+ * 압축 7 미리보기로 넣는다. 별 사진 자체의 EXIF(SONY 기종, 강릉 위치)는 그대로 두고, RAW의 EXIF에는 다른 기종과 위치,
+ * 찍은 시각을 넣어 어느 쪽에서 읽었는지 가린다. 실제 갤럭시 S23 Ultra DNG(raw.pixls.us 표본)의 짜임을 따랐다.
+ * `broken`이면 미리보기 없이 RAW 데이터만 있다.
+ * @param {{ taken: string, broken?: boolean }} options taken은 "2026:11:20 23:10:00"
+ */
+function galaxyDng({ taken, broken = false }) {
+  const bytes = []
+  const u16 = (value) => bytes.push(value & 0xff, value >> 8)
+  const u32 = (value) => bytes.push(value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, value >>> 24)
+  const align = () => bytes.length % 2 && bytes.push(0)
+  const put = (data) => {
+    align()
+    const at = bytes.length
+    for (const byte of data) bytes.push(byte)
+    return at
+  }
+  const encode = (type, value) => {
+    if (type === 2) return { count: value.length + 1, data: [...Buffer.from(`${value}\0`, "latin1")] }
+    if (type === 1) return { count: value.length, data: value }
+    const out = []
+    for (const n of value) {
+      if (type === 3) out.push(n & 0xff, n >> 8)
+      else out.push(n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, n >>> 24)
+    }
+    return { count: type === 5 ? value.length / 2 : value.length, data: out }
+  }
+  /** IFD를 쓰고 그 자리를 준다. 4바이트를 넘는 값은 IFD 바로 뒤에 둔다 */
+  const ifd = (fields) => {
+    align()
+    const start = bytes.length
+    const sorted = [...fields].sort((a, b) => a[0] - b[0])
+    const overflowAt = start + 2 + sorted.length * 12 + 4
+    const overflow = []
+    u16(sorted.length)
+    for (const [tag, type, value] of sorted) {
+      const { count, data } = encode(type, value)
+      u16(tag)
+      u16(type)
+      u32(count)
+      if (data.length <= 4) bytes.push(...[...data, 0, 0, 0, 0].slice(0, 4))
+      else {
+        u32(overflowAt + overflow.length)
+        overflow.push(...data)
+        if (overflow.length % 2) overflow.push(0)
+      }
+    }
+    u32(0)
+    bytes.push(...overflow)
+    return start
+  }
+  bytes.push(0x49, 0x49, 42, 0, 0, 0, 0, 0)
+  // 무손실 JPEG 머리만 있는 RAW 데이터 자리. 브라우저가 풀지 못하므로 미리보기로 고르면 안 된다
+  const rawData = [0xff, 0xd8, 0xff, 0xc3, 0, 11, 12, 0x07, 0xd0, 0x0b, 0xb8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 8, 1, 1, 0, 1, 0, 0, 0x12, 0x34, 0xff, 0xd9]
+  const rawAt = put(rawData)
+  const previewAt = broken ? 0 : put(STAR_PHOTO)
+  const sub = broken
+    ? null
+    : ifd([
+        [0x00fe, 4, [1]],
+        [0x0100, 4, [3000]],
+        [0x0101, 4, [2000]],
+        [0x0102, 3, [8, 8, 8]],
+        [0x0103, 3, [7]],
+        [0x0106, 3, [6]],
+        [0x0111, 4, [previewAt]],
+        [0x0115, 3, [3]],
+        [0x0117, 4, [STAR_PHOTO.length]],
+      ])
+  const exif = ifd([
+    [0x829a, 5, [1, 8]],
+    [0x829d, 5, [18, 10]],
+    [0x8827, 3, [800]],
+    [0x9003, 2, taken],
+    [0x920a, 5, [63, 10]],
+  ])
+  // 동해 쪽 37.7, 128.6. 미리보기 속 별 사진의 위치(37.6167, 128.7333)와 다르다
+  const gps = ifd([
+    [0x0000, 1, [2, 2, 0, 0]],
+    [0x0001, 2, "N"],
+    [0x0002, 5, [37, 1, 42, 1, 0, 1]],
+    [0x0003, 2, "E"],
+    [0x0004, 5, [128, 1, 36, 1, 0, 1]],
+  ])
+  const ifd0 = ifd([
+    [0x00fe, 4, [0]],
+    [0x0100, 4, [3000]],
+    [0x0101, 4, [2000]],
+    [0x0103, 3, [7]],
+    [0x0106, 3, [34892]],
+    [0x010f, 2, "samsung"],
+    [0x0110, 2, "Galaxy S23 Ultra"],
+    [0x0111, 4, [rawAt]],
+    [0x0112, 3, [6]],
+    [0x0115, 3, [3]],
+    [0x0117, 4, [rawData.length]],
+    ...(sub ? [[0x014a, 4, [sub]]] : []),
+    [0x8769, 4, [exif]],
+    [0x8825, 4, [gps]],
+    [0xc612, 1, [1, 4, 0, 0]],
+  ])
+  const out = Buffer.from(bytes)
+  out.writeUInt32LE(ifd0, 4)
+  return out
+}
+
+/**
  * 시나리오에 쓸 짧은 MP4를 브라우저에서 녹화한다. 이 저장소에는 영상 변환기가 없고, 녹화한 영상은 그 브라우저에서
  * 재생된다는 것이 보장된다. 길이를 적지 않는 녹화본이라 앱이 끝으로 넘겨 길이를 읽는 길도 함께 밟는다.
  * 휴대폰 영상처럼 moov/udta에 촬영 위치(©xyz)를 넣어 둔다. 조각난 MP4(moof)는 데이터 위치를 moof에서 세므로 moov가
@@ -2533,6 +2640,84 @@ const scenarios = {
     check(await outside.isVisible().catch(() => false), "한국 밖이라 남기지 못하면 그 까닭을 알린다")
     const unexpected = errors.filter((message) => !/status of 400/.test(message))
     check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 갤럭시 DNG를 그대로 고른다. 브라우저는 RAW를 풀지 못하므로 안에 든 미리보기 JPEG를 꺼내 RAW의 방향대로 세워 올린다.
+   * 촬영 정보, 찍은 밤, 촬영 위치는 미리보기가 아니라 원본 RAW의 EXIF에서 읽는다. 올라간 JPEG에는 위치 정보가 없다.
+   * 미리보기가 없는 RAW는 짧게 올릴 수 없다고만 알린다.
+   */
+  async reportRawPhoto(browser, kind) {
+    const tonight = tapeTonight()
+    const shotNight = addDays(tonight, -3)
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({ origin: BASE, nickname: "별지기" })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+        await fakePickApis(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await pickOnMap(page, context, kind)
+    await page.locator(".bb .pickcard .pick-reviews").click()
+    const screen = page.locator(".bb .reviews")
+    await screen.getByRole("button", { name: "후기 남기기" }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
+    const picker = sheet.getByLabel("사진이나 영상 고르기")
+    const accept = (await picker.getAttribute("accept").catch(() => "")) ?? ""
+    check(accept.includes(".dng") && accept.includes("image/x-adobe-dng"), `파일 고르기가 DNG를 받는다 (${accept})`)
+    const taken = (time) => `${shotNight.replaceAll("-", ":")} ${time}`
+    await picker.setInputFiles([
+      { name: "20261127_231000.dng", mimeType: "image/x-adobe-dng", buffer: galaxyDng({ taken: taken("23:10:00") }) },
+      { name: "20261127_231500.dng", mimeType: "image/x-adobe-dng", buffer: galaxyDng({ taken: taken("23:15:00"), broken: true }) },
+    ])
+    await page
+      .waitForFunction(() => document.querySelectorAll('.bb .sheet .media-pick li[data-status="preparing"]').length === 0, null, { timeout: 20_000 })
+      .catch(() => {})
+    const shot = await sheet.locator(".media-shot").first().innerText({ timeout: 3_000 }).catch(() => "")
+    check(
+      shot.includes("Galaxy S23 Ultra") && shot.includes("6.3mm") && shot.includes("f/1.8") && shot.includes("1/8초") && shot.includes("ISO 800"),
+      `DNG의 촬영 정보를 원본 RAW에서 읽어 보여 준다 (${shot})`,
+    )
+    const badItem = sheet.locator('.media-pick li[data-status="problem"]')
+    const bad = await badItem.first().innerText({ timeout: 3_000 }).catch(() => "")
+    check((await badItem.count()) === 1 && bad.includes("이 파일은 올릴 수 없어요."), `미리보기가 없는 RAW는 올릴 수 없다고만 알린다 (${bad})`)
+    await badItem.getByRole("button", { name: "빼기" }).click({ timeout: 3_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .night-date")?.dataset.pressed === "true", null, { timeout: 5_000 }).catch(() => {})
+    check((await sheet.getByLabel("다른 날 고르기").inputValue({ timeout: 3_000 }).catch(() => "")) === shotNight, "DNG를 찍은 밤으로 미리 채운다")
+    const move = sheet.locator(".photo-place").getByRole("button", { name: "그 자리로 옮기기" })
+    await move.waitFor({ timeout: 10_000 }).catch(() => {})
+    check(await move.isVisible().catch(() => false), "DNG의 촬영 위치로 옮길지 묻는다")
+    await move.click({ timeout: 3_000 }).catch(() => {})
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByRole("button", { name: "남기기", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
+    const post = reports.server.posts[0]
+    check(
+      Math.abs((post?.latitude ?? 0) - 37.7) < 0.001 && Math.abs((post?.longitude ?? 0) - 128.6) < 0.001 && post?.nightDate === shotNight,
+      `미리보기 속 위치가 아니라 원본 RAW의 위치와 밤으로 남긴다 ${JSON.stringify(post)}`,
+    )
+    const create = reports.server.creates[0]
+    check(
+      reports.server.creates.length === 1 && create?.kind === "PHOTO" && create?.contentType === "image/jpeg" && create?.width === 1365 && create?.height === 2048,
+      `미리보기를 RAW의 방향대로 세워 긴 변 2048px JPEG로 올린다 ${JSON.stringify(create && { ...create, shot: undefined })}`,
+    )
+    check(create?.shot?.camera === "samsung Galaxy S23 Ultra" && create?.shot?.iso === 800, `촬영 정보는 RAW의 것을 남긴다 ${JSON.stringify(create?.shot)}`)
+    check(create && !/latitude|location|GPS/i.test(JSON.stringify(create)), "사진의 위치는 업로드 요청에 싣지 않는다")
+    const stored = [...reports.server.objects.entries()]
+    const main = stored.find(([key]) => /\d+\.jpg$/.test(key))?.[1]
+    const thumb = stored.find(([key]) => key.endsWith("-s.jpg"))?.[1]
+    const mainSize = main ? jpegSize(main.body) : null
+    const thumbSize = thumb ? jpegSize(thumb.body) : null
+    check(mainSize?.width === 1365 && mainSize?.height === 2048, `올라간 사진이 세로로 선 1365x2048이다 ${JSON.stringify(mainSize)}`)
+    check(main && !hasExif(main.body), "올라간 JPEG에는 위치 정보를 포함한 EXIF가 없다")
+    check(main && main.body[0] === 0xff && main.body[1] === 0xd8 && !main.body.includes(Buffer.from("II*\0", "latin1")), "원본 RAW가 아니라 다시 저장한 JPEG를 올린다")
+    check(thumbSize?.width === 320 && thumbSize?.height === 480, `작은 사진도 세워서 긴 변 480px이다 ${JSON.stringify(thumbSize)}`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
 
