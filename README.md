@@ -68,6 +68,7 @@ pnpm build        # 빌드. 타입 검사를 함께 한다
 pnpm start        # 빌드한 것을 실행. 서비스 워커는 여기서만 등록된다
 pnpm test         # 단위 테스트 (vitest)
 pnpm typecheck    # tsc --noEmit
+pnpm lint:css     # 화면 CSS가 디자인 토큰만 쓰는지 검사 (stylelint)
 pnpm walkthrough  # 브라우저로 화면 흐름을 따라가며 점검 (개발 서버가 떠 있어야 한다)
 pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않는지 점검 (개발 서버가 떠 있어야 한다)
 ```
@@ -99,7 +100,8 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 가볼 만한 곳이 여럿인 밤에 `--record`를 붙여 실제 백엔드로 다시 녹화하고 녹화본을 함께 커밋한다. 백엔드의 응답 모양이
 바뀌었을 때도 다시 녹화한다. 녹화본은 주소가 같은 요청만 알아보므로, 응답 모양이 바뀐 것은 스스로 알아채지 못한다.
 
-화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
+화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm lint:css`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
+글자 크기, 간격, 모서리, 그림자, 색은 [`docs/DESIGN.md`](docs/DESIGN.md)의 토큰으로만 쓴다.
 새 상호작용을 만들거나 화면 사이의 버그를 고치면, 그 흐름을 따라 하는 시나리오를 `scripts/scenarios.mjs`에 더한다.
 고친 버그의 시나리오는 고치기 전의 코드에서 실패하는지 한 번 확인한다.
 

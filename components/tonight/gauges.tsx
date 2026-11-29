@@ -202,7 +202,7 @@ export function DarknessScale({ skyBrightness, skyClass }: { skyBrightness?: num
           <i
             key={value}
             data-here={value === skyClass ? "1" : undefined}
-            style={{ background: `color-mix(in oklch, oklch(0.9 0.11 80) ${index * 20 + 6}%, oklch(0.3 0.09 275))` }}
+            style={{ background: `color-mix(in oklch, var(--star) ${index * 20 + 6}%, var(--night-3))` }}
           />
         ))}
         {skyBrightness === undefined ? null : (
