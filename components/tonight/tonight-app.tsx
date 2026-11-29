@@ -20,7 +20,7 @@ import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
-import { useHistoryLayers } from "@/lib/tonight/history-layers"
+import { layerDepth, useHistoryLayers } from "@/lib/tonight/history-layers"
 import type { Entry } from "@/lib/tonight/share-url"
 import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
@@ -53,7 +53,7 @@ import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
-import { SpotReports } from "./spot-reports"
+import { PointReports, SpotReports } from "./spot-reports"
 import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
 import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
@@ -98,6 +98,24 @@ interface Resume {
 }
 /** 좁은 화면에서 목록과 지도 가운데 무엇을 보는지. 넓은 화면에서는 지도가 늘 왼쪽에 있어 늘 목록이다 */
 type Tab = "tonight" | "map"
+
+/**
+ * 장소 화면에 띄운 장소. 새로 고쳐도 같은 장소를 같은 모습으로 다시 띄우려고 sessionStorage에 남긴다.
+ * 장소 화면은 주소를 바꾸지 않고 메모리에만 있어서, 새로 고치면 그 밤의 1위 명소가 대신 떴다.
+ * 장소 화면을 연 기록 칸에서 새로 고칠 때만 되살린다. 그 칸은 새로 고쳐도 브라우저가 들고 있어 뒤로 가기가 그대로 장소 화면을 닫는다
+ */
+const DETAIL_KEY = "bb.detail"
+/** 이보다 오래 지난 장소 화면은 되살리지 않는다. 그사이 밤이 바뀌었을 수 있다 */
+const DETAIL_TTL_MS = 6 * 60 * 60 * 1000
+interface StoredDetail {
+  /** 장소 화면을 열기 전에 보던 탭. 뒤로 가면 이리로 돌아간다 */
+  from: Tab | null
+  date: string | null
+  detailKey: string
+  detailSpotId: number | null
+  snapshot: NightPlace
+  savedAt: number
+}
 
 /** 저장하는 좌표의 자릿수. 소수 다섯째 자리는 약 1m다 */
 const roundPosition = (value: number) => Math.round(value * 1e5) / 1e5
@@ -245,6 +263,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       // 저장소를 쓸 수 없으면 계정 메뉴에서 바꾸면 된다
     }
   }, [])
+  /** 소셜 로그인에서 돌아와 떠나기 전의 화면을 되살렸는지. 그때는 새로 고치기 전의 장소 화면을 되살리지 않는다 */
+  const resumedFromLogin = useRef(false)
   // 소셜 로그인에서 돌아왔으면 떠나기 전의 화면으로 되돌린다
   useEffect(() => {
     let saved: Resume | null = null
@@ -256,6 +276,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       saved = null
     }
     if (!saved) return
+    resumedFromLogin.current = true
     setChosenTab(saved.tab === "map" ? "map" : "tonight")
     setSelectedDate(saved.date)
     setDetailKey(saved.detailKey)
@@ -363,6 +384,50 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     openingTicket.current += 1
     setOpeningReport(null)
   }
+  // 장소 화면을 연 칸에서 새로 고쳤으면 그 장소를 다시 띄운다. 주소로 들어왔거나 소셜 로그인에서 돌아왔으면 그쪽을 따른다
+  useEffect(() => {
+    if (entry || resumedFromLogin.current || layerDepth(window.history.state) < 1) return
+    let saved: StoredDetail | null = null
+    try {
+      const raw = window.sessionStorage.getItem(DETAIL_KEY)
+      saved = raw ? (JSON.parse(raw) as StoredDetail) : null
+    } catch {
+      saved = null
+    }
+    if (!saved?.snapshot || !saved.detailKey || Date.now() - saved.savedAt > DETAIL_TTL_MS) return
+    cameFrom.current = saved.from
+    listScroll.current = 0
+    setChosenTab("tonight")
+    setSelectedDate(saved.date)
+    setDetailKey(saved.detailKey)
+    setDetailSpotId(saved.detailSpotId)
+    setDetailSnapshot(saved.snapshot)
+    setMapFocus({ lat: saved.snapshot.latitude, lon: saved.snapshot.longitude, at: Date.now() })
+    layers.restore("detail")
+    // 들어올 때 한 번만 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // 띄운 장소를 남겨 둔다. 그 밤의 추천에서 찾은 모습을 먼저 쓰고, 없으면 열 때 들고 있던 모습을 쓴다
+  const storedPlace = detailKey !== null ? (detailPlace ?? detailSnapshot) : null
+  useEffect(() => {
+    try {
+      if (!storedPlace) {
+        if (detailKey === null) window.sessionStorage.removeItem(DETAIL_KEY)
+        return
+      }
+      const stored: StoredDetail = {
+        from: cameFrom.current,
+        date: selectedDate,
+        detailKey: placeKey(storedPlace),
+        detailSpotId: storedPlace.spotId ?? null,
+        snapshot: storedPlace,
+        savedAt: Date.now(),
+      }
+      window.sessionStorage.setItem(DETAIL_KEY, JSON.stringify(stored))
+    } catch {
+      // 저장소를 쓸 수 없으면 새로 고칠 때 그 밤의 1위부터 본다
+    }
+  }, [storedPlace, detailKey, selectedDate])
   /** 명소나 지도에서 고른 자리의 후기 화면을 연다. 브라우저 기록을 한 칸 쌓는다 */
   const openReviews = (target: ReviewsTarget) => {
     setReviewsTarget(target)
@@ -1049,8 +1114,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onDateChange={(date) => {
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
             }}
+            // 명소는 그 명소의 후기, 명소가 아닌 자리(직접 고른 위치의 북마크)는 그 좌표 근처의 후기를 보여 준다
             reports={
-              shownPlace.spotId !== undefined && tonightDate ? (
+              shownPlace.spotId !== undefined ? (
                 <SpotReports
                   spotId={shownPlace.spotId}
                   revision={reportRevision}
@@ -1060,7 +1126,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                     }
                   }}
                 />
-              ) : null
+              ) : (
+                <PointReports
+                  lat={shownPlace.latitude}
+                  lon={shownPlace.longitude}
+                  revision={reportRevision}
+                  onOpen={() => openReviews({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name })}
+                />
+              )
             }
           />
         ) : (

@@ -131,6 +131,13 @@ describe("reviewSummary", () => {
   it("후기가 없으면 비어 있다", () => {
     expect(reviewSummary({ ...REPORTS, recent: [] })).toEqual({ thumbUrls: [], latest: null })
   })
+  it("명소가 아닌 자리의 카드는 근처 후기 한 쪽을 그대로 넘겨 같은 규칙으로 고른다", () => {
+    const nearby = [
+      { ...REPORTS.mine[0], reportId: 21, media: [] },
+      { ...REPORTS.mine[1], reportId: 20, media: [photo(6, true), photo(7)] },
+    ]
+    expect(reviewSummary({ recent: nearby })).toEqual({ thumbUrls: ["t7"], latest: nearby[0] })
+  })
 })
 
 describe("reviewList", () => {
