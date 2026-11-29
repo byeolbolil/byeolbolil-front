@@ -42,13 +42,14 @@ export interface ReportMedia {
   hidden: boolean
 }
 
-export type FlagReason = "UNRELATED" | "AD" | "ABUSE" | "OFFENSIVE"
+export type FlagReason = "UNRELATED" | "AD" | "ABUSE" | "OFFENSIVE" | "PRIVATE_LOCATION"
 
 export const FLAG_REASONS: ReadonlyArray<{ value: FlagReason; label: string }> = [
   { value: "UNRELATED", label: "관계없는 사진" },
   { value: "AD", label: "광고" },
   { value: "ABUSE", label: "욕설" },
   { value: "OFFENSIVE", label: "불쾌한 사진" },
+  { value: "PRIVATE_LOCATION", label: "사유지나 개인 위치" },
 ]
 
 // 서버와 같은 정책값

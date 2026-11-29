@@ -1766,7 +1766,7 @@ const scenarios = {
     await sheet.getByRole("button", { name: "신고" }).click()
     const reasons = await sheet.getByRole("group", { name: "신고 사유" }).innerText().catch(() => "")
     check(
-      ["관계없는 사진", "광고", "욕설", "불쾌한 사진"].every((label) => reasons.includes(label)) && !reasons.includes("장비"),
+      ["관계없는 사진", "광고", "욕설", "불쾌한 사진", "사유지나 개인 위치"].every((label) => reasons.includes(label)) && !reasons.includes("장비"),
       `사유는 내용이 부적절한 것만 고른다 (${reasons.replace(/\s+/g, " ")})`,
     )
     await sheet.getByRole("button", { name: "광고", exact: true }).click()
