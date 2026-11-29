@@ -3743,47 +3743,355 @@
   font-weight: 400;
 }
 
-/* 장소 화면 아래의 다녀온 사람들의 후기. 후기가 없으면 버튼만 남는다 */
-.bb .spot-reports {
+/* 장소 카드 아래의 북마크와 공유. 한 줄에 반씩 놓는다 */
+.bb .place-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.bb .place-actions > * {
+  flex: 1;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bb .place-actions .btn svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+}
+
+/* 장소 화면의 후기 카드. 폭을 다 쓰고, 최근 사진은 살짝 겹쳐 쌓는다 */
+.bb .review-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--night-1);
+  box-shadow: 0 1px 0 var(--hair) inset;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bb .review-card[data-empty="true"] {
+  background: color-mix(in oklch, var(--star) 7%, var(--night-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--star) 30%, transparent);
+}
+.bb .review-card > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  transform: rotate(-90deg);
+}
+.bb .review-card-thumbs {
+  flex: none;
+  display: flex;
+}
+.bb .review-card-thumbs img {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--night-2);
+  box-shadow: 0 0 0 2px var(--night-1);
+}
+.bb .review-card-thumbs img + img {
+  margin-left: -18px;
+}
+.bb .review-card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--star-dim);
+  color: var(--star);
+}
+.bb .review-card-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.bb .review-card-text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 22px;
+  gap: 3px;
 }
-.bb .report-list {
+.bb .review-card-text b {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+.bb .review-card[data-empty="true"] .review-card-text b {
+  color: var(--star);
+}
+.bb .review-card-text small {
+  font-size: 13px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb .review-card-text em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-right: 2px;
+}
+@media (hover: hover) {
+  .bb .review-card:hover {
+    background: var(--night-2);
+  }
+}
+
+/* 후기 화면. 좁은 화면은 화면 전체를, 넓은 화면은 가운데 창을 덮고, 그 위로 시트가 열린다 */
+.bb .reviews-back {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  background: oklch(0.05 0.02 268 / 0.6);
+}
+.bb .reviews {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  background: var(--night-0);
+  color: var(--ink);
+}
+.bb .reviews-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.bb .reviews-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--night-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bb .reviews-x svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(90deg);
+}
+.bb .reviews-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bb .reviews-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb .reviews-title small {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.bb .reviews-body {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px max(20px, env(safe-area-inset-right, 0px)) 16px max(20px, env(safe-area-inset-left, 0px));
+}
+.bb .reviews-body > .calm {
+  padding-top: 20px;
+}
+.bb .reviews-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 64px 0 40px;
+  color: var(--star);
+}
+.bb .reviews-empty svg {
+  width: 40px;
+  height: 40px;
+}
+.bb .reviews-empty b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bb .reviews-foot {
+  flex: none;
+  padding: 12px max(20px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px))
+    max(20px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--hair);
+}
+.bb .reviews-foot .btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  min-height: 48px;
+  font-size: 15px;
+}
+@media (min-width: 720px) {
+  .bb .reviews-back {
+    align-items: center;
+  }
+  .bb .reviews {
+    width: min(600px, calc(100% - 32px));
+    height: min(88vh, 900px);
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--night-1);
+  }
+}
+
+/* 후기 하나. 첫 줄은 닉네임과 날짜다 */
+.bb .review-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
 }
-.bb .report-list li {
+.bb .review {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 0;
+  gap: 3px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--hair);
 }
-.bb .report-head {
+.bb .review:last-child {
+  border-bottom: 0;
+}
+/* 최근 후기와 그보다 지난 내 후기 사이, 보이지 않는 후기 수 */
+.bb .review-gap {
+  padding: 14px 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-align: center;
+  border-bottom: 1px solid var(--hair);
+}
+.bb .review-gap:last-child {
+  border-bottom: 0;
+}
+.bb .review-who {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
-.bb .report-head b {
-  font-size: 14px;
+.bb .review-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb .review-date {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.bb .review-outcome {
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--ink-2);
 }
-.bb .report-head small,
+.bb .review[data-outcome="CLEAR"] .review-outcome {
+  color: var(--star);
+}
 .bb .report-conditions {
   font-size: 12.5px;
   color: var(--ink-3);
 }
-.bb .report-list li[data-outcome="CLEAR"] .report-head b {
-  color: var(--star);
+.bb .review-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 -6px -8px;
 }
-.bb .report-write {
-  align-self: flex-start;
+.bb .review-actions .btn {
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.bb .review-actions .btn.danger {
+  padding-inline: 12px;
+}
+.bb .review-confirm {
+  padding-left: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* 후기 시트의 다른 날. 달력은 보이지 않는 날짜 칸이 연다 */
+.bb .night-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bb .night-date[data-pressed="true"] {
+  background: var(--ink);
+  color: var(--night-0);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.bb .night-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bb .night-date:focus-within {
+  outline: 2px solid var(--star);
+  outline-offset: 3px;
+}
+.bb .sheet .q > .hint {
+  margin: 0;
+}
+.bb .sheet .shot-night {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.bb .gear-pick {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.bb .gear-pick select {
+  flex: 1;
+  min-width: 0;
 }
 /* 후기 시트의 밤 칸. 이미 남긴 밤에는 작은 점을 찍는다 */
 .bb .sheet .seg button[data-reported="true"]::after {

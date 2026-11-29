@@ -54,12 +54,35 @@ export function conditionLabel(condition: ReportCondition): string {
   return CONDITIONS.find((item) => item.value === condition)?.label ?? condition
 }
 
-/** 서버와 같다. 오늘 밤부터 7일 전 밤까지 남길 수 있다 */
-export const REPORTABLE_PAST_NIGHTS = 7
+/**
+ * 후기 시트에서 바로 누르는 밤. 그 앞의 밤은 날짜로 고른다. 지난 밤은 날짜 제한 없이 남길 수 있고 미래의 밤은 막는다
+ * (docs/decisions.md 2026-11-29 "후기 화면").
+ */
+export function quickNights(tonight: string): string[] {
+  return [tonight, addDays(tonight, -1)]
+}
 
-/** 후기를 남길 수 있는 밤. 오늘 밤부터 거꾸로 7일 전 밤까지 여덟 밤이다 */
-export function reportableNights(tonight: string): string[] {
-  return Array.from({ length: REPORTABLE_PAST_NIGHTS + 1 }, (_, i) => addDays(tonight, -i))
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** 후기를 남길 수 있는 밤인지. 바른 날짜이고 오늘 밤보다 늦지 않아야 한다 */
+export function isReportableNight(date: string, tonight: string): boolean {
+  if (!ISO_DATE.test(date)) return false
+  const [y, m, d] = date.split("-").map(Number)
+  const parsed = new Date(Date.UTC(y, m - 1, d))
+  if (parsed.getUTCFullYear() !== y || parsed.getUTCMonth() !== m - 1 || parsed.getUTCDate() !== d) return false
+  return date <= tonight
+}
+
+/**
+ * 사진을 찍은 시각(그 자리의 시계, "2026-11-28T02:10")이 든 밤. 정오 전에 찍었으면 전날 저녁에 시작한 밤이다.
+ * 새벽 4시가 아니라 정오로 가르는 것은 박명이 끝날 때까지 찍은 사진도 그 밤의 것이기 때문이다.
+ * 오늘 밤보다 늦으면(카메라 시계가 틀렸으면) null이다.
+ */
+export function nightOfShot(takenAt: string, tonight: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2})/.exec(takenAt)
+  if (!match) return null
+  const night = Number(match[2]) < 12 ? addDays(match[1], -1) : match[1]
+  return isReportableNight(night, tonight) ? night : null
 }
 
 /**
@@ -81,6 +104,20 @@ export function pastNightName(date: string, tonight: string): string {
   return `${shortDate(date)} (${weekdayOf(date).slice(0, 1)})`
 }
 
+/** 이보다 오래된 후기는 날짜 대신 해와 달로 적는다. 한 계절이 지난 밤의 요일은 쓸모가 없다 */
+export const OLD_REPORT_DAYS = 180
+
+/**
+ * 후기 목록의 날짜. 최근 일주일은 "어젯밤"이나 "11/25 (수)", 반년 안은 "8월 3일", 그보다 오래되면 "2023년 8월"이다.
+ */
+export function reportDateText(date: string, tonight: string): string {
+  const diff = daysBetween(date, tonight)
+  const [y, m, d] = date.split("-").map(Number)
+  if (diff < 7) return pastNightName(date, tonight)
+  if (diff < OLD_REPORT_DAYS) return `${m}월 ${d}일`
+  return `${y}년 ${m}월`
+}
+
 /** 그 밤에 내가 남긴 후기 */
 export function myReportOn(reports: SpotReports | null, nightDate: string): SpotReport | null {
   return reports?.mine.find((report) => report.nightDate === nightDate) ?? null
@@ -96,4 +133,42 @@ export function unwrapReports(body: unknown): SpotReports | null {
   const data = (body as { data?: unknown } | null)?.data as Partial<SpotReports> | undefined
   if (!data || !Array.isArray(data.recent) || !Array.isArray(data.mine) || typeof data.counts !== "object") return null
   return data as SpotReports
+}
+
+/** 장소 화면의 후기 카드에 쓰는 것. 최근 후기의 작은 사진 몇 장과 가장 최근 후기 */
+export function reviewSummary(reports: SpotReports, thumbs = 3): { thumbUrls: string[]; latest: SpotReport | null } {
+  const thumbUrls = reports.recent
+    .flatMap((report) => report.media ?? [])
+    .filter((media) => !media.hidden && media.thumbUrl)
+    .slice(0, thumbs)
+    .map((media) => media.thumbUrl)
+  return { thumbUrls, latest: reports.recent[0] ?? null }
+}
+
+/**
+ * 후기 목록. 서버가 준 최근 후기(다녀온 밤이 늦은 것부터) 뒤에, 거기 들지 못한 내 후기(`beyond`)를 늦은 밤부터 붙인다.
+ * 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다.
+ * 최근 후기와 내 지난 후기 사이에는 보이지 않는 남의 후기가 있을 수 있어 둘을 섞어 정렬하지 않는다
+ */
+export function reviewList(reports: SpotReports): Array<{ report: SpotReport; mine: boolean; beyond: boolean }> {
+  const mine = new Map(reports.mine.map((report) => [report.reportId, report]))
+  const seen = new Set<number>()
+  const rows: Array<{ report: SpotReport; mine: boolean; beyond: boolean }> = []
+  for (const report of reports.recent) {
+    seen.add(report.reportId)
+    const own = mine.get(report.reportId)
+    rows.push({ report: own ?? report, mine: own !== undefined, beyond: false })
+  }
+  const later = reports.mine
+    .filter((report) => !seen.has(report.reportId))
+    .sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
+  for (const report of later) rows.push({ report, mine: true, beyond: true })
+  return rows
+}
+
+/** 목록에 들지 못한 후기 수. 서버가 최근 후기를 20개까지만 주기 때문이다 */
+export function hiddenReviewCount(reports: SpotReports): number {
+  const recentIds = new Set(reports.recent.map((report) => report.reportId))
+  const listed = reports.recent.length + reports.mine.filter((report) => !recentIds.has(report.reportId)).length
+  return Math.max(0, reports.total - listed)
 }

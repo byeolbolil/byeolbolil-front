@@ -1,25 +1,21 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { reportsApi } from "@/lib/api/reports"
+import { useState } from "react"
 import { gearText, needsFold, shotText } from "@/lib/tonight/media"
-import { conditionsText, outcomeLabel, pastNightName, type SpotReport, type SpotReports as Reports } from "@/lib/tonight/reports"
-import { PlayIcon } from "./icons"
+import { outcomeLabel, reviewSummary, type SpotReport } from "@/lib/tonight/reports"
+import { useSpotReports } from "@/lib/tonight/use-spot-reports"
+import { CameraIcon, ChevronIcon, PlayIcon } from "./icons"
 
 interface SpotReportsProps {
   spotId: number
-  /** 오늘 밤의 날짜. 후기의 밤을 "어젯밤"처럼 부르는 기준이다 */
-  tonight: string
-  /** 후기를 남기거나 지우면 늘린다. 다시 받는다 */
+  /** 후기를 남기거나 고치거나 지우면 늘린다. 다시 받는다 */
   revision: number
-  /** "다녀왔어요"를 눌렀을 때. 로그인하지 않았으면 앱이 로그인 창을 먼저 띄운다 */
-  onWrite: () => void
-  /** 사진이나 영상을 눌렀을 때. 크게 여는 것은 앱이 한다 */
-  onOpenMedia: (report: SpotReport, index: number) => void
+  /** 카드를 눌렀을 때. 후기 화면을 연다 */
+  onOpen: () => void
 }
 
 /** 후기의 글. 앞 세 줄만 보이고 누르면 전체가 열린다 */
-function ReportText({ text }: { text: string }) {
+export function ReportText({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   if (!needsFold(text)) return <p className="report-text">{text}</p>
   return (
@@ -35,7 +31,7 @@ function ReportText({ text }: { text: string }) {
 }
 
 /** 후기에 붙은 사진과 영상. 영상은 소리 없이 반복해 튼다 */
-function ReportMediaRow({ report, onOpen }: { report: SpotReport; onOpen: (index: number) => void }) {
+export function ReportMediaRow({ report, onOpen }: { report: SpotReport; onOpen: (index: number) => void }) {
   const first = report.media[0]
   const gear = gearText(first.gear)
   const shot = shotText(first.shot, { withCamera: !gear })
@@ -74,62 +70,42 @@ function ReportMediaRow({ report, onOpen }: { report: SpotReport; onOpen: (index
 }
 
 /**
- * 장소 화면 아래의 다녀온 사람들의 후기. 후기가 없으면 "다녀왔어요" 버튼만 두고 자리를 차지하지 않는다.
- * 사진이나 영상이 붙은 후기는 작은 사진과 장비, 촬영 정보, 글을 함께 보여 준다.
+ * 장소 화면의 후기 카드. 폭을 다 써서 지나치지 않게 한다. 후기가 있으면 최근 사진 몇 장과 후기 수, 가장 최근 후기 한 줄을,
+ * 없으면 카메라와 첫 후기를 남기라는 말을 보여 준다. 누르면 후기 화면이 열린다.
  * 후기를 받지 않는 곳(체험 시설)이거나 받지 못했으면 아무것도 그리지 않는다.
  */
-export function SpotReports({ spotId, tonight, revision, onWrite, onOpenMedia }: SpotReportsProps) {
-  const [state, setState] = useState<{ spotId: number; reports: Reports | null; failed: boolean } | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    reportsApi
-      .list(spotId, controller.signal)
-      .then((reports) => setState({ spotId, reports, failed: false }))
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ spotId, reports: null, failed: true })
-      })
-    return () => controller.abort()
-  }, [spotId, revision])
-
-  // 다른 장소로 넘어가면 앞 장소의 후기를 그리지 않는다
-  const current = state?.spotId === spotId ? state : null
-  if (!current || current.failed || !current.reports) return null
-  const { recent } = current.reports
+export function SpotReports({ spotId, revision, onOpen }: SpotReportsProps) {
+  const state = useSpotReports(spotId, revision)
+  if (state.status !== "ready") return null
+  const { reports } = state
+  const { thumbUrls, latest } = reviewSummary(reports)
 
   return (
-    <section className="spot-reports" aria-label="다녀온 사람들의 후기">
-      {recent.length > 0 ? (
-        <>
-          <div className="sec-title">
-            <h2>다녀온 사람들</h2>
-          </div>
-          <ul className="report-list">
-            {recent.map((report) => {
-              const conditions = conditionsText(report.conditions)
-              const media = report.media ?? []
-              return (
-                <li key={report.reportId} data-outcome={report.outcome}>
-                  <span className="report-head">
-                    <b>{outcomeLabel(report.outcome)}</b>
-                    <small>
-                      {pastNightName(report.nightDate, tonight)} · {report.nickname}
-                    </small>
-                  </span>
-                  {conditions ? <span className="report-conditions">{conditions}</span> : null}
-                  {media.length > 0 ? (
-                    <ReportMediaRow report={{ ...report, media }} onOpen={(index) => onOpenMedia(report, index)} />
-                  ) : null}
-                  {report.text ? <ReportText text={report.text} /> : null}
-                </li>
-              )
-            })}
-          </ul>
-        </>
-      ) : null}
-      <button type="button" className="btn wide report-write" onClick={onWrite}>
-        다녀왔어요
-      </button>
-    </section>
+    <button type="button" className="review-card" data-empty={latest ? undefined : "true"} onClick={onOpen}>
+      {thumbUrls.length > 0 ? (
+        <span className="review-card-thumbs" aria-hidden="true">
+          {thumbUrls.map((url) => (
+            <img key={url} src={url} alt="" loading="lazy" />
+          ))}
+        </span>
+      ) : (
+        <span className="review-card-icon" aria-hidden="true">
+          <CameraIcon />
+        </span>
+      )}
+      <span className="review-card-text">
+        {latest ? (
+          <>
+            <b>후기 {Math.max(reports.total, reports.recent.length)}개</b>
+            <small>
+              <em>{latest.nickname}</em> {latest.text ?? outcomeLabel(latest.outcome)}
+            </small>
+          </>
+        ) : (
+          <b>첫 후기를 남겨 보세요</b>
+        )}
+      </span>
+      <ChevronIcon />
+    </button>
   )
 }

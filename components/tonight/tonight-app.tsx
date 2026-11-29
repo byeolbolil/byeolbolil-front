@@ -53,6 +53,7 @@ import { ReportSheet } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
 import { SpotReports } from "./spot-reports"
+import { ReviewsScreen } from "./reviews-screen"
 import type { SpotReport } from "@/lib/tonight/reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
@@ -184,8 +185,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 로그인 창을 열면서 미뤄 둔 일 */
   const [afterLogin, setAfterLogin] = useState<AfterLogin | null>(null)
   /** 후기 시트를 연 명소. 남기거나 지우면 `reportRevision`을 늘려 장소 화면의 후기를 다시 받는다 */
-  const [reportSpot, setReportSpot] = useState<{ spotId: number; name: string } | null>(null)
+  const [reportSpot, setReportSpot] = useState<{ spotId: number; name: string; initialNight?: string } | null>(null)
   const [reportRevision, setReportRevision] = useState(0)
+  /** 후기 화면을 연 명소. 장소 화면과 시트 사이의 층이라 그 위로 후기 시트와 큰 사진이 열린다 */
+  const [reviewsSpot, setReviewsSpot] = useState<{ spotId: number; name: string } | null>(null)
   /** 크게 연 후기의 사진이나 영상 */
   const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
@@ -335,8 +338,19 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   // 시트는 화면을 거의 다 덮어서, 뒤로 가기로 닫히지 않으면 사이트를 나가 버리기 쉽다
   const layers = useHistoryLayers((layer) => {
     if (layer === "sheet") setSheet(null)
+    else if (layer === "reviews") setReviewsSpot(null)
     else leaveDetail(true)
   })
+  /** 명소의 후기 화면을 연다. 장소 화면 위에 브라우저 기록을 한 칸 쌓는다 */
+  const openReviews = (spot: { spotId: number; name: string }) => {
+    setReviewsSpot(spot)
+    layers.open("reviews")
+  }
+  /** 후기 화면을 닫는다. 그 위에 열려 있던 시트도 함께 닫힌다 */
+  const closeReviews = () => {
+    layers.close("reviews")
+    setReviewsSpot(null)
+  }
   /** 시트를 바꿔 열거나(`null`이면) 닫는다. 브라우저 기록도 함께 맞춘다 */
   const showSheet = useCallback(
     (next: SheetKind | null) => {
@@ -585,13 +599,16 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (after?.kind === "alerts") showSheet("settings")
     if (after?.kind === "report") openReport(after)
   }
-  /** 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다 */
-  const openReport = (spot: { spotId: number; name: string }) => {
+  /**
+   * 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다.
+   * 후기 화면에서 내 후기를 고칠 때는 `initialNight`로 그 밤을 골라 둔다
+   */
+  const openReport = (spot: { spotId: number; name: string; initialNight?: string }) => {
     if (!authStore.getState().isAuthenticated) {
       askLogin({ kind: "report", spotId: spot.spotId, name: spot.name })
       return
     }
-    setReportSpot({ spotId: spot.spotId, name: spot.name })
+    setReportSpot({ spotId: spot.spotId, name: spot.name, initialNight: spot.initialNight })
     showSheet("report")
   }
   const finishLogin = () => {
@@ -897,14 +914,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               shownPlace.spotId !== undefined && tonightDate ? (
                 <SpotReports
                   spotId={shownPlace.spotId}
-                  tonight={tonightDate}
                   revision={reportRevision}
-                  onWrite={() => {
-                    if (shownPlace.spotId !== undefined) openReport({ spotId: shownPlace.spotId, name: shownPlace.name })
-                  }}
-                  onOpenMedia={(report, index) => {
-                    setMediaView({ report, index })
-                    showSheet("media")
+                  onOpen={() => {
+                    if (shownPlace.spotId !== undefined) openReviews({ spotId: shownPlace.spotId, name: shownPlace.name })
                   }}
                 />
               ) : null
@@ -1138,11 +1150,35 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           }}
         />
       ) : null}
+      {reviewsSpot && tonightDate ? (
+        <ReviewsScreen
+          spotId={reviewsSpot.spotId}
+          name={reviewsSpot.name}
+          tonight={tonightDate}
+          revision={reportRevision}
+          onWrite={() => openReport(reviewsSpot)}
+          onEdit={(report) => openReport({ ...reviewsSpot, initialNight: report.nightDate })}
+          onRemoved={(ok) => {
+            if (!ok) {
+              toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+              return
+            }
+            setReportRevision((value) => value + 1)
+            toast({ title: "후기를 지웠어요", description: reviewsSpot.name })
+          }}
+          onOpenMedia={(report, index) => {
+            setMediaView({ report, index })
+            showSheet("media")
+          }}
+          onClose={closeReviews}
+        />
+      ) : null}
       {sheet === "report" && reportSpot && tonightDate ? (
         <ReportSheet
           spotId={reportSpot.spotId}
           name={reportSpot.name}
           tonight={tonightDate}
+          initialNight={reportSpot.initialNight}
           onDone={(kind, failedUploads) => {
             showSheet(null)
             setReportRevision((value) => value + 1)

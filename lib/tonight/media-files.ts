@@ -15,6 +15,7 @@ import {
   VIDEO_PROBLEM_TEXT,
   fitWithin,
   shotFromExif,
+  takenAtFromExif,
   videoProblem,
   videoTypeOf,
   type MediaKind,
@@ -33,6 +34,8 @@ export interface PreparedMedia {
   height: number
   durationSeconds: number | null
   shot: ShotInfo | null
+  /** 사진을 찍은 시각(그 자리의 시계, "2026-11-28T02:10"). 서버에는 보내지 않고 후기의 밤을 미리 채우는 데만 쓴다 */
+  takenAt: string | null
 }
 
 /** 올릴 수 없는 파일. 문구는 화면에 그대로 보여 준다 */
@@ -42,20 +45,20 @@ export class MediaProblem extends Error {}
 // 배열을 받지 못해 이렇게 나눠 적는다
 const EXIF_OPTIONS = {
   ifd0: ["Make", "Model"],
-  exif: ["LensModel", "ISO", "ISOSpeedRatings", "ExposureTime", "FNumber", "FocalLength"],
+  exif: ["LensModel", "ISO", "ISOSpeedRatings", "ExposureTime", "FNumber", "FocalLength", "DateTimeOriginal", "CreateDate"],
   gps: false,
   ifd1: false,
   interop: false,
 }
 
-/** 촬영 정보를 읽는다. 읽지 못하면 없는 것으로 친다 */
-export async function readShot(file: Blob): Promise<ShotInfo | null> {
+/** 촬영 정보와 찍은 시각을 읽는다. 읽지 못하면 없는 것으로 친다 */
+export async function readShot(file: Blob): Promise<{ shot: ShotInfo | null; takenAt: string | null }> {
   try {
     const { default: exifr } = await import("exifr/dist/lite.esm.mjs")
     const raw = (await exifr.parse(file, EXIF_OPTIONS as never)) as Record<string, unknown> | undefined
-    return shotFromExif(raw ?? null)
+    return { shot: shotFromExif(raw ?? null), takenAt: takenAtFromExif(raw ?? null) }
   } catch {
-    return null
+    return { shot: null, takenAt: null }
   }
 }
 
@@ -110,7 +113,7 @@ async function drawJpeg(
 
 export async function preparePhoto(file: File): Promise<PreparedMedia> {
   // 다시 그리면 EXIF가 사라지므로 먼저 읽는다
-  const shot = await readShot(file)
+  const { shot, takenAt } = await readShot(file)
   const image = await decode(file)
   try {
     const main = await drawJpeg(image, PHOTO_LONG_EDGE, PHOTO_MAX_BYTES)
@@ -124,6 +127,7 @@ export async function preparePhoto(file: File): Promise<PreparedMedia> {
       height: main.height,
       durationSeconds: null,
       shot,
+      takenAt,
     }
   } finally {
     if ("close" in image) image.close()
@@ -211,6 +215,7 @@ export async function prepareVideo(file: File): Promise<PreparedMedia> {
       height: video.videoHeight,
       durationSeconds: Math.round(duration * 100) / 100,
       shot: null,
+      takenAt: null,
     }
   } finally {
     video.removeAttribute("src")

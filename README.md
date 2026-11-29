@@ -11,7 +11,8 @@
 | 화면 | 내용 |
 |---|---|
 | 목록 | 그 밤을 고르는 날짜 줄(그 밤 전국에서 가장 좋은 곳의 등급), 가장 좋은 곳, 내 장소(로그인했을 때, 줄마다 일곱 밤), 후보 순위 |
-| 장소 | 목록, 지도, 내 장소에서 누르면 열린다. 위의 날짜 줄은 그 장소의 일곱 밤이고 날짜를 눌러도 장소는 그대로다. 카드는 그 밤(볼 시간, 밤 띠, 점수와 조건)과 장소 소개 두 탭 |
+| 장소 | 목록, 지도, 내 장소에서 누르면 열린다. 위의 날짜 줄은 그 장소의 일곱 밤이고 날짜를 눌러도 장소는 그대로다. 카드는 그 밤(볼 시간, 밤 띠, 점수와 조건)과 장소 소개 두 탭. 카드 아래에 북마크와 공유, 그 아래 명소의 후기 카드 |
+| 후기 | 장소 화면의 후기 카드에서 열린다. 다녀온 밤이 늦은 후기부터 보여 주고, 아래의 "후기 남기기"로 후기 시트를 연다. 내 후기는 목록에서 바로 고치고 지운다. 뒤로 가기로 닫힌다 |
 | 지도 | 광해(하늘 밝기), 구름, 일반 지도 레이어. 표식을 누르면 장소 화면이 열리고, 빈 곳을 누르면 그 자리의 하늘 밝기를 보고 내 장소로 저장할 수 있다 |
 | 별 사진 찍기 | 머리의 사진기 버튼으로 여는 시트. 갤럭시와 아이폰을 골라 순서와 설정을 본다 |
 | 설정 | 몇 시까지 볼 수 있는지, 얼마나 멀리 갈 수 있는지, 출발 위치, 고급 기준 |
@@ -80,14 +81,15 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 
 `pnpm scenarios`는 여러 화면을 오가는 흐름을 따라 한다. 시트와 뒤로 가기, 장소 화면과 후보 목록과 지도가 같은 밤을
 말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
-닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면에서 관측 후기를 남기고 고치고 지우기(로그인과 회원,
-관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을
-고르고 크게 보고 신고하기, 내 장비 묶음 관리(사진 저장소도 브라우저 안에서 흉내 내고, 사진은 `scripts/fixtures/star-photo.jpg`,
+닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면의 후기 카드에서 후기 화면을 열어 관측 후기를
+남기고 고치고 지우기(로그인과 회원, 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 지난 밤을 날짜로
+고르고 사진의 촬영 날짜로 밤을 채우기, 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을 고르고 시트 안에서 묶음을 만들고 고치기,
+크게 보고 신고하기, 내 장비 묶음 관리(사진 저장소도 브라우저 안에서 흉내 내고, 사진은 `scripts/fixtures/star-photo.jpg`,
 영상은 그 자리에서 녹화한 MP4에 촬영 위치를 넣어 올린 파일에서 지워졌는지 본다),
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을

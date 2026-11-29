@@ -10,6 +10,7 @@ import {
   shotFromExif,
   shotText,
   suggestedGear,
+  takenAtFromExif,
   videoProblem,
   videoTypeOf,
   type GearSet,
@@ -167,5 +168,21 @@ describe("needsFold", () => {
     expect(needsFold("하나\n둘\n셋\n넷")).toBe(true)
     expect(needsFold("가".repeat(121))).toBe(true)
     expect(needsFold("가".repeat(120))).toBe(false)
+  })
+})
+
+describe("takenAtFromExif", () => {
+  it("EXIF의 시각 글자를 그 자리의 시계 그대로 꺼낸다", () => {
+    expect(takenAtFromExif({ DateTimeOriginal: "2026:11:28 02:10:33" })).toBe("2026-11-28T02:10")
+    expect(takenAtFromExif({ CreateDate: "2026-11-27 21:05:00" })).toBe("2026-11-27T21:05")
+  })
+  it("exifr가 날짜로 바꿔 준 값은 브라우저 시간대의 시계로 되돌린다", () => {
+    expect(takenAtFromExif({ DateTimeOriginal: new Date(2026, 10, 28, 2, 10) })).toBe("2026-11-28T02:10")
+  })
+  it("없거나 비어 있으면 null이다", () => {
+    expect(takenAtFromExif({ DateTimeOriginal: "0000:00:00 00:00:00" })).toBeNull()
+    expect(takenAtFromExif({})).toBeNull()
+    expect(takenAtFromExif(null)).toBeNull()
+    expect(takenAtFromExif({ DateTimeOriginal: new Date(Number.NaN) })).toBeNull()
   })
 })

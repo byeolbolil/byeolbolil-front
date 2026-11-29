@@ -7,8 +7,9 @@
  *
  * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[], text?: string, media?: object[] }>, seedImage?: Buffer }} options
  *   seed는 어느 명소를 열어도 다른 사람이 남겨 둔 후기다. seed의 media 주소는 seedImage로 답한다
+ *   own은 내가 전에 남겨 둔 후기다. 처음 연 명소에 내 후기로 들어간다
  */
-export function fakeReports({ origin, nickname = "별지기", seed = [], seedImage = null }) {
+export function fakeReports({ origin, nickname = "별지기", seed = [], own: ownSeed = [], seedImage = null }) {
   let nextId = 100
   let nextMedia = 500
   let nextGear = 1
@@ -69,6 +70,9 @@ export function fakeReports({ origin, nickname = "별지기", seed = [], seedIma
       const [, spot, night] = new URL(request.url()).pathname.match(/\/spots\/(\d+)\/reports(?:\/([^/]+))?/)
       const spotId = Number(spot)
       const loggedIn = Boolean(request.headers()["authorization"])
+      if (ownSeed.length > 0 && !server.reports.some((item) => item.seededOwn)) {
+        for (const item of ownSeed) server.reports.push({ reportId: nextId++, spotId, nickname, conditions: [], text: null, media: [], seededOwn: true, ...item })
+      }
       const own = server.reports.filter((item) => item.spotId === spotId)
 
       if (request.method() === "GET") {

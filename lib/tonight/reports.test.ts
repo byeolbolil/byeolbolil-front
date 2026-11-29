@@ -3,8 +3,14 @@ import {
   conditionsText,
   defaultReportNight,
   myReportOn,
+  isReportableNight,
+  nightOfShot,
   pastNightName,
-  reportableNights,
+  quickNights,
+  reportDateText,
+  hiddenReviewCount,
+  reviewList,
+  reviewSummary,
   unwrapReports,
   type SpotReports,
 } from "./reports"
@@ -20,16 +26,41 @@ const REPORTS: SpotReports = {
   ],
 }
 
-describe("reportableNights", () => {
-  it("오늘 밤부터 7일 전 밤까지 여덟 밤을 늦은 밤부터 준다", () => {
-    const nights = reportableNights("2026-11-28")
-    expect(nights).toHaveLength(8)
-    expect(nights[0]).toBe("2026-11-28")
-    expect(nights[7]).toBe("2026-11-21")
+describe("quickNights", () => {
+  it("오늘 밤과 어젯밤이다. 달이 바뀌어도 날짜를 바르게 센다", () => {
+    expect(quickNights("2026-11-28")).toEqual(["2026-11-28", "2026-11-27"])
+    expect(quickNights("2026-12-01")).toEqual(["2026-12-01", "2026-11-30"])
   })
+})
 
-  it("달이 바뀌어도 날짜를 바르게 센다", () => {
-    expect(reportableNights("2026-12-02").slice(2, 4)).toEqual(["2026-11-30", "2026-11-29"])
+describe("isReportableNight", () => {
+  it("지난 밤은 날짜 제한 없이 남길 수 있다", () => {
+    expect(isReportableNight("2026-11-28", "2026-11-28")).toBe(true)
+    expect(isReportableNight("2026-11-20", "2026-11-28")).toBe(true)
+    expect(isReportableNight("2023-08-12", "2026-11-28")).toBe(true)
+  })
+  it("미래의 밤과 없는 날짜는 막는다", () => {
+    expect(isReportableNight("2026-11-29", "2026-11-28")).toBe(false)
+    expect(isReportableNight("2026-02-30", "2026-11-28")).toBe(false)
+    expect(isReportableNight("", "2026-11-28")).toBe(false)
+    expect(isReportableNight("2026-1-5", "2026-11-28")).toBe(false)
+  })
+})
+
+describe("nightOfShot", () => {
+  it("정오 전에 찍은 사진은 전날 저녁에 시작한 밤이다", () => {
+    expect(nightOfShot("2026-11-28T02:10", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-11-28T11:59", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-12-01T00:30", "2026-12-01")).toBe("2026-11-30")
+  })
+  it("정오부터는 그날 밤이다", () => {
+    expect(nightOfShot("2026-11-27T12:00", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2026-11-27T21:40", "2026-11-28")).toBe("2026-11-27")
+    expect(nightOfShot("2023-08-12T22:00", "2026-11-28")).toBe("2023-08-12")
+  })
+  it("오늘 밤보다 늦은 밤이나 읽을 수 없는 시각이면 null이다", () => {
+    expect(nightOfShot("2026-11-29T21:00", "2026-11-28")).toBeNull()
+    expect(nightOfShot("어제", "2026-11-28")).toBeNull()
   })
 })
 
@@ -52,6 +83,93 @@ describe("pastNightName", () => {
     expect(pastNightName("2026-11-28", "2026-11-28")).toBe("오늘 밤")
     expect(pastNightName("2026-11-27", "2026-11-28")).toBe("어젯밤")
     expect(pastNightName("2026-11-25", "2026-11-28")).toBe("11/25 (수)")
+  })
+})
+
+describe("reportDateText", () => {
+  it("최근 일주일은 밤의 이름이나 날짜와 요일이다", () => {
+    expect(reportDateText("2026-11-28", "2026-11-28")).toBe("오늘 밤")
+    expect(reportDateText("2026-11-27", "2026-11-28")).toBe("어젯밤")
+    expect(reportDateText("2026-11-22", "2026-11-28")).toBe("11/22 (일)")
+  })
+  it("일주일부터 반년 전까지는 달과 날이다", () => {
+    expect(reportDateText("2026-11-21", "2026-11-28")).toBe("11월 21일")
+    expect(reportDateText("2026-06-02", "2026-11-28")).toBe("6월 2일")
+  })
+  it("반년이 넘으면 해와 달만 적는다", () => {
+    expect(reportDateText("2026-06-01", "2026-11-28")).toBe("2026년 6월")
+    expect(reportDateText("2023-08-12", "2026-11-28")).toBe("2023년 8월")
+  })
+})
+
+describe("reviewSummary", () => {
+  const photo = (mediaId: number, hidden = false) => ({
+    mediaId,
+    kind: "PHOTO" as const,
+    url: `u${mediaId}`,
+    thumbUrl: `t${mediaId}`,
+    contentType: "image/jpeg",
+    width: 1,
+    height: 1,
+    durationSeconds: null,
+    shot: null,
+    gear: null,
+    hidden,
+  })
+  it("최근 후기의 가려지지 않은 작은 사진을 세 장까지 고르고 가장 최근 후기를 준다", () => {
+    const reports: SpotReports = {
+      ...REPORTS,
+      recent: [
+        { ...REPORTS.mine[0], reportId: 9, media: [photo(1), photo(2, true)] },
+        { ...REPORTS.mine[1], reportId: 8, media: [photo(3), photo(4), photo(5)] },
+      ],
+    }
+    const summary = reviewSummary(reports)
+    expect(summary.thumbUrls).toEqual(["t1", "t3", "t4"])
+    expect(summary.latest?.reportId).toBe(9)
+  })
+  it("후기가 없으면 비어 있다", () => {
+    expect(reviewSummary({ ...REPORTS, recent: [] })).toEqual({ thumbUrls: [], latest: null })
+  })
+})
+
+describe("reviewList", () => {
+  it("다녀온 밤이 늦은 것부터이고 내 후기는 내 것으로 바꿔 표시한다", () => {
+    const other = { reportId: 7, nightDate: "2026-11-26", nickname: "나그네", outcome: "PARTLY" as const, conditions: [], text: null, media: [] }
+    const publicMine = { ...REPORTS.mine[0], text: null }
+    const rows = reviewList({ ...REPORTS, recent: [publicMine, other], mine: [{ ...REPORTS.mine[0], text: "내 글" }, REPORTS.mine[1]] })
+    expect(rows.map((row) => [row.report.reportId, row.mine, row.beyond])).toEqual([
+      [3, true, false],
+      [7, false, false],
+      [2, true, true],
+    ])
+    expect(rows[0].report.text).toBe("내 글")
+  })
+  it("최근 후기에 들지 못한 내 후기는 최근 후기 뒤에 늦은 밤부터 붙인다", () => {
+    const recent = [
+      { reportId: 9, nightDate: "2026-11-20", nickname: "나그네", outcome: "PARTLY" as const, conditions: [], text: null, media: [] },
+    ]
+    const old = { ...REPORTS.mine[1], reportId: 4, nightDate: "2025-08-03" }
+    const newer = { ...REPORTS.mine[1], reportId: 5, nightDate: "2026-01-02" }
+    const rows = reviewList({ ...REPORTS, recent, mine: [old, newer] })
+    expect(rows.map((row) => row.report.reportId)).toEqual([9, 5, 4])
+  })
+})
+
+describe("hiddenReviewCount", () => {
+  it("전체 후기 수에서 목록에 든 것(최근 후기와 그 밖의 내 후기)을 뺀다", () => {
+    const recent = Array.from({ length: 20 }, (_, index) => ({
+      reportId: 100 + index,
+      nightDate: "2026-11-20",
+      nickname: "나그네",
+      outcome: "PARTLY" as const,
+      conditions: [],
+      text: null,
+      media: [],
+    }))
+    expect(hiddenReviewCount({ ...REPORTS, total: 35, recent, mine: [REPORTS.mine[0]] })).toBe(14)
+    expect(hiddenReviewCount({ ...REPORTS, total: 21, recent, mine: [{ ...REPORTS.mine[0], reportId: 100 }] })).toBe(1)
+    expect(hiddenReviewCount({ ...REPORTS, total: 2 })).toBe(0)
   })
 })
 
