@@ -15,7 +15,10 @@ export interface ReportPoint {
   count: number
 }
 
-/** 위치를 공개하지 않은 좌표 후기를 지역마다 묶은 것. 자리는 그 지역 후기들이 든 칸 가운데의 평균이다 */
+/**
+ * 위치를 공개하지 않은 좌표 후기를 지역마다 묶은 것. 서버가 주는 자리는 그 지역 후기들이 든 0.02도 칸 가운데의 평균이라,
+ * 후기가 하나면 그 칸(약 2km)이 그대로 드러난다. 지도에는 이 자리 대신 0.1도 칸의 가운데에 올린다(`areaCellCenter`)
+ */
 export interface ReportArea {
   areaName: string | null
   latitude: number
@@ -73,13 +76,38 @@ export function reportSpotsOf(map: ReportMap): ReportSpot[] {
     })),
     ...map.areas.map((area) => ({
       kind: "area" as const,
-      lat: area.latitude,
-      lon: area.longitude,
+      ...areaCellCenter({ lat: area.latitude, lon: area.longitude }),
       count: area.count,
       name: area.areaName,
       spotId: null,
     })),
   ]
+}
+
+/** 서버가 위치를 밝히지 않은 후기를 지역 이름과 함께 묶는 칸(도). 백엔드 `ReportDomainService.AREA_GROUP_DEGREES` */
+export const AREA_CELL_DEGREES = 0.1
+
+/** 서버가 위치를 밝히지 않은 후기의 자리로 삼는 칸(도). 백엔드 `ReportLocation.HIDDEN_CELL_DEGREES` */
+const HIDDEN_CELL_DEGREES = 0.02
+
+/**
+ * 지역 묶음의 자리를 그 자리가 든 0.1도 칸의 가운데로 옮긴다. 서버는 0.1도 칸과 지역 이름이 같은 후기를 한 묶음으로 두므로
+ * 묶음의 평균은 늘 그 칸 안에 있고, 칸의 경계에서 0.01도 넘게 떨어져 있다. 그래서 칸을 고르는 데 헷갈림이 없다.
+ * 지도가 보여 주는 정밀도를 묶는 단위(약 11km)와 맞추려는 것이다(docs/decisions.md 2026-11-29 "근처 후기와 좌표 후기 화면")
+ */
+export function areaCellCenter(position: Coordinates): Coordinates {
+  const center = (degrees: number) => (Math.floor(degrees / AREA_CELL_DEGREES + 1e-9) + 0.5) * AREA_CELL_DEGREES
+  return { lat: Number(center(position.lat).toFixed(4)), lon: Number(center(position.lon).toFixed(4)) }
+}
+
+/**
+ * 0.1도 칸 가운데에 올린 지역 묶음에서 그 묶음의 후기가 있을 수 있는 가장 먼 거리(km). 서버는 후기를 0.02도 칸의 가운데로
+ * 보고 거리를 재고, 그 가운데는 0.1도 칸의 가장자리에서 0.01도 안쪽에 있으므로 가로세로 0.04도씩 떨어진 모퉁이까지다.
+ * 북위 37도에서 5.7km쯤이다
+ */
+function areaSpreadKm(at: Coordinates): number {
+  const reach = AREA_CELL_DEGREES / 2 - HIDDEN_CELL_DEGREES / 2
+  return straightKm(at, { lat: at.lat + reach, lon: at.lon + reach })
 }
 
 /** 웹 메르카토르에서 그 줌의 화면 좌표(px). MapLibre의 타일 한 장은 512px이다 */
@@ -119,9 +147,6 @@ export function isApproximate(cluster: ReportCluster): boolean {
   return cluster.members.every((member) => member.kind === "area")
 }
 
-/** 지역 묶음의 자리가 얼마나 어긋날 수 있는지(km). 서버가 공개하지 않은 후기를 0.1도 칸으로 묶어서 반 칸쯤이다 */
-const AREA_SPREAD_KM = 6
-
 /**
  * 묶음을 눌렀을 때 열 후기 화면. 명소 하나면 그 명소로, 그 밖에는 묶음의 가운데에서 묶음이 다 들어오는 반경으로 연다.
  * 반경이 서버의 한도(30km)를 넘을 만큼 퍼져 있으면 null이다. 그때는 지도를 당겨 묶음을 푼다.
@@ -134,7 +159,7 @@ export function clusterTarget(cluster: ReportCluster): ReviewsTarget | null {
     }
   }
   const reach = Math.max(
-    ...cluster.members.map((member) => straightKm(cluster, member) + (member.kind === "area" ? AREA_SPREAD_KM : 0)),
+    ...cluster.members.map((member) => straightKm(cluster, member) + (member.kind === "area" ? areaSpreadKm(member) : 0)),
   )
   if (reach > NEARBY_RADIUS_MAX_KM) return null
   const named = [...cluster.members].sort((a, b) => b.count - a.count).find((member) => member.name)
