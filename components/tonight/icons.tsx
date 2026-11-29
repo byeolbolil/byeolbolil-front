@@ -171,6 +171,15 @@ export function PencilIcon() {
 }
 
 /** 책갈피. 내 장소를 뜻한다. 저장한 곳은 속을 채운다 */
+/** 큰 사진 보기의 앞뒤 화살표. 오른쪽(다음)을 가리키고, 앞은 돌려서 쓴다 */
+export function ArrowIcon() {
+  return (
+    <svg {...STROKE} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  )
+}
+
 export function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
     <svg {...STROKE} strokeLinejoin="round" fill={filled ? "currentColor" : "none"}>

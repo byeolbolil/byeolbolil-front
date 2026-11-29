@@ -4785,3 +4785,120 @@ button.review-author {
     letter-spacing: 1px;
   }
 }
+
+/* 큰 사진 보기의 넘기기. 휴대폰은 좌우로 끌고, PC는 양옆 화살표와 ←, → */
+.bb .media-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bb .media-track {
+  display: flex;
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+.bb .media-stage[data-dragging="true"] .media-track {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb .media-track {
+    transition: none;
+  }
+}
+.bb .media-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bb .media-slide img,
+.bb .media-slide video {
+  border-radius: 0;
+  -webkit-user-drag: none;
+}
+.bb .media-nav {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklch, #000 55%, transparent);
+  color: #fff;
+  cursor: pointer;
+}
+.bb .media-nav.prev {
+  left: 10px;
+}
+.bb .media-nav.next {
+  right: 10px;
+}
+.bb .media-nav.prev svg {
+  transform: rotate(180deg);
+}
+.bb .media-nav svg {
+  width: 22px;
+  height: 22px;
+}
+.bb .media-nav:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+/* 화살표는 마우스로 쓰는 화면에만 둔다. 휴대폰은 끌어서 넘긴다 */
+@media (hover: hover) and (pointer: fine) {
+  .bb .media-nav {
+    display: flex;
+  }
+}
+.bb .media-count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in oklch, #000 55%, transparent);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.bb .media-dots {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: -2px;
+}
+.bb .media-dots button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bb .media-dots button::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  opacity: 0.5;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.bb .media-dots button[aria-pressed="true"]::before {
+  background: var(--star);
+  opacity: 1;
+  transform: scale(1.2);
+}
