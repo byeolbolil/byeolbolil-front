@@ -66,5 +66,15 @@ export function useHistoryLayers(onBack: (layer: Layer) => void) {
     for (const upper of above.reverse()) onBackRef.current(upper)
   }, [])
 
-  return useMemo(() => ({ open, close }), [open, close])
+  /**
+   * 새로 고친 뒤 되살린 층을 다시 맡는다. 그 층의 칸은 새로 고치기 전에 쌓아 둔 것이 지금 칸이라 더 쌓지 않는다.
+   * 그 위에 열려 있던 층(시트 같은)은 되살리지 않으므로 지금 칸을 그 층의 깊이로 고쳐 둔다
+   */
+  const restore = useCallback((layer: Layer) => {
+    if (layers.current.includes(layer)) return
+    layers.current.push(layer)
+    window.history.replaceState({ ...window.history.state, bbLayer: layers.current.length }, "")
+  }, [])
+
+  return useMemo(() => ({ open, close, restore }), [open, close, restore])
 }
