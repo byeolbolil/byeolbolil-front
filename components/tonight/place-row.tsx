@@ -2,6 +2,8 @@ import { average, windowHours } from "@/lib/tonight/hours"
 import { joinParts, travelText } from "@/lib/tonight/place"
 import { windowText } from "@/lib/tonight/time"
 import type { NightHour, NightPlace } from "@/lib/tonight/types"
+import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
+import type { ReactNode } from "react"
 import { noteText, patternText } from "@/lib/tonight/wording"
 import { BookmarkIcon } from "./icons"
 import { Rating } from "./rating"
@@ -21,7 +23,30 @@ interface PlaceRowProps {
   onOpen: (place: NightPlace) => void
 }
 
-/** 목록의 한 줄. 누르면 그 장소를 카드에 띄운다. */
+/**
+ * 목록 줄 왼쪽의 자리. 명소에 다녀온 사람이 올린 최근 사진이 있으면 그 사진을 작은 정사각형으로, 없으면 같은 크기의 옅은 칸을 둔다.
+ * 사진이 있는 줄과 없는 줄의 이름이 같은 자리에서 시작한다. 순위가 있는 줄은 사진 구석이나 빈 칸 가운데에 순위를 적고,
+ * 빈 칸에 넣을 것(`empty`)을 따로 줄 수도 있다
+ */
+export function RowSlot({ spotId, rank, empty }: { spotId: number | undefined; rank?: number; empty?: ReactNode }) {
+  const summary = usePhotoSummary(spotId)
+  const photo = summary?.latest[0]
+  if (!photo) {
+    return (
+      <span className="row-rank row-slot" aria-label={rank === undefined ? undefined : `${rank}번째`}>
+        {rank ?? empty}
+      </span>
+    )
+  }
+  return (
+    <span className="row-thumb row-slot">
+      <img src={photo.thumbUrl} alt="" loading="lazy" />
+      {rank === undefined ? null : <span aria-label={`${rank}번째`}>{rank}</span>}
+    </span>
+  )
+}
+
+/** 목록의 한 줄. 누르면 그 장소를 카드에 띄운다. 왼쪽 자리에 명소의 사진이나 순위를 둔다 */
 export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProps) {
   const sub = joinParts([place.bestWindow ? windowText(place.bestWindow) : patternText(place.pattern), travelText(place.travel)])
   const note = place.notes[0]
@@ -30,15 +55,11 @@ export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProp
   return (
     <button
       type="button"
-      className={rank === undefined ? "row" : "row ranked"}
+      className="row ranked"
       aria-current={selected ? "true" : undefined}
       onClick={() => onOpen(place)}
     >
-      {rank === undefined ? null : (
-        <span className="row-rank" aria-label={`${rank}번째`}>
-          {rank}
-        </span>
-      )}
+      <RowSlot spotId={place.spotId} rank={rank} />
       <div>
         <div className="row-name">
           {place.name}

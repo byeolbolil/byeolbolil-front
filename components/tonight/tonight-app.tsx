@@ -53,10 +53,11 @@ import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
-import { PointReports, SpotReports } from "./spot-reports"
 import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
 import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
+import { slidesOf, type GalleryItem } from "@/lib/tonight/photo-summary"
+import { photoSummaries } from "@/lib/tonight/use-photo-summary"
 import type { ReviewsTarget } from "@/lib/tonight/report-map"
 import { useNearbyCount } from "@/lib/tonight/use-paged-reports"
 import { PlaceRow } from "./place-row"
@@ -223,7 +224,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const openingTicket = useRef(0)
   const listDate = useRef<string | undefined>(undefined)
   /** 크게 연 후기의 사진이나 영상 */
-  const [mediaView, setMediaView] = useState<{ report: SpotReport; index: number } | null>(null)
+  const [mediaView, setMediaView] = useState<{ items: GalleryItem[]; index: number } | null>(null)
+  // 후기를 남기거나 고치거나 지우면 받아 둔 사진 요약을 잊는다. 보이는 장소와 줄이 다시 묻는다
+  const summaryRevision = useRef(reportRevision)
+  useEffect(() => {
+    if (summaryRevision.current === reportRevision) return
+    summaryRevision.current = reportRevision
+    photoSummaries.clear()
+  }, [reportRevision])
   /** 소셜 로그인에서 돌아와 아직 하지 못한 일. 로그인 확인이 끝나면 한다 */
   const [resumed, setResumed] = useState<AfterLogin | null>(null)
   /** 소셜로 방금 가입해서 닉네임을 정하게 해야 하는지. 로그인 확인이 끝나면 닉네임 시트를 연다 */
@@ -1169,28 +1177,25 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
             }}
             // 명소는 그 명소의 후기, 명소가 아닌 자리(직접 고른 위치의 북마크)는 그 좌표 근처의 후기를 보여 준다
-            reports={
-              shownPlace.spotId !== undefined ? (
-                <SpotReports
-                  spotId={shownPlace.spotId}
-                  revision={reportRevision}
-                  tonight={tonightDate}
-                  onOpen={() => {
-                    if (shownPlace.spotId !== undefined) {
-                      openReviews({ spotId: shownPlace.spotId, name: shownPlace.name, lat: shownPlace.latitude, lon: shownPlace.longitude })
-                    }
-                  }}
-                />
-              ) : (
-                <PointReports
-                  lat={shownPlace.latitude}
-                  lon={shownPlace.longitude}
-                  revision={reportRevision}
-                  tonight={tonightDate}
-                  onOpen={() => openReviews({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name })}
-                />
-              )
-            }
+            reviews={{
+              revision: reportRevision,
+              tonight: tonightDate,
+              onOpenAll: () =>
+                openReviews(
+                  shownPlace.spotId !== undefined
+                    ? { spotId: shownPlace.spotId, name: shownPlace.name, lat: shownPlace.latitude, lon: shownPlace.longitude }
+                    : { lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name },
+                ),
+              onWrite: () =>
+                shownPlace.spotId !== undefined
+                  ? openReport({ spotId: shownPlace.spotId, name: shownPlace.name })
+                  : openPointReport({ lat: shownPlace.latitude, lon: shownPlace.longitude, name: shownPlace.name }),
+              onOpenMedia: (items, index) => {
+                setMediaView({ items, index })
+                showSheet("media")
+              },
+              onOpenProfile: openProfile,
+            }}
           />
         ) : (
           // 가볼 만한 곳이 없는 밤. 그 사정과 다른 밤을 먼저 알린다
@@ -1463,14 +1468,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             toast({ title: "후기를 지웠어요" })
           }}
           onOpenMedia={(report, index) => {
-            setMediaView({ report, index })
+            setMediaView({ items: slidesOf(report), index })
             showSheet("media")
           }}
           onOpenProfile={openProfile}
           onClose={closeReviews}
         />
       ) : null}
-      {profileMember !== null && reviewsTarget && tonightDate ? (
+      {/* 후기 화면이나 장소 화면의 사진·후기 탭에서 연다 */}
+      {profileMember !== null && tonightDate ? (
         <ProfileScreen
           key={profileMember}
           memberId={profileMember}
@@ -1478,7 +1484,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           opening={openingReport}
           onOpenSpot={(report) => void openSpotOfReport(report)}
           onOpenMedia={(report, index) => {
-            setMediaView({ report, index })
+            setMediaView({ items: slidesOf(report), index })
             showSheet("media")
           }}
           onClose={closeProfile}
@@ -1515,7 +1521,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       ) : null}
       {sheet === "media" && mediaView && tonightDate ? (
         <MediaSheet
-          report={mediaView.report}
+          items={mediaView.items}
           index={mediaView.index}
           tonight={tonightDate}
           loggedIn={isAuthenticated}

@@ -46,12 +46,15 @@ interface ReviewsScreenProps {
   onClose: () => void
 }
 
-/** 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다 */
-function ReviewItem({
+/**
+ * 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다.
+ * 내 후기의 수정과 삭제는 `onEdit`과 `onRemove`를 넘길 때만 둔다(장소 화면의 사진·후기 탭은 넘기지 않는다)
+ */
+export function ReviewItem({
   report,
   mine,
   tonight,
-  removing,
+  removing = false,
   place,
   onOpenMedia,
   onOpenProfile,
@@ -62,13 +65,13 @@ function ReviewItem({
   report: SpotReport
   mine: boolean
   tonight: string
-  removing: boolean
+  removing?: boolean
   /** 근처나 전국 목록에서 후기가 남은 곳과 거리. 이 장소의 후기에는 없다 */
   place?: string
   onOpenMedia: (index: number) => void
   onOpenProfile: (memberId: number) => void
-  onEdit: () => void
-  onRemove: () => void
+  onEdit?: () => void
+  onRemove?: () => void
   /** 위치를 공개한 남의 후기에만 있다 */
   onShowOnMap?: () => void
 }) {
@@ -86,7 +89,7 @@ function ReviewItem({
       {conditions ? <span className="report-conditions">{conditions}</span> : null}
       {media.length > 0 ? <ReportMediaRow report={{ ...report, media }} onOpen={onOpenMedia} /> : null}
       {report.text ? <ReportText text={report.text} /> : null}
-      {mine ? (
+      {mine && onEdit && onRemove ? (
         // 다음 차례에 남의 후기에도 이 줄에 "위치 보기"가 붙는다
         <div className="review-actions">
           {confirming ? (
