@@ -15,6 +15,9 @@
  *   reportMap은 지도 레이어가 줄 자리다. 내가 남긴 좌표 후기는 저절로 더해진다
  *   profiles는 회원의 프로필이다. 회원 번호마다 { nickname, moon, nights, photos, reports }이고, reports 항목의 spotId가 "listed"이면
  *   마지막으로 연 명소다. 한 쪽은 pageSize개이고(기본 20) 없는 회원은 404로 답한다
+ *   후기마다 처음 남긴 시각 createdAt이 있으면 그대로 싣는다. 새로 남긴 후기에는 now()의 시각이 붙는다(브라우저 시계에 맞춘다)
+ *   failUploads는 저장소에 올리기를 처음 몇 번 500으로 답한다. server.holdUploads()를 부르면 server.releaseUploads()까지
+ *   저장소에 올리기의 답을 미룬다(올리는 중의 화면을 보려고)
  */
 export function fakeReports({
   origin,
@@ -28,7 +31,12 @@ export function fakeReports({
   areaName = "강릉시 왕산면",
   profiles = {},
   pageSize = 20,
+  failUploads = 0,
+  now = () => new Date(),
 }) {
+  let uploadsToFail = failUploads
+  let uploadGate = null
+  let openGate = null
   let lastSpot = 0
   let nextId = 100
   let nextMedia = 500
@@ -68,6 +76,16 @@ export function fakeReports({
     })),
     /** 프로필을 받은 요청 */
     profileGets: [],
+    /** 저장소에 올리기를 받은 횟수 */
+    storagePuts: 0,
+    holdUploads() {
+      if (!uploadGate) uploadGate = new Promise((resolve) => (openGate = resolve))
+    },
+    releaseUploads() {
+      openGate?.()
+      uploadGate = null
+      openGate = null
+    },
   }
   const seeded = (spotId) =>
     seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
@@ -90,7 +108,7 @@ export function fakeReports({
     return shape
   }
   // 남의 후기에서는 보이는 것만, 글은 보이는 사진이 있고 가려진 것이 없을 때만 준다(서버와 같다)
-  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions, text = null, media = [], memberId, moon, spotId, spotName }, mine) => {
+  const shape = ({ reportId, nightDate, nickname: name, outcome, conditions, text = null, media = [], memberId, moon, spotId, spotName, createdAt }, mine) => {
     const ready = media.filter((item) => item.status !== "PENDING")
     const visible = mine ? ready : ready.filter((item) => !item.hidden)
     const anyHidden = ready.some((item) => item.hidden)
@@ -104,6 +122,7 @@ export function fakeReports({
       conditions,
       text: mine || (visible.length > 0 && !anyHidden) ? text : null,
       media: visible.map(mediaShape),
+      ...(createdAt !== undefined ? { createdAt } : {}),
     }
   }
   const allMedia = () => server.reports.flatMap((report) => report.media ?? [])
@@ -193,7 +212,7 @@ export function fakeReports({
         let report = own.find((item) => item.nightDate === night)
         if (report) Object.assign(report, { outcome: body.outcome, conditions, text })
         else {
-          report = { reportId: nextId++, spotId, nightDate: night, nickname, outcome: body.outcome, conditions, text, media: [] }
+          report = { reportId: nextId++, spotId, nightDate: night, nickname, outcome: body.outcome, conditions, text, media: [], createdAt: now().toISOString() }
           server.reports.push(report)
         }
         return ok(route, shape(report, true))
@@ -255,9 +274,15 @@ export function fakeReports({
     })
 
     // 저장소. 올리면 담아 두고, 읽으면 담아 둔 것(없으면 seedImage)으로 답한다
-    await context.route(/^https:\/\/upload\.fake-r2\.test\//, (route) => {
+    await context.route(/^https:\/\/upload\.fake-r2\.test\//, async (route) => {
       const request = route.request()
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: storageCors })
+      server.storagePuts += 1
+      if (uploadGate) await uploadGate
+      if (uploadsToFail > 0) {
+        uploadsToFail -= 1
+        return route.fulfill({ status: 500, headers: storageCors, body: "" })
+      }
       const key = new URL(request.url()).pathname.slice(1)
       server.objects.set(key, {
         contentType: request.headers()["content-type"],
@@ -381,7 +406,7 @@ export function fakeReports({
           return reply(route, 429, { success: false, status: 429, message: "좌표 후기는 하루 10개까지 남길 수 있습니다." })
         }
         server.posts[server.posts.length - 1].created = true
-        const report = { reportId: nextId++, spotId: null, nightDate: body.nightDate, nickname, media: [], areaName, createdAt: new Date().toISOString(), ...fields }
+        const report = { reportId: nextId++, spotId: null, nightDate: body.nightDate, nickname, media: [], areaName, createdAt: now().toISOString(), ...fields }
         server.reports.push(report)
         return ok(route, placedShape(report, true))
       }
