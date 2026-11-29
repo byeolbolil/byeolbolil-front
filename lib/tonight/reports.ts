@@ -3,6 +3,7 @@
  * 세 개까지 붙이고 글을 함께 적는다. API는 백엔드 저장소 docs/API.md "관측 후기"에 있다.
  */
 import type { ReportMedia } from "./media"
+import type { MoonStage } from "./profile"
 import { addDays, daysBetween, shortDate, weekdayOf } from "./time"
 
 export type ReportOutcome = "CLEAR" | "PARTLY" | "CLOUDED" | "NO_ACCESS"
@@ -12,7 +13,14 @@ export interface SpotReport {
   reportId: number
   /** 밤이 시작한 날짜 */
   nightDate: string
+  /** 후기를 남긴 명소. 프로필에 실린 좌표 후기는 없다 */
+  spotId?: number | null
+  spotName?: string | null
+  /** 남긴 사람. 프로필을 여는 데 쓴다. 이 값을 싣지 않는 서버에서는 없다 */
+  memberId?: number
   nickname: string
+  /** 남긴 사람의 달 단계. 이 값을 싣지 않는 서버에서는 없다 */
+  moon?: MoonStage
   outcome: ReportOutcome
   conditions: ReportCondition[]
   /** 사진과 함께 적은 글. 남의 후기에서는 보이는 사진이 있고 가려진 사진이 없을 때만 온다 */
