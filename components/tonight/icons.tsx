@@ -251,6 +251,17 @@ export function MapTabIcon() {
   )
 }
 
+/** 후기 탭. 산 위에 별이 뜬 사진 한 장 */
+export function FeedTabIcon() {
+  return (
+    <svg className="ico" {...STROKE} strokeLinejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="m3.5 16.5 5-5 4 4 2.5-2.5 5.5 5" />
+      <circle cx="15.5" cy="9" r="1.3" />
+    </svg>
+  )
+}
+
 export function MineTabIcon() {
   return (
     <svg className="ico" {...STROKE}>

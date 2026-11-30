@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react"
 import { authStore } from "@/lib/store/authStore"
 import { shortNightLabel, weekdayOf } from "@/lib/tonight/time"
-import type { NightPlace, NightQuery, NightRecommendation } from "@/lib/tonight/types"
-import { useMyWeek } from "@/lib/tonight/use-week"
+import type { NightPlace, NightRecommendation } from "@/lib/tonight/types"
+import type { WeekState } from "@/lib/tonight/use-week"
 import { nightPlaceOf } from "@/lib/tonight/week"
 import { levelStars, levelText } from "@/lib/tonight/wording"
 import { BookmarkIcon, ChevronIcon, CloudIcon, StarIcon } from "./icons"
@@ -17,9 +17,8 @@ const FOLD_KEY = "bb.bookmarksFolded"
 interface MySectionProps {
   /** 지금 목록이 보여 주는 밤 */
   night: NightRecommendation
-  criteria: Pick<NightQuery, "minClearHours" | "preferBefore">
-  /** 내 장소가 바뀌면 늘린다. 이번 주를 다시 받는다 */
-  revision: number
+  /** 내 장소의 이번 주. 고른 위치가 이미 북마크한 곳인지도 같은 것으로 보므로 위에서 한 번만 받아 넘긴다 */
+  mine: WeekState
   onOpen: (place: NightPlace) => void
 }
 
@@ -28,9 +27,8 @@ interface MySectionProps {
  * 로그인하지 않았거나 저장한 곳이 없으면 아무것도 그리지 않는다. 북마크가 많으면 아래 후보 목록이 밀려나서
  * 제목을 눌러 접을 수 있다.
  */
-export function MySection({ night, criteria, revision, onOpen }: MySectionProps) {
+export function MySection({ night, mine, onOpen }: MySectionProps) {
   const isAuthenticated = authStore((state) => state.isAuthenticated)
-  const mine = useMyWeek(true, criteria, revision)
   const [open, setOpen] = useState(true)
   useEffect(() => {
     try {

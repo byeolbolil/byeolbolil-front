@@ -88,6 +88,11 @@ export function MapPanel({
     setFocus({ lat: place.lat, lon: place.lon, at: Date.now() })
     onPick?.({ source: "search", name: place.name, address: place.address, lat: place.lat, lon: place.lon })
   }
+  /** 좌표를 적어 고른 자리. 지도를 그쪽으로 옮기고, 빈 곳을 누른 것과 같은 카드를 띄운다 */
+  const pickPoint = (position: Coordinates) => {
+    setFocus({ ...position, at: Date.now() })
+    onPick?.({ source: "map", ...position })
+  }
   const [cloudTime, setCloudTime] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   // 명소 걸러 보기. 저장된 값은 화면이 뜬 뒤에 읽어서 서버가 그린 화면과 어긋나지 않게 한다
@@ -247,6 +252,8 @@ export function MapPanel({
             placeholder="지역, 산, 천문대 이름으로 찾기"
             emptyHint={touch ? "지도에서 빈 곳을 꾹 눌러 직접 골라도 돼요." : "지도에서 빈 곳을 눌러 직접 골라도 돼요."}
             onSelect={pickFound}
+            onSelectPoint={pickPoint}
+            recent
           />
         ) : null}
         {legend || mineKey ? (

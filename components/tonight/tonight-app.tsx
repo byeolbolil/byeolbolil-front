@@ -7,7 +7,7 @@ import { bookmarksApi } from "@/lib/api/bookmarks"
 import { authStore } from "@/lib/store/authStore"
 import { buildNightView, nightLevels } from "@/lib/tonight/facts"
 import type { PickedPlace } from "@/lib/tonight/geocode"
-import { isUnsavedCustom, joinParts, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
+import { isUnsavedCustom, joinParts, nearbyCustomBookmark, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
 import { ORIGIN_NAME_MAX, originLabel, resolveOrigin, roundCoordinate, toNightQuery, type Coordinates } from "@/lib/tonight/settings"
 import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
 import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
@@ -20,9 +20,10 @@ import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
+import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import type { Entry } from "@/lib/tonight/share-url"
-import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
+import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
@@ -31,6 +32,7 @@ import {
   CameraIcon,
   ChevronIcon,
   CloseIcon,
+  FeedTabIcon,
   MapTabIcon,
   MeteorIcon,
   PinIcon,
@@ -55,11 +57,12 @@ import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
 import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
+import { ReviewFeed } from "./review-feed"
 import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
 import { slidesOf, type GalleryItem } from "@/lib/tonight/photo-summary"
 import { photoSummaries } from "@/lib/tonight/use-photo-summary"
 import type { ReviewsTarget } from "@/lib/tonight/report-map"
-import { useNearbyCount } from "@/lib/tonight/use-paged-reports"
+import { useNearbyCount, useRecentReports } from "@/lib/tonight/use-paged-reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
 import { SavePlaceSheet } from "./save-place-sheet"
@@ -97,8 +100,11 @@ interface Resume {
   pick: PickedPlace | null
   after: AfterLogin | null
 }
-/** 좁은 화면에서 목록과 지도 가운데 무엇을 보는지. 넓은 화면에서는 지도가 늘 왼쪽에 있어 늘 목록이다 */
-type Tab = "tonight" | "map"
+/**
+ * 목록, 지도, 후기 가운데 무엇을 보는지. 넓은 화면에서는 지도가 늘 왼쪽에 있어 지도 탭이 없다.
+ * 후기 탭은 브라우저 기록을 한 칸 쌓아서, 뒤로 가면 그 전에 보던 탭으로 돌아간다
+ */
+type Tab = "tonight" | "map" | "feed"
 
 /**
  * 장소 화면에 띄운 장소. 새로 고쳐도 같은 장소를 같은 모습으로 다시 띄우려고 sessionStorage에 남긴다.
@@ -120,6 +126,8 @@ interface StoredDetail {
 
 /** 저장하는 좌표의 자릿수. 소수 다섯째 자리는 약 1m다 */
 const roundPosition = (value: number) => Math.round(value * 1e5) / 1e5
+/** 이미 저장한 곳이라 백엔드가 막았는지(409). 같은 명소, 또는 50m 안의 직접 고른 위치다 */
+const isConflict = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 409
 
 /** 좌표로 들어온 자리의 지역 이름을 아직 모를 때 부르는 이름 */
 const ENTRY_UNNAMED = "공유받은 위치"
@@ -217,6 +225,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [reportMark, setReportMark] = useState<Coordinates | null>(null)
   /** 위치 보기로 지도를 옮겨 갈 곳. 좁은 화면에서는 지도 탭이 열리면서 이리로 간다 */
   const [reportFocus, setReportFocus] = useState<(Coordinates & { at: number; zoom: number }) | null>(null)
+  /** 후기 탭을 한 번이라도 열었는지. 연 뒤로는 최근 후기를 들고 있어서, 장소 화면에 다녀와도 받은 쪽과 스크롤이 그대로다 */
+  const [feedSeen, setFeedSeen] = useState(false)
+  /** 후기 탭을 보면서 탭을 다시 누른 횟수. 처음부터 다시 받는다 */
+  const [feedRefresh, setFeedRefresh] = useState(0)
+  const feed = useRecentReports(feedSeen, reportRevision + feedRefresh)
+  /** 후기 탭의 기록 칸을 쌓았는지와 그 전에 보던 탭 */
+  const feedOpen = useRef(false)
+  const feedFrom = useRef<Tab>("tonight")
   /** 프로필을 열어 둔 회원. 후기 화면 위에 덮인다 */
   const [profileMember, setProfileMember] = useState<number | null>(null)
   // 프로필의 후기에서 장소 화면을 받아 오는 중인 후기. 화면이 닫히거나 밤이 바뀌면 받던 것을 버리려고 번호를 센다
@@ -314,6 +330,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     nightSummary.reload()
     setMyRevision((value) => value + 1)
   }
+  /**
+   * 내 장소의 이번 주. 목록의 내 장소 묶음이 그리고, 검색하거나 지도에서 고른 위치가 이미 북마크한 곳인지도 이것으로 본다.
+   * 그 밤의 추천에는 이동 시간 한도 밖의 북마크가 빠지므로 추천으로는 알 수 없다.
+   * 다시 받는 동안에는 쓰지 않는다. 방금 뺀 북마크가 남아 있어 저장된 곳으로 보일 수 있다
+   */
+  const mine = useMyWeek(true, query, myRevision)
+  const myPlaces = mine.status === "ready" ? (mine.week?.places ?? []) : []
+  /** 고른 위치에서 50m 안에 이미 북마크한 직접 고른 위치. 백엔드가 같은 기준으로 두 번째 저장을 막는다 */
+  const savedNear = (position: Coordinates): WeekPlace | null => nearbyCustomBookmark(myPlaces, position)
 
   const tonightDate = knownTonight ?? (selectedDate === null && data ? data.date : null)
   useEffect(() => {
@@ -394,7 +419,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (layer === "sheet") setSheet(null)
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsTarget(null)
-    else leaveDetail(true)
+    else if (layer === "feed") {
+      feedOpen.current = false
+      setChosenTab(feedFrom.current)
+    } else leaveDetail(true)
   })
   /** 후기 시트가 남기거나 올리는 중인지 */
   const reportBusy = useRef(false)
@@ -474,6 +502,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const closeReviews = () => {
     cancelOpening()
     layers.close("reviews")
+    // 후기 탭에서 연 프로필은 후기 화면 없이 떠 있다
+    layers.close("profile")
     setReviewsTarget(null)
     setProfileMember(null)
   }
@@ -552,6 +582,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       listScroll.current = scrollPosition()
       cameFrom.current = tab
       layers.open("detail")
+    }
+    // 후기 탭에서 고르면 장소 화면이 있는 목록으로 넘어간다. 뒤로 가면 후기 탭의 그 자리로 돌아온다
+    if (tab === "feed") {
+      setChosenTab("tonight")
+      scrollPanelTo(0)
     }
     const found = findPlace(key)
     setDetailKey(key)
@@ -664,7 +699,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }
   /** 장소 화면에 그 장소를 띄운다. 그 밤의 1위를 다시 누르면 고르기 전으로 돌아간다. 뒤로 가면 보던 자리로 돌아온다 */
   const selectPlace = (key: string) => {
-    if (key === topKey) closeDetail()
+    if (key === topKey && tab !== "feed") closeDetail()
     else showDetail(key)
     scrollPanelTo(0, true)
   }
@@ -735,7 +770,13 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         toast({ title: "북마크했어요", description: place.name })
       }
       reloadNights()
-    } catch {
+    } catch (error) {
+      if (isConflict(error)) {
+        // 다른 기기에서 저장했거나 두 번 눌렀다. 이미 저장된 것이니 오류로 띄우지 않고 목록을 다시 받는다
+        toast({ title: "이미 북마크한 곳이에요", description: place.name })
+        reloadNights()
+        return
+      }
       setSavingKey(null)
       toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
     }
@@ -766,9 +807,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         await bookmarksApi.addBookmark({ type: "SPOT", spotId: after.spotId, name: after.name })
         toast({ title: "북마크했어요", description: after.name })
       } catch (error) {
-        const status = (error as { response?: { status?: number } }).response?.status
         toast(
-          status === 409
+          isConflict(error)
             ? { title: "이미 북마크한 곳이에요", description: after.name }
             : { title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" },
         )
@@ -908,14 +948,38 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       setPick(null)
       reloadNights()
       return true
-    } catch {
+    } catch (error) {
+      if (isConflict(error)) {
+        toast({ title: "이미 북마크한 곳이에요", description: name })
+        setPick(null)
+        reloadNights()
+        return true
+      }
       toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
       return false
     }
   }
   const selectTab = (next: Tab) => {
+    // 후기 탭을 보면서 다시 누르면 맨 위로 가서 새로 받는다
+    if (next === "feed" && tab === "feed") {
+      setFeedRefresh((value) => value + 1)
+      scrollPanelTo(0, true)
+      return
+    }
     setChosenTab(next)
     closeDetail()
+    if (next === "feed") {
+      setFeedSeen(true)
+      // 후기 탭에서 연 장소 화면에서 다시 누르면 이미 쌓아 둔 칸으로 돌아간다
+      if (!feedOpen.current) {
+        feedFrom.current = tab
+        feedOpen.current = true
+        layers.open("feed")
+      }
+    } else if (feedOpen.current) {
+      feedOpen.current = false
+      layers.close("feed")
+    }
     // 위치 보기로 옮겨 갈 곳은 한 번만 쓴다. 남겨 두면 지도 탭을 다시 열 때마다 그리로 날아간다
     if (next !== "map") setReportFocus(null)
     // 이전 탭에서 내려 둔 스크롤이 남으면 새 화면의 중간부터 보인다
@@ -967,7 +1031,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
 
   /** 장소 카드에 붙이는 저장 버튼 */
   const heroExtras = (place: NightPlace): CardExtras => {
-    const saved = place.type === "BOOKMARK"
+    // 주소로 연 자리처럼 저장하지 않은 곳으로 떠 있어도, 50m 안에 북마크가 있으면 그것을 연다
+    const existing = isUnsavedCustom(place) ? savedNear({ lat: place.latitude, lon: place.longitude }) : null
+    const saved = place.type === "BOOKMARK" || existing !== null
     const busy = savingKey === placeKey(place)
     // 북마크를 뺀 직접 고른 위치도 버튼을 남겨, 잘못 뺐으면 그 자리에서 다시 북마크한다
     const canSave = saved || place.spotId !== undefined || isUnsavedCustom(place)
@@ -978,9 +1044,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           type="button"
           className="save-pill"
           aria-pressed={saved}
-          aria-label={saved ? "북마크됨. 누르면 빼요" : "북마크"}
+          aria-label={existing ? "북마크됨. 누르면 북마크한 곳을 열어요" : saved ? "북마크됨. 누르면 빼요" : "북마크"}
           disabled={busy}
-          onClick={() => void toggleSaved(place)}
+          onClick={() => (existing && data ? openPlace(nightPlaceOf(existing, data)) : void toggleSaved(place))}
         >
           <BookmarkIcon filled={saved} />
           {busy ? (saved ? "빼는 중" : "북마크하는 중") : "북마크"}
@@ -989,7 +1055,17 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
   }
 
+  /** 후기 화면이나 후기 탭에서 내 후기를 지웠을 때 */
+  const onReportRemoved = (ok: boolean) => {
+    if (!ok) {
+      toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+      return
+    }
+    setReportRevision((value) => value + 1)
+    toast({ title: "후기를 지웠어요" })
+  }
   const pickReviews = useNearbyCount(pick, reportRevision)
+  const pickSaved = pick ? savedNear(pick) : null
   const pickCard = pick ? (
     <div className="peek pickcard">
       <div className="nm">{pickName}</div>
@@ -1001,7 +1077,21 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         <button type="button" className="btn" onClick={startFromPick}>
           여기서 출발
         </button>
-        {isAuthenticated ? (
+        {isAuthenticated && pickSaved && data ? (
+          // 이미 북마크한 곳이면 다시 저장하지 않고 그 북마크를 연다
+          <button
+            type="button"
+            className="btn primary"
+            aria-pressed="true"
+            onClick={() => {
+              setPick(null)
+              openPlace(nightPlaceOf(pickSaved, data))
+            }}
+          >
+            <BookmarkIcon filled />
+            북마크됨
+          </button>
+        ) : isAuthenticated ? (
           <button type="button" className="btn primary" onClick={() => showSheet("save")}>
             북마크
           </button>
@@ -1154,7 +1244,30 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 후보 목록. 오늘 밤 탭에만 있고, 넓은 화면에서는 카드 옆의 칸에, 그보다 좁으면 카드 아래에 놓인다 */
   let candidates: ReactNode = null
   const refreshing = night.loading ? " refreshing" : ""
-  if (night.error) {
+  if (tab === "feed" && tonightDate) {
+    content = (
+      <div className="view">
+        <ReviewFeed
+          state={feed.state}
+          loadMore={feed.loadMore}
+          onReload={() => setFeedRefresh((value) => value + 1)}
+          tonight={tonightDate}
+          opening={openingReport}
+          onOpenPlace={(report) => {
+            if (report.spotId !== null) void openSpotOfReport({ ...report, spotName: report.spotTitle })
+            else if (report.latitude !== null && report.longitude !== null) showReportOnMap({ latitude: report.latitude, longitude: report.longitude })
+          }}
+          onEdit={editPlaced}
+          onRemoved={onReportRemoved}
+          onOpenMedia={(report, index) => {
+            setMediaView({ items: slidesOf(report), index })
+            showSheet("media")
+          }}
+          onOpenProfile={openProfile}
+        />
+      </div>
+    )
+  } else if (night.error) {
     content = <NightError error={night.error} onRetry={reloadNights} />
   } else if (data && tonightDate) {
     content = (
@@ -1220,7 +1333,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   if (data && tonightDate && !night.error && tab === "tonight") {
     candidates = (
       <>
-        <MySection night={data} criteria={query} revision={myRevision} onOpen={openPlace} />
+        <MySection night={data} mine={mine} onOpen={openPlace} />
         <NightCandidates
         night={data}
         tonightDate={tonightDate}
@@ -1265,6 +1378,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           </a>
           <span className="slogan">오늘 밤, 별 볼 일 있나요?</span>
         </div>
+        {/* 넓은 화면의 탭. 지도는 늘 왼쪽에 있어서 추천과 후기만 오간다 */}
+        <nav className="topnav" role="tablist" aria-label="보기">
+          <button type="button" role="tab" aria-selected={tab !== "feed"} onClick={() => selectTab("tonight")}>
+            추천
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "feed"} onClick={() => selectTab("feed")}>
+            후기
+          </button>
+        </nav>
         <button type="button" className="where" title="출발 위치 바꾸기" onClick={openOrigin}>
           <PinIcon />
           <span>{originText}</span>
@@ -1294,6 +1416,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         <button type="button" role="tab" aria-selected={tab === "map"} onClick={() => selectTab("map")}>
           <MapTabIcon />
           지도
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "feed"} onClick={() => selectTab("feed")}>
+          <FeedTabIcon />
+          후기
         </button>
       </nav>
       <div className="stage">
@@ -1459,14 +1585,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           }}
           onEditPlaced={editPlaced}
           onShowOnMap={showReportOnMap}
-          onRemoved={(ok) => {
-            if (!ok) {
-              toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
-              return
-            }
-            setReportRevision((value) => value + 1)
-            toast({ title: "후기를 지웠어요" })
-          }}
+          onRemoved={onReportRemoved}
           onOpenMedia={(report, index) => {
             setMediaView({ items: slidesOf(report), index })
             showSheet("media")

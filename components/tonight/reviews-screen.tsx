@@ -16,7 +16,7 @@ import {
 } from "@/lib/tonight/reports"
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
-import { CameraIcon, ChevronIcon, PencilIcon, TrashIcon } from "./icons"
+import { CameraIcon, ChevronIcon, PencilIcon, PinIcon, TrashIcon } from "./icons"
 import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
@@ -61,6 +61,8 @@ export function ReviewItem({
   onEdit,
   onRemove,
   onShowOnMap,
+  onOpenPlace,
+  opening = false,
 }: {
   report: SpotReport
   mine: boolean
@@ -68,6 +70,10 @@ export function ReviewItem({
   removing?: boolean
   /** 근처나 전국 목록에서 후기가 남은 곳과 거리. 이 장소의 후기에는 없다 */
   place?: string
+  /** 있으면 후기가 남은 곳이 버튼이 된다(후기 탭). 명소면 장소 화면을, 공개한 자리면 지도의 그 자리를 연다 */
+  onOpenPlace?: () => void
+  /** 그 장소 화면을 받아 오는 중인지 */
+  opening?: boolean
   onOpenMedia: (index: number) => void
   onOpenProfile: (memberId: number) => void
   onEdit?: () => void
@@ -84,7 +90,15 @@ export function ReviewItem({
         <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
       </div>
       <ReviewWhen report={report} tonight={tonight} />
-      {place ? <span className="review-place">{place}</span> : null}
+      {place && onOpenPlace ? (
+        <button type="button" className="review-place review-place-link" aria-busy={opening} disabled={opening} onClick={onOpenPlace}>
+          <PinIcon />
+          <span>{place}</span>
+          {opening ? <small>여는 중</small> : null}
+        </button>
+      ) : place ? (
+        <span className="review-place">{place}</span>
+      ) : null}
       <span className="review-outcome">{outcomeLabel(report.outcome)}</span>
       {conditions ? <span className="report-conditions">{conditions}</span> : null}
       {media.length > 0 ? <ReportMediaRow report={{ ...report, media }} onOpen={onOpenMedia} /> : null}
@@ -129,9 +143,10 @@ export function ReviewItem({
 
 /**
  * 근처나 전국의 후기 목록. 이 장소의 후기처럼 닉네임 옆에 달이 붙고 닉네임을 누르면 프로필이 열린다.
- * 내 후기는 그 자리에서 고치고 지우고, 남의 후기는 위치를 공개했으면 지도에서 본다
+ * 내 후기는 그 자리에서 고치고 지우고, 남의 후기는 위치를 공개했으면 지도에서 본다.
+ * `onOpenPlace`를 주면(후기 탭) 위치 보기 대신 후기가 남은 곳이 버튼이 된다. 명소도 좌표도 없는 후기는 그대로 글자다
  */
-function PlacedList({
+export function PlacedList({
   state,
   tonight,
   removing,
@@ -141,6 +156,8 @@ function PlacedList({
   onEdit,
   onRemove,
   onShowOnMap,
+  onOpenPlace,
+  opening = null,
 }: {
   state: Extract<PagedReportsState, { status: "ready" }>
   tonight: string
@@ -151,6 +168,9 @@ function PlacedList({
   onEdit: (report: PlacedReport) => void
   onRemove: (report: PlacedReport) => void
   onShowOnMap: (report: PlacedReport & { latitude: number; longitude: number }) => void
+  onOpenPlace?: (report: PlacedReport) => void
+  /** 장소 화면을 받아 오는 중인 후기 */
+  opening?: number | null
 }) {
   return (
     <>
@@ -167,7 +187,9 @@ function PlacedList({
             onOpenProfile={onOpenProfile}
             onEdit={() => onEdit(report)}
             onRemove={() => onRemove(report)}
-            onShowOnMap={!report.mine && canShowOnMap(report) ? () => onShowOnMap(report) : undefined}
+            onShowOnMap={!onOpenPlace && !report.mine && canShowOnMap(report) ? () => onShowOnMap(report) : undefined}
+            onOpenPlace={onOpenPlace && (report.spotId !== null || canShowOnMap(report)) ? () => onOpenPlace(report) : undefined}
+            opening={opening === report.reportId}
           />
         ))}
       </ul>

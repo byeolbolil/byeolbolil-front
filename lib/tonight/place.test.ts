@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest"
 import type { NightPlace } from "./types"
-import { directionsUrl, isUnsavedCustom, joinParts, placeKey, regionOf, samePosition, travelText, unsavedPlace } from "./place"
+import {
+  CUSTOM_DUPLICATE_RADIUS_METERS,
+  directionsUrl,
+  distanceMeters,
+  isUnsavedCustom,
+  joinParts,
+  nearbyCustomBookmark,
+  placeKey,
+  regionOf,
+  samePosition,
+  travelText,
+  unsavedPlace,
+} from "./place"
 
 describe("regionOf", () => {
   it.each([
@@ -86,5 +98,39 @@ describe("unsavedPlace", () => {
   it("좌표로 같은 자리를 찾는다", () => {
     expect(samePosition(bookmark, { latitude: 36.1, longitude: 127.5 })).toBe(true)
     expect(samePosition(bookmark, { latitude: 36.10001, longitude: 127.5 })).toBe(false)
+  })
+})
+
+describe("nearbyCustomBookmark", () => {
+  // 위도 1도는 약 111,195m다. 0.00044도는 약 48.9m, 0.00046도는 약 51.1m
+  const here = { lat: 36.4336, lon: 126.356 }
+  const custom = (id: number, latitude: number, longitude: number) => ({ id, latitude, longitude })
+
+  it("기준은 백엔드와 같은 50m다", () => {
+    expect(CUSTOM_DUPLICATE_RADIUS_METERS).toBe(50)
+  })
+
+  it("거리는 대권 거리다", () => {
+    expect(distanceMeters(here, { lat: here.lat + 0.001, lon: here.lon })).toBeCloseTo(111.2, 1)
+  })
+
+  it("같은 좌표나 50m 안이면 그 북마크다", () => {
+    expect(nearbyCustomBookmark([custom(1, here.lat, here.lon)], here)?.id).toBe(1)
+    expect(nearbyCustomBookmark([custom(1, here.lat + 0.00044, here.lon)], here)?.id).toBe(1)
+  })
+
+  it("50m 밖이면 없다", () => {
+    expect(nearbyCustomBookmark([custom(1, here.lat + 0.00046, here.lon)], here)).toBeNull()
+    expect(nearbyCustomBookmark([], here)).toBeNull()
+  })
+
+  it("여럿이면 가장 가까운 것이다", () => {
+    const found = nearbyCustomBookmark([custom(1, here.lat + 0.0004, here.lon), custom(2, here.lat + 0.0001, here.lon)], here)
+    expect(found?.id).toBe(2)
+  })
+
+  it("명소를 저장한 북마크는 보지 않는다", () => {
+    expect(nearbyCustomBookmark([{ id: 1, spotId: 7, latitude: here.lat, longitude: here.lon }], here)).toBeNull()
+    expect(nearbyCustomBookmark([{ id: 2, spotId: null, latitude: here.lat, longitude: here.lon }], here)?.id).toBe(2)
   })
 })
