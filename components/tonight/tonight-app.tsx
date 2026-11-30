@@ -7,7 +7,7 @@ import { bookmarksApi } from "@/lib/api/bookmarks"
 import { authStore } from "@/lib/store/authStore"
 import { buildNightView, nightLevels } from "@/lib/tonight/facts"
 import type { PickedPlace } from "@/lib/tonight/geocode"
-import { isUnsavedCustom, joinParts, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
+import { isUnsavedCustom, joinParts, nearbyCustomBookmark, placeKey, samePosition, travelText, unsavedPlace } from "@/lib/tonight/place"
 import { ORIGIN_NAME_MAX, originLabel, resolveOrigin, roundCoordinate, toNightQuery, type Coordinates } from "@/lib/tonight/settings"
 import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
 import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
@@ -20,9 +20,10 @@ import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
 import { useNight, useNightSummary } from "@/lib/tonight/use-night"
+import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import type { Entry } from "@/lib/tonight/share-url"
-import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
+import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
@@ -125,6 +126,8 @@ interface StoredDetail {
 
 /** 저장하는 좌표의 자릿수. 소수 다섯째 자리는 약 1m다 */
 const roundPosition = (value: number) => Math.round(value * 1e5) / 1e5
+/** 이미 저장한 곳이라 백엔드가 막았는지(409). 같은 명소, 또는 50m 안의 직접 고른 위치다 */
+const isConflict = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 409
 
 /** 좌표로 들어온 자리의 지역 이름을 아직 모를 때 부르는 이름 */
 const ENTRY_UNNAMED = "공유받은 위치"
@@ -327,6 +330,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     nightSummary.reload()
     setMyRevision((value) => value + 1)
   }
+  /**
+   * 내 장소의 이번 주. 목록의 내 장소 묶음이 그리고, 검색하거나 지도에서 고른 위치가 이미 북마크한 곳인지도 이것으로 본다.
+   * 그 밤의 추천에는 이동 시간 한도 밖의 북마크가 빠지므로 추천으로는 알 수 없다.
+   * 다시 받는 동안에는 쓰지 않는다. 방금 뺀 북마크가 남아 있어 저장된 곳으로 보일 수 있다
+   */
+  const mine = useMyWeek(true, query, myRevision)
+  const myPlaces = mine.status === "ready" ? (mine.week?.places ?? []) : []
+  /** 고른 위치에서 50m 안에 이미 북마크한 직접 고른 위치. 백엔드가 같은 기준으로 두 번째 저장을 막는다 */
+  const savedNear = (position: Coordinates): WeekPlace | null => nearbyCustomBookmark(myPlaces, position)
 
   const tonightDate = knownTonight ?? (selectedDate === null && data ? data.date : null)
   useEffect(() => {
@@ -758,7 +770,13 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         toast({ title: "북마크했어요", description: place.name })
       }
       reloadNights()
-    } catch {
+    } catch (error) {
+      if (isConflict(error)) {
+        // 다른 기기에서 저장했거나 두 번 눌렀다. 이미 저장된 것이니 오류로 띄우지 않고 목록을 다시 받는다
+        toast({ title: "이미 북마크한 곳이에요", description: place.name })
+        reloadNights()
+        return
+      }
       setSavingKey(null)
       toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
     }
@@ -789,9 +807,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         await bookmarksApi.addBookmark({ type: "SPOT", spotId: after.spotId, name: after.name })
         toast({ title: "북마크했어요", description: after.name })
       } catch (error) {
-        const status = (error as { response?: { status?: number } }).response?.status
         toast(
-          status === 409
+          isConflict(error)
             ? { title: "이미 북마크한 곳이에요", description: after.name }
             : { title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" },
         )
@@ -931,7 +948,13 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       setPick(null)
       reloadNights()
       return true
-    } catch {
+    } catch (error) {
+      if (isConflict(error)) {
+        toast({ title: "이미 북마크한 곳이에요", description: name })
+        setPick(null)
+        reloadNights()
+        return true
+      }
       toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
       return false
     }
@@ -1008,7 +1031,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
 
   /** 장소 카드에 붙이는 저장 버튼 */
   const heroExtras = (place: NightPlace): CardExtras => {
-    const saved = place.type === "BOOKMARK"
+    // 주소로 연 자리처럼 저장하지 않은 곳으로 떠 있어도, 50m 안에 북마크가 있으면 그것을 연다
+    const existing = isUnsavedCustom(place) ? savedNear({ lat: place.latitude, lon: place.longitude }) : null
+    const saved = place.type === "BOOKMARK" || existing !== null
     const busy = savingKey === placeKey(place)
     // 북마크를 뺀 직접 고른 위치도 버튼을 남겨, 잘못 뺐으면 그 자리에서 다시 북마크한다
     const canSave = saved || place.spotId !== undefined || isUnsavedCustom(place)
@@ -1019,9 +1044,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           type="button"
           className="save-pill"
           aria-pressed={saved}
-          aria-label={saved ? "북마크됨. 누르면 빼요" : "북마크"}
+          aria-label={existing ? "북마크됨. 누르면 북마크한 곳을 열어요" : saved ? "북마크됨. 누르면 빼요" : "북마크"}
           disabled={busy}
-          onClick={() => void toggleSaved(place)}
+          onClick={() => (existing && data ? openPlace(nightPlaceOf(existing, data)) : void toggleSaved(place))}
         >
           <BookmarkIcon filled={saved} />
           {busy ? (saved ? "빼는 중" : "북마크하는 중") : "북마크"}
@@ -1040,6 +1065,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     toast({ title: "후기를 지웠어요" })
   }
   const pickReviews = useNearbyCount(pick, reportRevision)
+  const pickSaved = pick ? savedNear(pick) : null
   const pickCard = pick ? (
     <div className="peek pickcard">
       <div className="nm">{pickName}</div>
@@ -1051,7 +1077,21 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         <button type="button" className="btn" onClick={startFromPick}>
           여기서 출발
         </button>
-        {isAuthenticated ? (
+        {isAuthenticated && pickSaved && data ? (
+          // 이미 북마크한 곳이면 다시 저장하지 않고 그 북마크를 연다
+          <button
+            type="button"
+            className="btn primary"
+            aria-pressed="true"
+            onClick={() => {
+              setPick(null)
+              openPlace(nightPlaceOf(pickSaved, data))
+            }}
+          >
+            <BookmarkIcon filled />
+            북마크됨
+          </button>
+        ) : isAuthenticated ? (
           <button type="button" className="btn primary" onClick={() => showSheet("save")}>
             북마크
           </button>
@@ -1293,7 +1333,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   if (data && tonightDate && !night.error && tab === "tonight") {
     candidates = (
       <>
-        <MySection night={data} criteria={query} revision={myRevision} onOpen={openPlace} />
+        <MySection night={data} mine={mine} onOpen={openPlace} />
         <NightCandidates
         night={data}
         tonightDate={tonightDate}

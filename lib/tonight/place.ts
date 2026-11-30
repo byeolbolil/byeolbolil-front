@@ -45,6 +45,44 @@ export function samePosition(a: Pick<NightPlace, "latitude" | "longitude">, b: P
   return Math.abs(a.latitude - b.latitude) < 1e-6 && Math.abs(a.longitude - b.longitude) < 1e-6
 }
 
+/**
+ * 직접 고른 위치의 북마크가 이 거리 안에 있으면 같은 곳으로 본다. 백엔드가 같은 값으로 두 번째 저장을 409로 막는다
+ * (백엔드 docs/decisions.md 2026-11-30 "직접 찍은 북마크는 50m 안에서 한 번만 저장한다"). 정책 값이고 근거 자료는 없다.
+ */
+export const CUSTOM_DUPLICATE_RADIUS_METERS = 50
+
+const EARTH_RADIUS_METERS = 6_371_000
+
+/** 두 점 사이의 거리(m). 지구를 구로 본 대권 거리다 */
+export function distanceMeters(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(b.lat - a.lat)
+  const dLon = toRad(b.lon - a.lon)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+/**
+ * 고른 위치에서 50m 안에 있는 직접 고른 위치의 북마크. 여럿이면 가장 가까운 것이다. 명소를 저장한 북마크(`spotId`가 있는 것)는
+ * 보지 않는다. 백엔드도 명소 북마크와 직접 고른 위치를 서로 비교하지 않는다.
+ */
+export function nearbyCustomBookmark<T extends { spotId?: number | null; latitude: number; longitude: number }>(
+  bookmarks: readonly T[],
+  position: { lat: number; lon: number },
+): T | null {
+  let best: T | null = null
+  let bestDistance = Infinity
+  for (const bookmark of bookmarks) {
+    if (bookmark.spotId !== undefined && bookmark.spotId !== null) continue
+    const distance = distanceMeters({ lat: bookmark.latitude, lon: bookmark.longitude }, position)
+    if (distance <= CUSTOM_DUPLICATE_RADIUS_METERS && distance < bestDistance) {
+      best = bookmark
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
 /** 장소를 가리키는 키. 명소와 북마크의 ID가 겹칠 수 있어서 종류를 함께 쓴다. */
 export function placeKey(place: Pick<NightPlace, "type" | "id">): string {
   return `${place.type}-${place.id}`

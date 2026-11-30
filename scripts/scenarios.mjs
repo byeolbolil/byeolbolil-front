@@ -638,6 +638,110 @@ async function captureShare(context, native) {
 const waitHero = (page, name) =>
   page.waitForFunction((expected) => document.querySelector(".bb .tonight .sky-text h1")?.textContent?.trim() === expected, name, { timeout: 60_000 }).catch(() => {})
 
+/**
+ * 명소가 아닌 자리(검색한 정천면망향의광장)를 북마크하는 흐름의 가짜 서버. 북마크 API와 그 북마크가 든 추천, 내 장소의 이번 주,
+ * 지명 검색을 흉내 낸다. `bookmarks`는 서버에 저장된 북마크 배열이라 시나리오가 그대로 들여다본다.
+ * `conflictWithin`(m)을 주면 그 거리 안의 CUSTOM 저장을 409로 막고, `hideFromMine`이면 내 장소의 이번 주에 북마크를 싣지 않는다
+ * (다른 기기에서 막 저장해 화면이 아직 모르는 경우).
+ */
+function fakeCustomPlace({ spot, bookmarks, conflictWithin = null, hideFromMine = false }) {
+  const stats = { posts: 0, mine: 0 }
+  const cors = {
+    "access-control-allow-origin": BASE,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-headers": "authorization, content-type",
+    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  }
+  const ok = (route, data) =>
+    route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+  const responses = JSON.parse(readFileSync("scripts/fixtures/scenarios-api.json", "utf8")).responses
+  const taped = (key) => JSON.parse(responses[key].body).data
+  const week = taped("GET /api/v1/recommendations/week?lat=36.43360&lon=126.35600&minClearHours=3&preferBefore=02%3A00").places[0]
+  /** 그 밤의 추천에 북마크한 곳을 더한다. 서버처럼 직접 고른 위치의 북마크에는 spotId가 없다 */
+  const withBookmarks = (night, bookmarks) => {
+    const sample = night.places[0]
+    const weekNight = week.nights.find((item) => item.date === night.date) ?? week.nights[0]
+    const added = bookmarks.map((bookmark) => ({
+      type: "BOOKMARK",
+      id: bookmark.bookmarkId,
+      name: bookmark.name,
+      address: bookmark.address,
+      latitude: bookmark.latitude,
+      longitude: bookmark.longitude,
+      level: weekNight.level,
+      pattern: weekNight.pattern,
+      notes: weekNight.notes,
+      bestWindow: weekNight.bestWindow,
+      travel: sample.travel,
+      skyBrightness: week.skyBrightness,
+      skyClass: week.skyClass,
+      skyRank: week.skyRank,
+      moonBrightness: weekNight.moonBrightness,
+      moon: weekNight.moon,
+      forecastSource: "OPEN_METEO",
+      forecastIssuedAt: sample.forecastIssuedAt,
+      hours: weekNight.hours,
+    }))
+    // 1위는 녹화본의 명소로 둔다. 새로 고쳤을 때 1위로 돌아가 버리면 이름이 달라 알 수 있다
+    return { ...night, places: [night.places[0], ...added, ...night.places.slice(1)] }
+  }
+  const setup = async (context) => {
+    await fakePickApis(context)
+    await context.route("**/api/v1/bookmarks**", (route) => {
+      const request = route.request()
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+      if (request.method() === "POST") {
+        const body = request.postDataJSON()
+        stats.posts++
+        // 지금의 백엔드처럼 50m 안에 직접 고른 위치의 북마크가 있으면 409로 막는다. 끄면 예전 백엔드처럼 몇 번이든 받는다
+        const near = conflictWithin !== null && body.type === "CUSTOM" && bookmarks.some((item) => item.type === "CUSTOM" && metersBetween(item, body) <= conflictWithin)
+        if (near) {
+          return route.fulfill({ status: 409, contentType: "application/json", headers: cors, body: JSON.stringify({ success: false, status: 409, message: "이미 해당 명소는 북마크 되어있습니다." }) })
+        }
+        const saved = { bookmarkId: 501 + bookmarks.length, type: body.type, spotId: null, name: body.name, address: body.address, latitude: body.latitude, longitude: body.longitude, memo: null }
+        bookmarks.push(saved)
+        return ok(route, saved)
+      }
+      return ok(route, bookmarks)
+    })
+    await context.route(/\/api\/v1\/geocode\/search\?/, (route) =>
+      ok(route, [{ name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon, source: "KAKAO" }]),
+    )
+    await context.route("**/api/v1/recommendations/**", (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const key = `GET ${url.pathname}${url.search}`
+      if (request.method() !== "GET" || !responses[key]) return route.fallback()
+      if (url.pathname === "/api/v1/recommendations/week/mine") {
+        stats.mine++
+        const mine = taped(key)
+        const places = (hideFromMine ? [] : bookmarks).map((bookmark) => ({
+          ...week,
+          type: "BOOKMARK",
+          id: bookmark.bookmarkId,
+          name: bookmark.name,
+          address: bookmark.address,
+          latitude: bookmark.latitude,
+          longitude: bookmark.longitude,
+        }))
+        return ok(route, { ...mine, places })
+      }
+      if (url.pathname === "/api/v1/recommendations/tonight" || url.pathname.startsWith("/api/v1/recommendations/nights/")) {
+        return ok(route, withBookmarks(taped(key), hideFromMine ? [] : bookmarks))
+      }
+      return route.fallback()
+    })
+  }
+  return { setup, stats }
+}
+
+/** 두 좌표({latitude, longitude}) 사이의 대권 거리(m) */
+function metersBetween(a, b) {
+  const rad = (deg) => (deg * Math.PI) / 180
+  const h = Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
 const scenarios = {
   /** 시트는 뒤로 가기로 닫히고, 닫은 뒤에는 뒤로 가기가 헛돌지 않는다 */
   async back(browser, kind) {
@@ -3146,45 +3250,6 @@ const scenarios = {
   async customPlaceCard(browser, kind) {
     const tonight = tapeTonight()
     const spot = { name: "정천면망향의광장", address: "전북특별자치도 진안군 정천면 모정리", lat: 36.4336, lon: 126.356 }
-    const cors = {
-      "access-control-allow-origin": BASE,
-      "access-control-allow-credentials": "true",
-      "access-control-allow-headers": "authorization, content-type",
-      "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    }
-    const ok = (route, data) =>
-      route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
-    const responses = JSON.parse(readFileSync("scripts/fixtures/scenarios-api.json", "utf8")).responses
-    const taped = (key) => JSON.parse(responses[key].body).data
-    const week = taped("GET /api/v1/recommendations/week?lat=36.43360&lon=126.35600&minClearHours=3&preferBefore=02%3A00").places[0]
-    /** 그 밤의 추천에 북마크한 곳을 더한다. 서버처럼 직접 고른 위치의 북마크에는 spotId가 없다 */
-    const withBookmarks = (night, bookmarks) => {
-      const sample = night.places[0]
-      const weekNight = week.nights.find((item) => item.date === night.date) ?? week.nights[0]
-      const added = bookmarks.map((bookmark) => ({
-        type: "BOOKMARK",
-        id: bookmark.bookmarkId,
-        name: bookmark.name,
-        address: bookmark.address,
-        latitude: bookmark.latitude,
-        longitude: bookmark.longitude,
-        level: weekNight.level,
-        pattern: weekNight.pattern,
-        notes: weekNight.notes,
-        bestWindow: weekNight.bestWindow,
-        travel: sample.travel,
-        skyBrightness: week.skyBrightness,
-        skyClass: week.skyClass,
-        skyRank: week.skyRank,
-        moonBrightness: weekNight.moonBrightness,
-        moon: weekNight.moon,
-        forecastSource: "OPEN_METEO",
-        forecastIssuedAt: sample.forecastIssuedAt,
-        hours: weekNight.hours,
-      }))
-      // 1위는 녹화본의 명소로 둔다. 새로 고쳤을 때 1위로 돌아가 버리면 이름이 달라 알 수 있다
-      return { ...night, places: [night.places[0], ...added, ...night.places.slice(1)] }
-    }
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const reports = fakeReports({
       now: tapeNow,
@@ -3194,44 +3259,7 @@ const scenarios = {
     const setupPlace = (bookmarks) => async (context) => {
       await members.setup(context)
       await reports.setup(context)
-      await fakePickApis(context)
-      await context.route("**/api/v1/bookmarks**", (route) => {
-        const request = route.request()
-        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
-        if (request.method() === "POST") {
-          const body = request.postDataJSON()
-          const saved = { bookmarkId: 501 + bookmarks.length, type: body.type, spotId: null, name: body.name, address: body.address, latitude: body.latitude, longitude: body.longitude, memo: null }
-          bookmarks.push(saved)
-          return ok(route, saved)
-        }
-        return ok(route, bookmarks)
-      })
-      await context.route(/\/api\/v1\/geocode\/search\?/, (route) =>
-        ok(route, [{ name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon, source: "KAKAO" }]),
-      )
-      await context.route("**/api/v1/recommendations/**", (route) => {
-        const request = route.request()
-        const url = new URL(request.url())
-        const key = `GET ${url.pathname}${url.search}`
-        if (request.method() !== "GET" || !responses[key]) return route.fallback()
-        if (url.pathname === "/api/v1/recommendations/week/mine") {
-          const mine = taped(key)
-          const places = bookmarks.map((bookmark) => ({
-            ...week,
-            type: "BOOKMARK",
-            id: bookmark.bookmarkId,
-            name: bookmark.name,
-            address: bookmark.address,
-            latitude: bookmark.latitude,
-            longitude: bookmark.longitude,
-          }))
-          return ok(route, { ...mine, places })
-        }
-        if (url.pathname === "/api/v1/recommendations/tonight" || url.pathname.startsWith("/api/v1/recommendations/nights/")) {
-          return ok(route, withBookmarks(taped(key), bookmarks))
-        }
-        return route.fallback()
-      })
+      await fakeCustomPlace({ spot, bookmarks }).setup(context)
     }
     /** 장소 화면이 그 자리를 보이고, 근처 후기 카드가 있고, 누르면 그 자리의 후기 화면이 열리는지 */
     const checkCard = async (page, when) => {
@@ -3307,6 +3335,125 @@ const scenarios = {
       .catch(() => {})
     const after = await heroName(page).catch(() => "")
     check(after !== "" && after !== spot.name && page.url().startsWith(BASE), `새로 고친 뒤 뒤로 가면 장소 화면이 닫힌다 (${after})`)
+    await opened.context.close()
+  },
+  /**
+   * 검색한 자리를 두 번 북마크하지 않는다. 한 번 북마크한 뒤 같은 곳을 다시 검색하면 고른 위치 카드가 "북마크됨"으로 보이고,
+   * 누르면 저장한 북마크를 연다. 내 장소 목록에는 한 줄만 있다. 화면이 모르는 사이에 저장된 곳(다른 기기)이라 백엔드가 409로
+   * 막으면, 오류를 띄우지 않고 이미 북마크한 곳이라고 알린 뒤 목록을 다시 받는다.
+   * 버그: 고른 위치 카드가 늘 "북마크"를 보여 줘서 같은 곳이 북마크 목록에 세 줄로 쌓였다.
+   */
+  async customBookmarkOnce(browser, kind) {
+    const spot = { name: "정천면망향의광장", address: "전북특별자치도 진안군 정천면 모정리", lat: 36.4336, lon: 126.356 }
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const search = async (page) => {
+      const box = page.getByRole("combobox", { name: "지도에서 장소 검색" })
+      await box.fill("")
+      await box.fill("정천면 망향의 광장")
+      await page.getByRole("option", { name: new RegExp(spot.name) }).first().click()
+      const card = page.locator(".bb .pickcard")
+      await card.waitFor({ timeout: 10_000 })
+      return card
+    }
+    const bookmarkFromCard = async (page, card) => {
+      await card.getByRole("button", { name: "북마크", exact: true }).click()
+      const sheet = page.locator(".bb .sheet")
+      await sheet.waitFor({ timeout: 5_000 })
+      await sheet.getByRole("button", { name: "북마크", exact: true }).click()
+    }
+    const toList = async (page) => {
+      if (kind === "mobile") await page.getByRole("tab", { name: "목록" }).click()
+    }
+    const toMap = async (page) => {
+      if (kind === "mobile" && !(await page.getByRole("combobox", { name: "지도에서 장소 검색" }).isVisible().catch(() => false))) {
+        await page.getByRole("tab", { name: "지도" }).click()
+      }
+    }
+
+    // 1. 서버가 몇 번이든 받아도(예전 백엔드) 화면이 같은 곳을 다시 저장하지 않는다
+    const saved = []
+    const server = fakeCustomPlace({ spot, bookmarks: saved })
+    let opened = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await server.setup(context)
+      },
+    })
+    let page = opened.page
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await toMap(page)
+    await bookmarkFromCard(page, await search(page))
+    await page.getByText("북마크했어요").first().waitFor({ timeout: 10_000 })
+    check(saved.length === 1, `처음 북마크하면 하나 저장된다 (${saved.length})`)
+    // 내 장소의 이번 주를 다시 받을 때까지 기다린다
+    await toList(page)
+    await page.locator(".bb .my-row", { hasText: spot.name }).first().waitFor({ timeout: 15_000 }).catch(() => {})
+    await settle(page, 1500)
+    // 새로 고치지 않은 채로, 북마크 묶음과 후보 목록에 그곳이 한 줄씩만 있다
+    const firstMine = await page.locator(".bb .my-row:visible", { hasText: spot.name }).count()
+    const firstRanked = await page.locator(".bb .row.ranked:visible", { hasText: spot.name }).count()
+    check(firstMine === 1, `북마크하고 바로 본 북마크 묶음에 한 줄이다 (${firstMine})`)
+    check(firstRanked <= 1, `북마크하고 바로 본 후보 목록에도 한 줄을 넘지 않는다 (${firstRanked})`)
+    await toMap(page)
+    let card = await search(page)
+    const done = card.getByRole("button", { name: "북마크됨" })
+    await done.waitFor({ timeout: 10_000 }).catch(() => {})
+    check(await done.isVisible().catch(() => false), "같은 곳을 다시 검색하면 고른 위치 카드가 북마크됨이다")
+    check((await done.getAttribute("aria-pressed").catch(() => null)) === "true", "북마크됨 버튼은 눌린 상태다")
+    // 예전 화면처럼 북마크 버튼이 남아 있으면 눌러 본다. 목록에 두 줄이 생기면 실패다
+    const again = card.getByRole("button", { name: "북마크", exact: true })
+    if (await again.isVisible().catch(() => false)) {
+      await bookmarkFromCard(page, card)
+      await settle(page, 1500)
+    }
+    check(saved.length === 1, `같은 곳을 두 번 북마크하지 않는다 (${saved.length})`)
+    await settle(page, 800)
+    await toList(page)
+    const rows = await page.locator(".bb .my-row:visible", { hasText: spot.name }).count()
+    const ranked = await page.locator(".bb .row.ranked:visible", { hasText: spot.name }).count()
+    check(rows === 1, `북마크 목록에 그곳이 한 줄이다 (${rows})`)
+    check(ranked <= 1, `후보 목록에도 한 줄을 넘지 않는다 (${ranked})`)
+    await toMap(page)
+    card = await search(page)
+    if (await done.isVisible().catch(() => false)) {
+      await done.click()
+      await page
+        .waitForFunction((name) => document.querySelector(".bb .tonight .sky-text h1")?.textContent === name, spot.name, { timeout: 10_000 })
+        .catch(() => {})
+      check((await heroName(page)) === spot.name, `북마크됨을 누르면 그 북마크가 장소 화면에 열린다 (${await heroName(page)})`)
+      const pill = page.locator(".bb .place-view .save-pill").first()
+      check((await pill.getAttribute("aria-pressed").catch(() => null)) === "true", "열린 장소 화면의 북마크 버튼도 눌린 상태다")
+    }
+    check(opened.errors.length === 0, `콘솔 오류가 없다 ${opened.errors.join(" / ")}`)
+    await opened.context.close()
+
+    // 2. 화면이 모르는 사이에 저장된 곳이라 서버가 409로 막으면 이미 북마크한 곳으로 다룬다
+    const elsewhere = [{ bookmarkId: 701, type: "CUSTOM", spotId: null, name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon, memo: null }]
+    const strict = fakeCustomPlace({ spot, bookmarks: elsewhere, conflictWithin: 50, hideFromMine: true })
+    opened = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await strict.setup(context)
+      },
+    })
+    page = opened.page
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await toMap(page)
+    card = await search(page)
+    await settle(page, 600)
+    const mineBefore = strict.stats.mine
+    await bookmarkFromCard(page, card)
+    // 알림은 몇 초 뒤 사라지므로, 어느 쪽이든 뜨는 대로 본다
+    await page.getByText(/이미 북마크한 곳이에요|저장하지 못했어요/).first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check(strict.stats.posts === 1, `저장을 한 번 보냈다 (${strict.stats.posts})`)
+    check(await page.getByText("이미 북마크한 곳이에요").first().isVisible().catch(() => false), "409면 이미 북마크한 곳이라고 알린다")
+    check((await page.getByText("저장하지 못했어요").count()) === 0, "409를 오류로 띄우지 않는다")
+    check((await page.locator(".bb .sheet").count()) === 0, "저장 시트가 닫힌다")
+    await settle(page, 1500)
+    check(strict.stats.mine > mineBefore, `내 장소를 다시 받는다 (${mineBefore} -> ${strict.stats.mine})`)
+    check(elsewhere.length === 1, `서버의 북마크는 그대로 하나다 (${elsewhere.length})`)
+    const real = opened.errors.filter((text) => !/status of 409/.test(text) && !/\[addBookmark\]/.test(text))
+    check(real.length === 0, `409 말고 다른 콘솔 오류가 없다 ${real.join(" / ")}`)
     await opened.context.close()
   },
   /**
@@ -3867,6 +4014,154 @@ const scenarios = {
       await settle(page, 800)
       check((await mapTab.getAttribute("aria-selected")) === "true" && (await page.locator(".bb .feed").count()) === 0, "지도 탭에서 연 후기 탭은 뒤로 가면 지도 탭으로 돌아간다")
     }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 지도 검색에서 고른 곳이 기록으로 남는다. 비운 검색창을 다시 누르면 최근에 고른 순서로 보이고, 줄마다 좌표가 있다.
+   * 기록을 눌러도 검색 결과를 누른 것과 같이 고른 자리 카드가 뜬다. 하나씩 지우거나 모두 지울 수 있고, 새로 고쳐도 남는다
+   */
+  async recentSearch(browser, kind) {
+    const found = {
+      "망향의 광장": { name: "망향의 광장", address: "전북특별자치도 진안군 정천면", latitude: 35.87521, longitude: 127.45813, source: "KAKAO" },
+      "화악산": { name: "화악산", address: "경기도 가평군 북면", latitude: 37.9946674, longitude: 127.5034314, source: "OSM" },
+    }
+    const searches = []
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        await context.route(/\/api\/v1\/geocode\/search\?/, (route) => {
+          const q = new URL(route.request().url()).searchParams.get("q")
+          searches.push(q)
+          const data = Object.values(found).filter((place) => q.includes(place.name))
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+        })
+      },
+    })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    const box = page.getByRole("combobox", { name: "지도에서 장소 검색" })
+    const options = page.locator(".bb .map-search [role=option]")
+    const optionTexts = async () => (await options.allInnerTexts().catch(() => [])).map((text) => text.replace(/\s+/g, " ").trim())
+    const pickName = () => page.locator(".bb .pickcard .nm:visible").first().innerText({ timeout: 5_000 }).catch(() => "")
+
+    // 기록이 없으면 비운 검색창을 눌러도 아무것도 열리지 않는다
+    await box.click()
+    await settle(page, 400)
+    check((await options.count()) === 0, "기록이 없으면 빈 검색창 아래에 아무것도 없다")
+
+    for (const name of ["망향의 광장", "화악산"]) {
+      await box.fill(name)
+      const option = page.getByRole("option", { name: new RegExp(name) }).first()
+      await option.waitFor({ timeout: 10_000 })
+      const text = (await option.innerText()).replace(/\s+/g, " ")
+      const place = found[name]
+      const coords = `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`
+      check(text.includes(coords), `검색 결과 줄에 좌표가 있다 (${text})`)
+      await option.click()
+      await page.locator(".bb .pickcard").waitFor({ timeout: 10_000 })
+      check((await pickName()) === name, `검색 결과를 고르면 그 자리 카드가 뜬다 (${name})`)
+    }
+
+    const asked = searches.length
+    await box.click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .map-search [role=option]").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    let texts = await optionTexts()
+    check(
+      texts.length === 2 && texts[0].startsWith("화악산") && texts[1].startsWith("망향의 광장"),
+      `비운 검색창을 누르면 최근에 고른 곳이 최근 순서로 보인다 (${texts.join(" / ")})`,
+    )
+    check(texts[1]?.includes("35.8752, 127.4581"), `기록 줄에도 좌표가 있다 (${texts[1]})`)
+    check(searches.length === asked, "기록을 보여 줄 때는 검색 API를 부르지 않는다")
+
+    // 기록을 누르면 검색 결과를 누른 것과 같다
+    await options.filter({ hasText: "망향의 광장" }).first().click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 600)
+    check((await pickName()) === "망향의 광장", "기록을 누르면 그 자리 카드가 뜬다")
+    await box.click()
+    await settle(page, 400)
+    texts = await optionTexts()
+    check(texts[0]?.startsWith("망향의 광장") && texts.length === 2, `고른 기록은 맨 앞으로 오고 겹치지 않는다 (${texts.join(" / ")})`)
+
+    // 새로 고쳐도 남는다
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await box.click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .map-search [role=option]").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await options.count()) === 2, `새로 고쳐도 기록이 남는다 (${await options.count()})`)
+
+    // 하나씩 지우고, 모두 지운다
+    await page.getByRole("button", { name: "화악산 기록 지우기" }).click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 300)
+    texts = await optionTexts()
+    check(texts.length === 1 && texts[0].startsWith("망향의 광장"), `기록 하나를 지운다 (${texts.join(" / ")})`)
+    check(await box.evaluate((node) => node === document.activeElement).catch(() => false), "지운 뒤에도 검색창에 초점이 남는다")
+    await page.locator(".bb .map-search").getByRole("button", { name: "기록 지우기", exact: true }).click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 300)
+    check((await options.count()) === 0, "모두 지우면 목록이 닫힌다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 검색창에 좌표를 적으면 맨 위에 그 자리가 나온다. 고르면 지도가 그곳으로 가고, 지도의 빈 곳을 누른 것과 같은 카드가 뜬다.
+   * 지원 범위 밖의 좌표는 그 줄을 보이지 않고 지명으로 찾는다
+   */
+  async coordSearch(browser, kind) {
+    const searches = []
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        await context.route(/\/api\/v1\/geocode\/search\?/, (route) => {
+          searches.push(new URL(route.request().url()).searchParams.get("q"))
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: [] }) })
+        })
+      },
+    })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await settle(page, 1500)
+    const box = page.getByRole("combobox", { name: "지도에서 장소 검색" })
+    const first = page.locator(".bb .map-search [role=option]").first()
+
+    // 지원 범위 밖이면 좌표 줄이 없다
+    await box.fill("40.7128, -74.0060")
+    await settle(page, 800)
+    const outside = await first.innerText({ timeout: 500 }).catch(() => "")
+    check(!outside.includes("40.7128"), `범위 밖의 좌표는 그 자리 줄을 보이지 않는다 (${outside})`)
+    check(searches.some((q) => q.includes("40.7128")), "범위 밖의 좌표는 지명으로 찾는다")
+
+    const asked = searches.length
+    await box.fill(`35°47'35"N 127°22'46"E`)
+    await first.waitFor({ timeout: 5_000 }).catch(() => {})
+    const text = (await first.innerText({ timeout: 1_000 }).catch(() => "")).trim()
+    check(text === "35.7931, 127.3794", `도분초를 적으면 맨 위에 그 자리가 소수로 나온다 (${text})`)
+    await settle(page, 600)
+    check(searches.length === asked, `좌표로 읽히면 지명 검색을 부르지 않는다 (${searches.slice(asked).join(", ")})`)
+
+    await box.press("Enter")
+    const card = page.locator(".bb .pickcard:visible").first()
+    await card.waitFor({ timeout: 10_000 }).catch(() => {})
+    const cardText = (await card.innerText({ timeout: 1_000 }).catch(() => "")).replace(/\s+/g, " ")
+    check(cardText.includes("35.793, 127.379"), `고르면 그 자리 카드가 뜬다 (${cardText.slice(0, 60)})`)
+    check(cardText.includes("강릉시 왕산면 근처"), "카드는 지도의 빈 곳을 누른 것처럼 지역 이름을 받아 적는다")
+    check(cardText.includes("이곳의 이번 주 보기"), "빈 곳을 누른 카드와 같은 버튼이 있다")
+
+    // 지도가 그 자리로 옮겨 가 표식이 가운데에 온다
+    await settle(page, 2500)
+    const canvas = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
+    const marker = await page.locator(".bb .pick:visible").first().boundingBox({ timeout: 2_000 }).catch(() => null)
+    const off = canvas && marker ? Math.hypot(marker.x + marker.width / 2 - (canvas.x + canvas.width / 2), marker.y + marker.height / 2 - (canvas.y + canvas.height / 2)) : Infinity
+    check(off < 40, `지도가 그 자리로 옮겨 간다 (가운데에서 ${Math.round(off)}px)`)
+
+    // 고른 좌표도 기록에 남는다
+    await box.click()
+    await settle(page, 400)
+    const recent = (await first.innerText({ timeout: 1_000 }).catch(() => "")).trim()
+    check(recent.startsWith("35.7931, 127.3794"), `좌표로 고른 자리도 기록에 남는다 (${recent})`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

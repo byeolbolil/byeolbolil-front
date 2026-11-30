@@ -2337,12 +2337,35 @@
   }
   .psearch-drop li {
     display: flex;
-    flex-direction: column;
-    gap: 0px;
+    align-items: center;
+    gap: 8px;
     padding: 8px 12px;
     border-radius: var(--r-8);
     font-size: var(--t-15);
     cursor: pointer;
+  }
+  .psearch-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* 최근 기록을 하나씩 지우는 단추. 검색어 지우기 단추와 같은 모양이다 */
+  .psearch-forget {
+    border: 0;
+    background: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    color: var(--ink-3);
+    flex: none;
+  }
+  .psearch-forget svg {
+    width: 12px;
+    height: 12px;
   }
   .psearch-drop li b {
     font-weight: 600;
@@ -2350,6 +2373,10 @@
   .psearch-drop li span {
     font-size: var(--t-12);
     color: var(--ink-3);
+  }
+  .psearch-drop li span i {
+    font-style: normal;
+    white-space: nowrap;
   }
   .psearch-drop li[aria-selected="true"] {
     background: var(--night-3);
@@ -2361,11 +2388,29 @@
     color: var(--ink-2);
   }
   .psearch-credit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     padding: 8px 16px 8px;
     border-top: 1px solid var(--hair);
     font-size: var(--t-12);
     color: var(--ink-3);
+  }
+  .psearch-credit p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .psearch-clear-all {
+    margin-left: auto;
+    flex: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
   .psearch-credit a {
     color: inherit;
