@@ -47,7 +47,7 @@ const TAG_NAME: Record<SpotTag, string> = {
   DATE: "데이트",
   PHOTO: "사진 명소",
   NIGHT_VIEW: "야경",
-  CAMPING: "캠핑·차박",
+  CAMPING: "캠핑장",
   SEA: "바다",
   EASY_ACCESS: "수도권 가까움",
 }
