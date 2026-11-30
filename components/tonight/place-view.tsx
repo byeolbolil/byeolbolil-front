@@ -148,12 +148,13 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
               : "이 밤의 하늘을 살펴보는 중이에요."}
         </p>
       )}
-      {/* 북마크와 공유는 한 줄에 두고, 그 아래에 폭을 다 쓰는 후기 카드를 둔다 */}
+      {/* 북마크와 공유는 한 줄에 두고, 그 아래에 폭을 다 쓰는 후기 카드를 둔다.
+          사진·후기 탭을 열어 둔 동안에는 같은 후기가 위에 있으므로 카드를 두지 않는다 */}
       <div className="place-actions">
         {save}
         <ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />
       </div>
-      {reviews ? <PlaceReviewCard state={reportState} tonight={reviews.tonight} onOpen={reviews.onOpenAll} /> : null}
+      {reviews && !(tab === "photos" && photosTab) ? <PlaceReviewCard state={reportState} tonight={reviews.tonight} onOpen={reviews.onOpenAll} /> : null}
     </div>
   )
 }

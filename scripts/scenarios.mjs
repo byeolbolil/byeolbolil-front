@@ -3829,6 +3829,13 @@ const scenarios = {
     const selectedRow = page.locator('.bb .side .rows .row[aria-current="true"]').first()
     const [xThumb, xPlain, xSelected] = await Promise.all([nameX(thumbRow), nameX(plainRow), nameX(selectedRow)])
     check(xThumb === xPlain && xPlain === xSelected, `사진이 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
+    // 고른 줄은 왼쪽 막대 하나로 표시한다. 칸에 테두리를 또 두르면 막대와 붙어 겹쳐 보인다
+    const slotLook = await selectedRow.evaluate((row) => {
+      const slot = row.querySelector(".row-slot")
+      return { shadow: getComputedStyle(slot).boxShadow, gap: Math.round(slot.getBoundingClientRect().left - row.getBoundingClientRect().left) }
+    })
+    check(slotLook.shadow === "none", `고른 줄의 칸에는 테두리를 두르지 않는다 (${slotLook.shadow})`)
+    check(slotLook.gap >= 8, `고른 줄의 막대와 칸 사이가 떨어져 있다 (${slotLook.gap}px)`)
     // 둘 다 주의 사항이 없는 줄이다
     const [thumbH, plainH] = await Promise.all([thumbRow, plainRow].map((row) => row.evaluate((node) => node.getBoundingClientRect().height)))
     check(thumbH <= plainH + 4, `작은 사진이 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
@@ -3852,7 +3859,7 @@ const scenarios = {
     const listThumb = await page.locator(".bb .place-view .place-photos .review .report-thumb").first().boundingBox()
     check(listThumb && listThumb.height <= 70, `후기 목록의 사진은 작은 줄이다 (${listThumb?.height})`)
     check(await page.locator(".bb .place-view .place-photos").getByRole("button", { name: "후기 남기기" }).isVisible().catch(() => false), "후기 남기기가 있다")
-    check((await page.locator(".bb .place-view .review-card").count()) === 1, "아래의 후기 카드는 그대로 있다")
+    check((await page.locator(".bb .place-view .review-card").count()) === 0, "탭에 후기가 있으니 아래의 후기 카드는 두지 않는다")
 
     // 격자에서 큰 사진을 열어 다른 후기의 사진으로 넘긴다
     await cells.nth(1).click()
@@ -3902,6 +3909,15 @@ const scenarios = {
     const empty = page.locator(".bb .place-view .place-photos")
     await empty.waitFor({ timeout: 10_000 }).catch(() => {})
     check((await empty.innerText().catch(() => "")).includes("첫 사진을 올려 주세요"), "사진도 후기도 없으면 첫 사진을 부탁한다")
+    check((await page.locator(".bb .place-view .review-card").count()) === 0, "빈 탭 아래에 첫 후기를 부탁하는 카드를 또 두지 않는다")
+    const centered = await empty.evaluate((node) => {
+      const button = [...node.querySelectorAll("button")].find((item) => item.textContent.includes("후기 남기기"))
+      if (!button) return null
+      const outer = node.getBoundingClientRect()
+      const inner = button.getBoundingClientRect()
+      return Math.abs(inner.left - outer.left - (outer.right - inner.right))
+    })
+    check(centered !== null && centered <= 2, `빈 탭의 후기 남기기는 가운데에 있다 (${centered})`)
     await empty.getByRole("button", { name: "후기 남기기" }).click({ timeout: 5_000 }).catch(() => {})
     await page.locator(".bb .sheet").waitFor({ timeout: 5_000 }).catch(() => {})
     check((await page.locator(".bb .sheet").innerText().catch(() => "")).includes("로그인"), "후기 남기기는 로그인하지 않았으면 로그인 창을 연다")
