@@ -17,6 +17,7 @@ import { mkdirSync } from "node:fs"
 import { chromium } from "playwright"
 import { apiTape } from "./api-tape.mjs"
 import { fakeReports } from "./fake-reports.mjs"
+import { waitForTurn } from "./run-queue.mjs"
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -379,6 +380,7 @@ async function walk(browser, kind) {
   await context.close()
 }
 
+await waitForTurn(`walkthrough ${BASE}`)
 const browser = await chromium.launch({
   // 화면이 없는 환경에서도 WebGL 지도가 그려지게 한다
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],

@@ -135,6 +135,28 @@ export interface NightRecommendation {
   evaluatedCount: number
   excludedByTravelCount: number
   places: NightPlace[]
+  /** 그 밤에 길이 막혀 후보에서 뺀 명소. 예전 응답에는 없다 */
+  closedPlaces?: ClosedPlace[]
+}
+
+/** 올겨울 통제를 알린 공지(지자체 발표, 국립공원공단 통제 안내) */
+export interface ClosureNotice {
+  title: string
+  url: string
+}
+
+/** 그 밤에 길이 막혀 갈 수 없는 명소. 예보를 받지 않아 등급이 없다 */
+export interface ClosedPlace {
+  spotId: number
+  name: string
+  address?: string
+  latitude: number
+  longitude: number
+  closedFrom: string
+  closedUntil: string
+  /** 공지를 찾지 못해 예년 날짜로 잡은 기간이면 없다 */
+  notice?: ClosureNotice
+  travel?: TravelEstimate
 }
 
 /**
