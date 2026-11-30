@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { frameAt, frameTimeText } from "@/lib/tonight/cloud-field"
 import type { FoundPlace, PickedPlace } from "@/lib/tonight/geocode"
 import { hourTimeline, initialTimelineTime } from "@/lib/tonight/hours"
+import { availableTags, EMPTY_FILTER, filterPlaces, loadFilter, saveFilter, type MapFilter } from "@/lib/tonight/map-filter"
 import { MAP_LAYERS, type MapLayer } from "@/lib/tonight/night-overlay"
 import { placeKey } from "@/lib/tonight/place"
 import { reportSpotsOf, type ReviewsTarget } from "@/lib/tonight/report-map"
@@ -15,6 +16,7 @@ import { useCloudNight } from "@/lib/tonight/use-cloud-night"
 import { useIsTouch } from "@/lib/tonight/use-is-desktop"
 import { useReportMap } from "@/lib/tonight/use-report-map"
 import { PlaceSearch } from "../place-search"
+import { MapFilterControl } from "./map-filter-control"
 
 // MapLibre는 window가 있어야 해서 브라우저에서만 불러온다
 const NightMap = dynamic(() => import("./night-map"), {
@@ -96,6 +98,18 @@ export function MapPanel({
   }
   const [cloudTime, setCloudTime] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
+  // 명소 걸러 보기. 저장된 값은 화면이 뜬 뒤에 읽어서 서버가 그린 화면과 어긋나지 않게 한다
+  const [filter, setFilter] = useState<MapFilter>(EMPTY_FILTER)
+  useEffect(() => setFilter(loadFilter()), [])
+  const changeFilter = (next: MapFilter) => {
+    setFilter(next)
+    saveFilter(next)
+  }
+  const shownPlaces = useMemo(
+    () => filterPlaces(places, filter, (place) => placeKey(place) === selectedKey),
+    [places, filter, selectedKey],
+  )
+  const filterTags = useMemo(() => availableTags(places, filter.tags), [places, filter.tags])
 
   // 구름 예보는 구름 레이어를, 후기 자리는 후기 레이어를 켰을 때만 받는다
   const clouds = useCloudNight(nightDate, layer === "cloud")
@@ -198,7 +212,7 @@ export function MapPanel({
   return (
     <div className={`mapstack${layer === "cloud" ? " cloud" : ""}`}>
       <NightMap
-        places={places}
+        places={shownPlaces}
         selectedKey={selectedKey}
         topKey={topKey}
         layer={layer}
@@ -215,21 +229,24 @@ export function MapPanel({
         mark={mark}
         darker={darker}
         controls={
-          <div className="seg" role="group" aria-label="지도 레이어">
-            {layers.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={layer === option.value}
-                onClick={() => {
-                  setLayer(option.value)
-                  if (option.value !== "cloud") setPlaying(false)
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="seg" role="group" aria-label="지도 레이어">
+              {layers.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={layer === option.value}
+                  onClick={() => {
+                    setLayer(option.value)
+                    if (option.value !== "cloud") setPlaying(false)
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <MapFilterControl filter={filter} onChange={changeFilter} tags={filterTags} />
+          </>
         }
       >
         {onPick ? (

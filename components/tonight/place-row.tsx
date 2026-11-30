@@ -1,4 +1,5 @@
 import { average, windowHours } from "@/lib/tonight/hours"
+import { gradeShort } from "@/lib/tonight/map-filter"
 import { joinParts, travelText } from "@/lib/tonight/place"
 import { windowText } from "@/lib/tonight/time"
 import type { NightHour, NightPlace } from "@/lib/tonight/types"
@@ -48,7 +49,11 @@ export function RowSlot({ spotId, rank, empty }: { spotId: number | undefined; r
 
 /** 목록의 한 줄. 누르면 그 장소를 카드에 띄운다. 왼쪽 자리에 명소의 사진이나 순위를 둔다 */
 export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProps) {
-  const sub = joinParts([place.bestWindow ? windowText(place.bestWindow) : patternText(place.pattern), travelText(place.travel)])
+  const sub = joinParts([
+    place.bestWindow ? windowText(place.bestWindow) : patternText(place.pattern),
+    travelText(place.travel),
+    gradeShort(place.skyGrade),
+  ])
   const note = place.notes[0]
   const score = average(windowHours(place.hours, place.bestWindow), (hour) => hour.score)
 

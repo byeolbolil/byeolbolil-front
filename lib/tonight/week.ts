@@ -23,6 +23,7 @@ import type {
   NightQuery,
   RecommendationLevel,
   SkyClass,
+  SkyGrade,
 } from "./types"
 import { levelStars } from "./wording"
 
@@ -64,6 +65,8 @@ export interface WeekPlace {
   skyClass?: SkyClass
   /** 남한 땅에서의 순위(1~100). 밤 추천과 같다 */
   skyRank?: number
+  /** 하늘의 세 단계. 밤 추천과 같다 */
+  skyGrade?: SkyGrade
   forecastSource?: ForecastSource
   forecastIssuedAt?: string
   /** 날짜순. 예보가 닿지 않는 밤은 빠져 있고, 예보를 받지 못한 장소는 비어 있다 */
@@ -149,7 +152,14 @@ export function unwrapWeek(body: unknown): WeekOutlook {
             return { ...rest, ...knownSkyNight(night as unknown as Record<string, unknown>), notes: knownNotes(night.notes) }
           })
       : []
-    const { bortleClass: _bortleClass, skyBrightness: _skyBrightness, skyClass: _skyClass, skyRank: _skyRank, ...rest } = item
+    const {
+      bortleClass: _bortleClass,
+      skyBrightness: _skyBrightness,
+      skyClass: _skyClass,
+      skyRank: _skyRank,
+      skyGrade: _skyGrade,
+      ...rest
+    } = item
     places.push({ ...(rest as unknown as WeekPlace), ...knownSky(item), nights })
   }
   return {
@@ -266,6 +276,7 @@ export function nightPlaceOf(place: WeekPlace, night: NightRecommendation): Nigh
     skyBrightness: place.skyBrightness,
     skyClass: place.skyClass,
     skyRank: place.skyRank,
+    skyGrade: place.skyGrade,
     level: weekNight?.level ?? "NO",
     pattern: weekNight?.pattern ?? "CLOUDY_ALL_NIGHT",
     notes: weekNight?.notes ?? [],

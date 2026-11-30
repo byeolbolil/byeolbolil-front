@@ -2000,6 +2000,71 @@
   .zoom-btns button + button {
     border-top: 1px solid var(--hair);
   }
+  /* 명소 걸러 보기. 깔때기 버튼은 확대 버튼과, 펼친 칩은 레이어 버튼과 같은 모양이다 */
+  .map-filter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .map-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 30px;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-12);
+    background: color-mix(in oklch, var(--night-0) 80%, transparent);
+    backdrop-filter: blur(8px);
+    color: var(--ink-2);
+    font-size: var(--t-12);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .map-filter-toggle svg {
+    width: 14px;
+    height: 14px;
+  }
+  .map-filter-toggle[data-active="true"] {
+    background: var(--ink);
+    color: var(--night-0);
+  }
+  .map-filter-panel {
+    display: grid;
+    gap: 4px;
+    max-width: min(260px, calc(100vw - 48px));
+    padding: 4px;
+    border-radius: var(--r-12);
+    background: color-mix(in oklch, var(--night-0) 80%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .map-filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .map-filter-group + .map-filter-group {
+    border-top: 1px solid var(--hair);
+    padding-top: 4px;
+  }
+  .map-filter-group button {
+    border: 0;
+    background: none;
+    border-radius: var(--r-full);
+    padding: 4px 12px;
+    font-size: var(--t-12);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .map-filter-group button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--night-0);
+    font-weight: 600;
+  }
   .zoom-btns button:hover {
     background: var(--night-3);
   }
@@ -2156,6 +2221,10 @@
       border-radius: var(--r-full);
       padding: 4px 12px;
       font-size: var(--t-12);
+    }
+    /* 조작부가 아래에서 위로 쌓이므로 펼친 칩도 버튼 위로 연다 */
+    .map-filter {
+      flex-direction: column-reverse;
     }
     .zoom-btns button {
       width: 34px;

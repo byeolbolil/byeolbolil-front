@@ -3911,6 +3911,77 @@ const scenarios = {
   },
 
   /**
+   * 지도에서 명소를 하늘의 세 단계(국내 순위)와 태그로 걸러 본다. 단계와 태그는 녹화본에 없어서 밤 추천 응답에 넣어 준다(세 곳마다
+   * 상위 20%·사진·바다, 상위 20~40%·바다·데이트, 그 밖·태그 없음). 고른 것은 새로 열어도 남는다.
+   * 목록 줄에는 단계가, 장소 화면에는 태그가 보인다
+   */
+  async mapFilter(browser, kind) {
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const GRADES = ["DARKEST", "DARKER", "OTHER"]
+    const TAGS = [["PHOTO", "SEA"], ["SEA", "DATE"], undefined]
+    let counts = null
+    const setup = (context) =>
+      context.route(/\/api\/v1\/recommendations\/(tonight|nights\/\d{4}-\d{2}-\d{2})/, async (route) => {
+        const body = await tape.json(route)
+        const places = body?.data?.places ?? []
+        places.forEach((place, index) => {
+          place.skyGrade = GRADES[index % 3]
+          // 셋째 곳은 태그를 주지 않는 예전 서버처럼 필드를 뺀다
+          if (TAGS[index % 3]) place.tags = TAGS[index % 3]
+          else delete place.tags
+        })
+        if (new URL(route.request().url()).pathname.endsWith("/tonight")) {
+          counts = { all: places.length, clear: places.filter((_, i) => i % 3 === 0).length, sea: places.filter((_, i) => i % 3 !== 2).length }
+        }
+        await route.fulfill({ json: body, headers: cors })
+      })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    await page.waitForFunction(() => document.querySelectorAll(".bb .side .rows .row").length > 2, null, { timeout: 15_000 }).catch(() => {})
+    const firstRow = await page.locator(".bb .side .rows .row .row-sub").first().innerText().catch(() => "")
+    check(firstRow.includes("어두운 하늘 상위 20%"), `목록 줄에 하늘 단계가 보인다: ${firstRow.replace(/\s+/g, " ")}`)
+    const heroSub = await page.locator(".bb .tonight .sky-text .sub").first().innerText().catch(() => "")
+    check(heroSub.includes("사진 명소") && heroSub.includes("바다"), `장소 화면에 명소의 태그가 보인다: ${heroSub}`)
+
+    const showMap = async () => {
+      if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+      await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+      await settle(page, 1500)
+    }
+    const pins = () => page.locator(".bb .pin[data-level]").count()
+    const chip = (name) => page.locator(".bb .map-filter-panel button", { hasText: name }).first()
+    await showMap()
+    check(counts !== null && (await pins()) === counts.all, `처음에는 모든 명소가 지도에 있다 (${await pins()}/${counts?.all})`)
+
+    await page.getByRole("button", { name: "명소 걸러 보기" }).click()
+    const tagChips = await page.locator('.bb .map-filter-panel [role=group][aria-label="태그"] button').allInnerTexts()
+    check(tagChips.join(",") === "데이트,사진 명소,바다", `태그 버튼은 명소에 붙은 태그만 나온다: ${tagChips.join(",")}`)
+    await chip("국내 상위 20%").click()
+    await settle(page, 800)
+    check((await pins()) === counts.clear, `국내 상위 20%의 어두운 하늘만 남는다 (${await pins()}/${counts.clear})`)
+    await chip("국내 상위 20%").click()
+    await chip("바다").click()
+    await settle(page, 800)
+    check((await pins()) === counts.sea, `태그를 고르면 그 태그가 있는 곳만 남는다 (${await pins()}/${counts.sea})`)
+    await chip("국내 상위 20%").click()
+    await settle(page, 800)
+    check((await pins()) === counts.clear, `단계와 태그를 함께 고르면 둘 다 맞는 곳만 남는다 (${await pins()}/${counts.clear})`)
+
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await showMap()
+    const toggle = page.getByRole("button", { name: "명소 걸러 보기" })
+    check((await toggle.getAttribute("data-active")) === "true" && (await toggle.innerText()).trim() === "2", "새로 열어도 고른 것이 남아 있다")
+    check((await pins()) === counts.clear, `새로 열어도 지도는 걸러진 그대로다 (${await pins()}/${counts.clear})`)
+    await toggle.click()
+    await chip("국내 상위 20%").click()
+    await chip("바다").click()
+    await settle(page, 800)
+    check((await pins()) === counts.all && (await toggle.getAttribute("data-active")) === null, "모두 풀면 모든 명소가 다시 보인다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 후기 탭. 전국에서 최근에 올라온 후기를 올라온 순서대로 보여 준다. 닉네임 옆에 달이 붙고, 사진을 누르면 큰 사진이 열려
    * 다음 사진으로 넘긴다. 아래로 내리면 다음 쪽을 받는다. 후기가 남은 명소를 누르면 그 장소 화면이 열리고, 뒤로 가면 후기 탭의
    * 그 자리로, 한 번 더 뒤로 가면 그 전에 보던 탭으로 돌아오며 사이트를 떠나지 않는다.
