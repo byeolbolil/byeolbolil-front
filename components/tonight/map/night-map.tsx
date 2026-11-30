@@ -38,7 +38,7 @@ import {
   type ReviewsTarget,
 } from "@/lib/tonight/report-map"
 import type { Coordinates } from "@/lib/tonight/settings"
-import type { NightPlace } from "@/lib/tonight/types"
+import type { ClosedPlace, NightPlace } from "@/lib/tonight/types"
 import { levelStars, levelText } from "@/lib/tonight/wording"
 import { STAR_PATH } from "../icons"
 
@@ -89,6 +89,10 @@ interface NightMapProps {
   mark?: Coordinates | null
   /** 더 어두운 곳 찾기로 찾은 자리들. 가까운 곳부터다 */
   darker?: readonly Coordinates[] | null
+  /** 그 밤에 길이 막힌 명소. 광해 지도와 일반 지도에 흐린 표식으로 올린다 */
+  closed?: readonly ClosedPlace[] | null
+  /** 막힌 명소의 표식을 눌렀을 때 */
+  onSelectClosed?: (place: ClosedPlace) => void
   /** 지도 위 오른쪽에 놓는 조작부(레이어 전환) */
   controls?: ReactNode
   /** 지도 위에 얹는 카드들 */
@@ -266,6 +270,8 @@ function tuneOverlay(map: MapLibreMap, layer: MapLayer) {
 
 /** 내 장소 표식에 그리는 책갈피 */
 const BOOKMARK_PATH = "M6.5 3.5h11v17L12 16.8l-5.5 3.7Z"
+/** 막힌 명소 표식의 가로 막대 */
+const CLOSED_PATH = "M5 10.5h14v3H5Z"
 
 function glyphSvg(d: string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, "svg")
@@ -424,6 +430,8 @@ export default function NightMap({
   onOpenReports,
   mark = null,
   darker = null,
+  closed = null,
+  onSelectClosed,
   controls,
   children,
 }: NightMapProps) {
@@ -442,6 +450,9 @@ export default function NightMap({
   const markMarkerRef = useRef<Marker | null>(null)
   const pickMarkerRef = useRef<Marker | null>(null)
   const darkerMarkersRef = useRef<Marker[]>([])
+  const closedMarkersRef = useRef<Marker[]>([])
+  const onSelectClosedRef = useRef(onSelectClosed)
+  onSelectClosedRef.current = onSelectClosed
   const originMarkerRef = useRef<Marker | null>(null)
   const cloudPainterRef = useRef<CloudPainter | null>(null)
   /** 스타일을 갈아 끼운 뒤 구름 그림을 다시 얹는 함수. 그릴 것이 없으면 아무것도 하지 않는다 */
@@ -538,6 +549,8 @@ export default function NightMap({
       markers.clear()
       pickMarkerRef.current = null
       darkerMarkersRef.current = []
+      for (const marker of closedMarkersRef.current) marker.remove()
+      closedMarkersRef.current = []
       originMarkerRef.current = null
       for (const marker of reportMarkersRef.current) marker.remove()
       reportMarkersRef.current = []
@@ -664,6 +677,36 @@ export default function NightMap({
       }
     }
   }, [places, selectedKey, topKey, layer, cloudTime, cloudGrid, cloudCover])
+
+  // 길이 막힌 명소. 등급이 없으므로 구름과 후기 레이어에서는 그리지 않는다
+  const showClosed = layer === "night" || layer === "base"
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    for (const marker of closedMarkersRef.current) marker.remove()
+    closedMarkersRef.current = []
+    if (!closed || !showClosed) return
+    closedMarkersRef.current = closed.map((place) => {
+      const element = document.createElement("button")
+      element.type = "button"
+      element.className = "pin closed"
+      element.dataset.level = "CLOSED"
+      element.setAttribute("aria-label", `${place.name}, 길이 막혀 있어요`)
+      const mark = document.createElement("span")
+      mark.className = "mk badge"
+      mark.appendChild(glyphSvg(CLOSED_PATH))
+      const label = document.createElement("span")
+      label.className = "pl"
+      label.textContent = place.name
+      element.append(mark, label)
+      element.addEventListener("click", (event) => {
+        event.stopPropagation()
+        onSelectClosedRef.current?.(place)
+      })
+      // 표식의 가운데가 좌표에 오도록 너비(tonight.css의 20px)의 절반만큼 민다
+      return new Marker({ element, anchor: "left", offset: [-10, 0] }).setLngLat([place.longitude, place.latitude]).addTo(map)
+    })
+  }, [closed, showClosed])
 
   // 후기 표식. 줌이 바뀔 때마다 화면에서 가까운 것끼리 다시 묶는다
   useEffect(() => {

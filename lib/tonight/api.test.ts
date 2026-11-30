@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import recorded from "./__fixtures__/tonight-2026-11-24.json"
-import { fetchNight, fetchNightSummary, NightApiError, nightSummaryUrl, nightUrl, unwrapNight, unwrapNightSummary } from "./api"
+import { fetchNight, fetchNightSummary, knownClosedPlaces, NightApiError, nightSummaryUrl, nightUrl, unwrapNight, unwrapNightSummary } from "./api"
 
 describe("요청 주소", () => {
   it("날짜가 없으면 오늘 밤이다", () => {
@@ -183,5 +183,27 @@ describe("fetchNight", () => {
   it("취소는 오류로 바꾸지 않고 그대로 전한다", async () => {
     stubFetch(new DOMException("aborted", "AbortError"))
     await expect(fetchNight(null, {})).rejects.toMatchObject({ name: "AbortError" })
+  })
+})
+
+describe("길이 막힌 명소", () => {
+  const base = { spotId: 68, name: "남원 정령치휴게소", latitude: 35.36, longitude: 127.52, closedFrom: "2026-11-19", closedUntil: "2027-03-31" }
+
+  it("예전 응답처럼 없으면 빈 배열이다", () => {
+    expect(knownClosedPlaces(undefined)).toEqual([])
+    expect(unwrapNight(recorded).closedPlaces).toEqual([])
+  })
+
+  it("공지는 제목과 주소가 다 있을 때만 남긴다", () => {
+    const [withNotice, partial] = knownClosedPlaces([
+      { ...base, notice: { title: "통제 안내", url: "https://example.com/notice" } },
+      { ...base, spotId: 70, notice: { title: "제목만" } },
+    ])
+    expect(withNotice.notice).toEqual({ title: "통제 안내", url: "https://example.com/notice" })
+    expect(partial.notice).toBeUndefined()
+  })
+
+  it("좌표나 기간이 빠진 항목은 버린다", () => {
+    expect(knownClosedPlaces([{ ...base, latitude: undefined }, { ...base, closedUntil: null }, "x"])).toEqual([])
   })
 })
