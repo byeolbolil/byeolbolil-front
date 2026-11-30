@@ -3762,6 +3762,154 @@ const scenarios = {
     check(real.length === 0, `요약이 실패해도 다른 콘솔 오류가 없다 ${real.join(" / ")}`)
     await context.close()
   },
+
+  /**
+   * 지도 검색에서 고른 곳이 기록으로 남는다. 비운 검색창을 다시 누르면 최근에 고른 순서로 보이고, 줄마다 좌표가 있다.
+   * 기록을 눌러도 검색 결과를 누른 것과 같이 고른 자리 카드가 뜬다. 하나씩 지우거나 모두 지울 수 있고, 새로 고쳐도 남는다
+   */
+  async recentSearch(browser, kind) {
+    const found = {
+      "망향의 광장": { name: "망향의 광장", address: "전북특별자치도 진안군 정천면", latitude: 35.87521, longitude: 127.45813, source: "KAKAO" },
+      "화악산": { name: "화악산", address: "경기도 가평군 북면", latitude: 37.9946674, longitude: 127.5034314, source: "OSM" },
+    }
+    const searches = []
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        await context.route(/\/api\/v1\/geocode\/search\?/, (route) => {
+          const q = new URL(route.request().url()).searchParams.get("q")
+          searches.push(q)
+          const data = Object.values(found).filter((place) => q.includes(place.name))
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+        })
+      },
+    })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    const box = page.getByRole("combobox", { name: "지도에서 장소 검색" })
+    const options = page.locator(".bb .map-search [role=option]")
+    const optionTexts = async () => (await options.allInnerTexts().catch(() => [])).map((text) => text.replace(/\s+/g, " ").trim())
+    const pickName = () => page.locator(".bb .pickcard .nm:visible").first().innerText({ timeout: 5_000 }).catch(() => "")
+
+    // 기록이 없으면 비운 검색창을 눌러도 아무것도 열리지 않는다
+    await box.click()
+    await settle(page, 400)
+    check((await options.count()) === 0, "기록이 없으면 빈 검색창 아래에 아무것도 없다")
+
+    for (const name of ["망향의 광장", "화악산"]) {
+      await box.fill(name)
+      const option = page.getByRole("option", { name: new RegExp(name) }).first()
+      await option.waitFor({ timeout: 10_000 })
+      const text = (await option.innerText()).replace(/\s+/g, " ")
+      const place = found[name]
+      const coords = `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`
+      check(text.includes(coords), `검색 결과 줄에 좌표가 있다 (${text})`)
+      await option.click()
+      await page.locator(".bb .pickcard").waitFor({ timeout: 10_000 })
+      check((await pickName()) === name, `검색 결과를 고르면 그 자리 카드가 뜬다 (${name})`)
+    }
+
+    const asked = searches.length
+    await box.click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .map-search [role=option]").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    let texts = await optionTexts()
+    check(
+      texts.length === 2 && texts[0].startsWith("화악산") && texts[1].startsWith("망향의 광장"),
+      `비운 검색창을 누르면 최근에 고른 곳이 최근 순서로 보인다 (${texts.join(" / ")})`,
+    )
+    check(texts[1]?.includes("35.8752, 127.4581"), `기록 줄에도 좌표가 있다 (${texts[1]})`)
+    check(searches.length === asked, "기록을 보여 줄 때는 검색 API를 부르지 않는다")
+
+    // 기록을 누르면 검색 결과를 누른 것과 같다
+    await options.filter({ hasText: "망향의 광장" }).first().click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 600)
+    check((await pickName()) === "망향의 광장", "기록을 누르면 그 자리 카드가 뜬다")
+    await box.click()
+    await settle(page, 400)
+    texts = await optionTexts()
+    check(texts[0]?.startsWith("망향의 광장") && texts.length === 2, `고른 기록은 맨 앞으로 오고 겹치지 않는다 (${texts.join(" / ")})`)
+
+    // 새로 고쳐도 남는다
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await box.click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .map-search [role=option]").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await options.count()) === 2, `새로 고쳐도 기록이 남는다 (${await options.count()})`)
+
+    // 하나씩 지우고, 모두 지운다
+    await page.getByRole("button", { name: "화악산 기록 지우기" }).click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 300)
+    texts = await optionTexts()
+    check(texts.length === 1 && texts[0].startsWith("망향의 광장"), `기록 하나를 지운다 (${texts.join(" / ")})`)
+    check(await box.evaluate((node) => node === document.activeElement).catch(() => false), "지운 뒤에도 검색창에 초점이 남는다")
+    await page.locator(".bb .map-search").getByRole("button", { name: "기록 지우기", exact: true }).click({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 300)
+    check((await options.count()) === 0, "모두 지우면 목록이 닫힌다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 검색창에 좌표를 적으면 맨 위에 그 자리가 나온다. 고르면 지도가 그곳으로 가고, 지도의 빈 곳을 누른 것과 같은 카드가 뜬다.
+   * 지원 범위 밖의 좌표는 그 줄을 보이지 않고 지명으로 찾는다
+   */
+  async coordSearch(browser, kind) {
+    const searches = []
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        await context.route(/\/api\/v1\/geocode\/search\?/, (route) => {
+          searches.push(new URL(route.request().url()).searchParams.get("q"))
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: [] }) })
+        })
+      },
+    })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await settle(page, 1500)
+    const box = page.getByRole("combobox", { name: "지도에서 장소 검색" })
+    const first = page.locator(".bb .map-search [role=option]").first()
+
+    // 지원 범위 밖이면 좌표 줄이 없다
+    await box.fill("40.7128, -74.0060")
+    await settle(page, 800)
+    const outside = await first.innerText({ timeout: 500 }).catch(() => "")
+    check(!outside.includes("40.7128"), `범위 밖의 좌표는 그 자리 줄을 보이지 않는다 (${outside})`)
+    check(searches.some((q) => q.includes("40.7128")), "범위 밖의 좌표는 지명으로 찾는다")
+
+    const asked = searches.length
+    await box.fill(`35°47'35"N 127°22'46"E`)
+    await first.waitFor({ timeout: 5_000 }).catch(() => {})
+    const text = (await first.innerText({ timeout: 1_000 }).catch(() => "")).trim()
+    check(text === "35.7931, 127.3794", `도분초를 적으면 맨 위에 그 자리가 소수로 나온다 (${text})`)
+    await settle(page, 600)
+    check(searches.length === asked, `좌표로 읽히면 지명 검색을 부르지 않는다 (${searches.slice(asked).join(", ")})`)
+
+    await box.press("Enter")
+    const card = page.locator(".bb .pickcard:visible").first()
+    await card.waitFor({ timeout: 10_000 }).catch(() => {})
+    const cardText = (await card.innerText({ timeout: 1_000 }).catch(() => "")).replace(/\s+/g, " ")
+    check(cardText.includes("35.793, 127.379"), `고르면 그 자리 카드가 뜬다 (${cardText.slice(0, 60)})`)
+    check(cardText.includes("강릉시 왕산면 근처"), "카드는 지도의 빈 곳을 누른 것처럼 지역 이름을 받아 적는다")
+    check(cardText.includes("이곳의 이번 주 보기"), "빈 곳을 누른 카드와 같은 버튼이 있다")
+
+    // 지도가 그 자리로 옮겨 가 표식이 가운데에 온다
+    await settle(page, 2500)
+    const canvas = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
+    const marker = await page.locator(".bb .pick:visible").first().boundingBox({ timeout: 2_000 }).catch(() => null)
+    const off = canvas && marker ? Math.hypot(marker.x + marker.width / 2 - (canvas.x + canvas.width / 2), marker.y + marker.height / 2 - (canvas.y + canvas.height / 2)) : Infinity
+    check(off < 40, `지도가 그 자리로 옮겨 간다 (가운데에서 ${Math.round(off)}px)`)
+
+    // 고른 좌표도 기록에 남는다
+    await box.click()
+    await settle(page, 400)
+    const recent = (await first.innerText({ timeout: 1_000 }).catch(() => "")).trim()
+    check(recent.startsWith("35.7931, 127.3794"), `좌표로 고른 자리도 기록에 남는다 (${recent})`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
 }
 
 const browser = await chromium.launch({
