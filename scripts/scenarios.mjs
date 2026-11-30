@@ -3782,11 +3782,154 @@ const scenarios = {
       await swipe(box.x + box.width * 0.5, box.x + box.width * 0.55, { toY: y - 200 })
       check((await shown()) === "2 / 3", "세로로 끌면 넘어가지 않는다")
       const action = await stage.evaluate((node) => getComputedStyle(node).touchAction)
-      check(action.includes("pan-y") && action.includes("pinch-zoom"), `세로 스크롤과 확대는 브라우저에 맡긴다 (${action})`)
+      check(action === "pan-y", `세로 스크롤은 브라우저에 맡기고 두 손가락 확대는 사진이 받는다 (${action})`)
     }
     await page.goBack()
     await settle(page, 600)
     check((await sheetCount(page)) === 0 && (await screen.isVisible().catch(() => false)), "크게 본 사진은 뒤로 가기로 닫히고 후기 화면이 남는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 크게 본 사진을 더 확대한다. 두 번 누르면 커지고 다시 두 번 누르면 돌아온다. 확대한 동안 옆으로 끌면 사진 안에서
+   * 움직일 뿐 다음 사진으로 넘어가지 않고, 1배일 때는 넘어간다. 화살표나 ←, →로 넘기면 1배로 돌아온다.
+   * PC는 휠과 +, -, 0 키로, 휴대폰은 두 손가락으로 벌려서도 확대한다.
+   */
+  async photoZoom(browser, kind) {
+    const tonight = tapeTonight()
+    const photo = (mediaId) => ({
+      mediaId,
+      kind: "PHOTO",
+      url: `https://img.fake-r2.test/seed/${mediaId}.jpg`,
+      thumbUrl: `https://img.fake-r2.test/seed/${mediaId}-s.jpg`,
+      contentType: "image/jpeg",
+      width: 3000,
+      height: 2000,
+      durationSeconds: null,
+      shot: null,
+      gear: null,
+      hidden: false,
+    })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      seedImage: STAR_PHOTO,
+      seed: [{ nickname: "은하수 사냥꾼", nightDate: addDays(tonight, -1), outcome: "CLEAR", media: [photo(9301), photo(9302), photo(9303)] }],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    const screen = await openReviews(page)
+    await screen.locator(".report-thumb").first().click()
+    const sheet = page.locator(".bb .sheet")
+    const stage = sheet.locator(".media-stage")
+    await stage.waitFor({ timeout: 5_000 })
+    await page.waitForFunction(() => document.querySelector(".bb .media-slide[data-current] img")?.naturalWidth > 0, null, { timeout: 5_000 }).catch(() => {})
+    await settle(page, 450)
+    const count = () => sheet.locator(".media-count").innerText().catch(() => "")
+    const shown = async () => {
+      await settle(page, 450)
+      return count()
+    }
+    // 지금 사진이 그려진 폭을 틀의 폭에 견준다. 1배면 1이다
+    const scale = async () => {
+      await settle(page, 350)
+      const [box, img] = await Promise.all([
+        stage.boundingBox(),
+        sheet.locator(".media-slide[data-current] img").evaluate((node) => node.getBoundingClientRect().width).catch(() => 0),
+      ])
+      return box ? Math.round((img / box.width) * 100) / 100 : 0
+    }
+    const box = await stage.boundingBox()
+    const cx = box.x + box.width / 2
+    const cy = box.y + box.height / 2
+    check((await scale()) === 1, `처음에는 1배다 (${await scale()})`)
+    const cursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
+    check(cursor === "zoom-in", `사진 위의 포인터는 확대 모양이다 (${cursor})`)
+
+    let doubleTap
+    let drag
+    if (kind === "desktop") {
+      doubleTap = () => page.mouse.dblclick(cx, cy)
+      drag = async (from, to) => {
+        await page.mouse.move(from, cy)
+        await page.mouse.down()
+        for (let step = 1; step <= 8; step += 1) {
+          await page.mouse.move(from + ((to - from) * step) / 8, cy)
+          await page.waitForTimeout(16)
+        }
+        await page.mouse.up()
+      }
+    } else {
+      const cdp = await context.newCDPSession(page)
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points })
+      doubleTap = async () => {
+        for (let tap = 0; tap < 2; tap += 1) {
+          await touch("touchStart", [{ x: cx, y: cy }])
+          await touch("touchEnd", [])
+          await page.waitForTimeout(60)
+        }
+      }
+      drag = async (from, to) => {
+        await touch("touchStart", [{ x: from, y: cy }])
+        for (let step = 1; step <= 8; step += 1) {
+          await touch("touchMove", [{ x: from + ((to - from) * step) / 8, y: cy }])
+          await page.waitForTimeout(16)
+        }
+        await touch("touchEnd", [])
+      }
+      // 두 손가락을 벌린다
+      await touch("touchStart", [{ x: cx - 30, y: cy, id: 1 }, { x: cx + 30, y: cy, id: 2 }])
+      for (let step = 1; step <= 8; step += 1) {
+        await touch("touchMove", [{ x: cx - 30 - step * 10, y: cy, id: 1 }, { x: cx + 30 + step * 10, y: cy, id: 2 }])
+        await page.waitForTimeout(16)
+      }
+      await touch("touchEnd", [])
+      const pinched = await scale()
+      check(pinched > 1.5, `두 손가락으로 벌리면 커진다 (${pinched}배)`)
+      await doubleTap()
+      check((await scale()) === 1, `확대한 뒤 두 번 누르면 1배로 돌아온다 (${await scale()})`)
+    }
+
+    await doubleTap()
+    const zoomed = await scale()
+    check(zoomed > 1.5, `두 번 누르면 사진이 커진다 (${zoomed}배)`)
+    const zoomedCursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
+    check(zoomedCursor === "grab", `확대한 사진 위의 포인터는 잡는 모양이다 (${zoomedCursor})`)
+    const before = await sheet.locator(".media-slide[data-current] img").boundingBox()
+    await drag(box.x + box.width * 0.8, box.x + box.width * 0.2)
+    check((await shown()) === "1 / 3", `확대한 채로 옆으로 끌면 다음 사진으로 넘어가지 않는다 (${await count()})`)
+    const after = await sheet.locator(".media-slide[data-current] img").boundingBox()
+    check(before && after && after.x < before.x - 20, `대신 사진 안에서 움직인다 (${before?.x} → ${after?.x})`)
+    check(after && after.x + after.width >= box.x + box.width - 1, `사진이 틀 밖으로 빠져나가지 않는다 (${after && after.x + after.width} / ${box.x + box.width})`)
+    await doubleTap()
+    check((await scale()) === 1, `다시 두 번 누르면 원래대로 돌아온다 (${await scale()})`)
+    await drag(box.x + box.width * 0.8, box.x + box.width * 0.2)
+    check((await shown()) === "2 / 3", `1배일 때는 끌어서 넘어간다 (${await count()})`)
+
+    await doubleTap()
+    check((await scale()) > 1.5, "넘어간 사진도 두 번 눌러 확대한다")
+    if (kind === "desktop") await sheet.getByRole("button", { name: "다음" }).click()
+    else await page.keyboard.press("ArrowRight")
+    check((await shown()) === "3 / 3", "확대한 동안에도 화살표로 넘긴다")
+    check((await scale()) === 1, `넘기면 1배로 돌아온다 (${await scale()})`)
+    await page.keyboard.press("ArrowLeft")
+    check((await shown()) === "2 / 3" && (await scale()) === 1, "돌아간 앞 사진도 1배다")
+
+    if (kind === "desktop") {
+      await page.mouse.move(cx, cy)
+      await page.mouse.wheel(0, -400)
+      const wheeled = await scale()
+      check(wheeled > 1.2, `휠을 올리면 커진다 (${wheeled}배)`)
+      await page.mouse.wheel(0, 4000)
+      check((await scale()) === 1, `휠을 내리면 1배까지만 줄어든다 (${await scale()})`)
+      await page.keyboard.press("+")
+      check((await scale()) > 1.2, "+ 키로 커진다")
+      await page.keyboard.press("0")
+      check((await scale()) === 1, "0 키로 원래대로 돌아온다")
+    }
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "뒤로 가기로 닫힌다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
