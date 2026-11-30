@@ -3,6 +3,8 @@
  *
  * 서버가 적어 둔 글은 사라질 수 있어서, 그 장소 이름으로 검색하는 링크를 항상 함께 둔다.
  */
+import { roadviewUrl } from "./darker"
+
 export interface PlaceLink {
   /** 그 글의 제목 */
   title: string
@@ -125,6 +127,12 @@ export function pointMapUrl(placeName: string, point: PlacePoint): string | null
   if (point.latitude === undefined || point.longitude === undefined) return null
   const label = `${placeName} ${point.name}`
   return `https://map.kakao.com/link/map/${encodeURIComponent(label)},${point.latitude},${point.longitude}`
+}
+
+/** 그 자리의 카카오맵 로드뷰. 차를 댈 곳과 둘레를 사진으로 미리 본다. 좌표를 모르면 없다 */
+export function pointRoadviewUrl(point: PlacePoint): string | null {
+  if (point.latitude === undefined || point.longitude === undefined) return null
+  return roadviewUrl({ lat: point.latitude, lon: point.longitude })
 }
 
 /** 그 명소에서 별을 본 유튜브 영상 하나. 제목과 채널 이름은 유튜브가 알려 준 그대로다 */

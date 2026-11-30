@@ -205,6 +205,15 @@ export function CalendarIcon() {
   )
 }
 
+/** 실험 기능 표시(삼각 플라스크) */
+export function FlaskIcon() {
+  return (
+    <svg {...STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 3h6M10 3v6l-5.2 9.2A1.9 1.9 0 0 0 6.5 21h11a1.9 1.9 0 0 0 1.7-2.8L14 9V3M7.6 15h8.8" />
+    </svg>
+  )
+}
+
 /** 새 창으로 여는 바깥 링크 */
 export function ExternalIcon() {
   return (

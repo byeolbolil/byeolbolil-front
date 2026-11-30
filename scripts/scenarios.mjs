@@ -4165,6 +4165,93 @@ const scenarios = {
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
+  /**
+   * 고른 자리의 카드에서 더 어두운 곳을 찾는다. 찾은 곳이 목록과 지도의 표식으로 나오고, 하나를 고르면 지도가 그 자리로 가서
+   * 그 자리의 카드가 뜬다. 찾지 못하면 다시 찾을 수 있고, 뒤로 가기는 목록만 닫는다
+   */
+  async darkerPlaces(browser, kind) {
+    const asked = []
+    let failFirst = true
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        await context.route(/\/api\/v1\/recommendations\/darker\?/, (route) => {
+          const url = new URL(route.request().url())
+          const lat = Number(url.searchParams.get("lat"))
+          const lon = Number(url.searchParams.get("lon"))
+          asked.push(`${lat},${lon}`)
+          if (failFirst) {
+            failFirst = false
+            return route.fulfill({ status: 503, contentType: "application/json", headers: cors, body: JSON.stringify({ success: false, status: 503, message: "scenarios" }) })
+          }
+          const places = [
+            { latitude: lat - 0.06, longitude: lon - 0.05, distanceKm: 8.1, travelMinutes: 11, withinKm: 10, skyBrightness: 0.6, skyClass: "DARK", skyRank: 1, parking: true, viewpoint: false, smallRoad: true },
+            { latitude: lat - 0.15, longitude: lon - 0.12, distanceKm: 19.8, travelMinutes: 26, withinKm: 25, skyBrightness: 0.3, skyClass: "NATURAL", skyRank: 1, parking: false, viewpoint: false, smallRoad: true },
+          ]
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: { latitude: lat, longitude: lon, skyBrightness: 0.82, skyClass: "DARK", places } }) })
+        })
+      },
+    })
+    await pickOnMap(page, context, kind)
+    const card = page.locator(".bb .pickcard:visible").first()
+    const coordsOf = async () => ((await card.locator(".sb").innerText({ timeout: 2_000 }).catch(() => "")).match(/-?\d+\.\d+, -?\d+\.\d+/) ?? [""])[0]
+    const origin = await coordsOf()
+    const roadview = await card.getByRole("link", { name: "로드뷰" }).getAttribute("href")
+    check(/^https:\/\/map\.kakao\.com\/link\/roadview\/\d+\.\d+,\d+\.\d+$/.test(roadview ?? ""), `고른 자리 카드에 그 자리의 로드뷰 링크가 있다 (${roadview})`)
+    check((await page.locator(".bb .darker-mark").count()) === 0, "찾기 전에는 찾은 곳의 표식이 없다")
+
+    await card.getByRole("button", { name: "더 어두운 곳 찾기" }).click()
+    const sheet = page.getByRole("dialog", { name: "더 어두운 곳" })
+    await sheet.waitFor({ timeout: 5_000 })
+    const retry = sheet.getByRole("button", { name: "다시 찾기" })
+    await retry.waitFor({ timeout: 5_000 }).catch(() => {})
+    check(await retry.isVisible(), "찾지 못하면 다시 찾기 버튼이 나온다")
+    await retry.click()
+    const rows = sheet.locator(".darker-row")
+    await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await rows.count()) === 2, `다시 찾으면 찾은 곳이 줄마다 나온다 (${await rows.count()}줄)`)
+    const firstText = (await rows.first().innerText().catch(() => "")).replace(/\s+/g, " ")
+    check(firstText.includes("차로 약 10분 · 8.1km") && firstText.includes("주차장 있음"), `줄에 걸리는 시간과 거리, 주차장이 있는지를 적는다 (${firstText})`)
+    const secondText = (await rows.nth(1).innerText().catch(() => "")).replace(/\s+/g, " ")
+    check(secondText.includes("길가"), `주차장이 없는 곳은 길가라고 적는다 (${secondText})`)
+    const rowRoadview = await rows.first().getByRole("link", { name: "로드뷰" }).getAttribute("href")
+    const rowRoute = await rows.first().getByRole("link", { name: "길찾기" }).getAttribute("href")
+    check((rowRoadview ?? "").startsWith("https://map.kakao.com/link/roadview/") && rowRoadview !== roadview, `줄의 로드뷰는 찾은 곳의 것이다 (${rowRoadview})`)
+    check((rowRoute ?? "").startsWith("https://map.kakao.com/link/to/"), `줄에 길찾기 링크가 있다 (${rowRoute})`)
+    check((await page.locator(".bb .darker-mark").count()) === 2, "찾은 곳이 지도에 표식으로 찍힌다")
+
+    // 뒤로 가기는 목록만 닫는다. 다시 열면 받아 둔 답을 쓴다
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "뒤로 가면 목록이 닫힌다")
+    check(await card.isVisible(), "목록을 닫아도 고른 자리의 카드는 그대로다")
+    const before = asked.length
+    await card.getByRole("button", { name: "더 어두운 곳 찾기" }).click()
+    await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    check(asked.length === before, `같은 자리에서 다시 열면 다시 묻지 않는다 (${asked.length - before}번 더 물음)`)
+
+    // 찾은 곳을 고르면 지도가 그 자리로 가고 카드가 그 자리의 것으로 바뀐다
+    await rows.first().locator(".darker-go").click()
+    await settle(page, 2500)
+    check((await sheetCount(page)) === 0, "찾은 곳을 고르면 목록이 닫힌다")
+    const moved = await coordsOf()
+    check(moved !== "" && moved !== origin, `카드가 고른 곳의 자리로 바뀐다 (${origin} → ${moved})`)
+    check((await page.locator(".bb .darker-mark").count()) === 2, "다른 찾은 곳의 표식은 남는다")
+    const canvas = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
+    const marker = await page.locator(".bb .pick:visible").first().boundingBox({ timeout: 2_000 }).catch(() => null)
+    const off = canvas && marker ? Math.hypot(marker.x + marker.width / 2 - (canvas.x + canvas.width / 2), marker.y + marker.height / 2 - (canvas.y + canvas.height / 2)) : Infinity
+    check(off < 40, `지도가 고른 곳으로 옮겨 간다 (가운데에서 ${Math.round(off)}px)`)
+
+    // 고른 자리를 지우면 표식도 사라진다
+    await card.getByRole("button", { name: "고른 위치 지우기" }).click()
+    await settle(page, 400)
+    check((await page.locator(".bb .darker-mark").count()) === 0, "고른 자리를 지우면 찾은 곳의 표식도 사라진다")
+    // 처음에 일부러 낸 503은 브라우저가 콘솔에 적는다
+    const unexpected = errors.filter((error) => !/status of 503/.test(error))
+    check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
+    await context.close()
+  },
 }
 
 const browser = await chromium.launch({

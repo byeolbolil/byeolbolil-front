@@ -54,6 +54,8 @@ interface MapPanelProps {
   reportRevision?: number
   /** 후기의 위치 보기로 찍은 자리 */
   mark?: Coordinates | null
+  /** 더 어두운 곳 찾기로 찾은 자리들 */
+  darker?: readonly Coordinates[] | null
 }
 
 /**
@@ -76,6 +78,7 @@ export function MapPanel({
   onOpenReports,
   reportRevision = 0,
   mark = null,
+  darker = null,
   children,
 }: MapPanelProps) {
   const [layer, setLayer] = useState<MapLayer>("night")
@@ -210,6 +213,7 @@ export function MapPanel({
         reportSpots={reportSpots}
         onOpenReports={onOpenReports}
         mark={mark}
+        darker={darker}
         controls={
           <div className="seg" role="group" aria-label="지도 레이어">
             {layers.map((option) => (

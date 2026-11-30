@@ -87,6 +87,8 @@ interface NightMapProps {
   onOpenReports?: (target: ReviewsTarget) => void
   /** 후기의 위치 보기로 찍은 표식 */
   mark?: Coordinates | null
+  /** 더 어두운 곳 찾기로 찾은 자리들. 가까운 곳부터다 */
+  darker?: readonly Coordinates[] | null
   /** 지도 위 오른쪽에 놓는 조작부(레이어 전환) */
   controls?: ReactNode
   /** 지도 위에 얹는 카드들 */
@@ -421,6 +423,7 @@ export default function NightMap({
   reportSpots = null,
   onOpenReports,
   mark = null,
+  darker = null,
   controls,
   children,
 }: NightMapProps) {
@@ -438,6 +441,7 @@ export default function NightMap({
   const reportMarkersRef = useRef<Marker[]>([])
   const markMarkerRef = useRef<Marker | null>(null)
   const pickMarkerRef = useRef<Marker | null>(null)
+  const darkerMarkersRef = useRef<Marker[]>([])
   const originMarkerRef = useRef<Marker | null>(null)
   const cloudPainterRef = useRef<CloudPainter | null>(null)
   /** 스타일을 갈아 끼운 뒤 구름 그림을 다시 얹는 함수. 그릴 것이 없으면 아무것도 하지 않는다 */
@@ -533,6 +537,7 @@ export default function NightMap({
       for (const entry of markers.values()) entry.marker.remove()
       markers.clear()
       pickMarkerRef.current = null
+      darkerMarkersRef.current = []
       originMarkerRef.current = null
       for (const marker of reportMarkersRef.current) marker.remove()
       reportMarkersRef.current = []
@@ -738,6 +743,23 @@ export default function NightMap({
     element.className = "pick"
     pickMarkerRef.current = new Marker({ element, anchor: "center" }).setLngLat([pickLon, pickLat]).addTo(map)
   }, [pickLat, pickLon])
+
+  // 더 어두운 곳 찾기로 찾은 자리. 목록의 순서를 숫자로 적는다. 고르는 것은 목록에서 하므로 누를 수 없다
+  const darkerKey = darker ? darker.map((place) => `${place.lat},${place.lon}`).join("|") : ""
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    for (const marker of darkerMarkersRef.current) marker.remove()
+    darkerMarkersRef.current = []
+    if (!darkerKey) return
+    darkerMarkersRef.current = darkerKey.split("|").map((pair, index) => {
+      const [lat, lon] = pair.split(",").map(Number)
+      const element = document.createElement("i")
+      element.className = "darker-mark"
+      element.textContent = String(index + 1)
+      return new Marker({ element, anchor: "center" }).setLngLat([lon, lat]).addTo(map)
+    })
+  }, [darkerKey])
 
   // 출발 위치 표시. 이동 시간을 어디서부터 재는지 지도에서 보이게 한다
   const originLat = origin?.lat ?? null
