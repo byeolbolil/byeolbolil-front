@@ -5675,3 +5675,11 @@ button.review-author {
   margin: 0;
   accent-color: var(--star);
 }
+
+/* 장소 화면 맨 위의 한 줄. 이 장소가 그 밤 후보 가운데 몇 번째로 좋은 곳인지 */
+.bb .place-view .place-why {
+  margin: 0 0 -8px;
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--star);
+}

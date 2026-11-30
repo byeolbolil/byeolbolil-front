@@ -7,6 +7,7 @@ import { nightName } from "@/lib/tonight/time"
 import type { NightPlace, NightQuery, RecommendationLevel } from "@/lib/tonight/types"
 import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
 import { usePlaceReports } from "@/lib/tonight/use-place-reports"
+import { rankHint } from "@/lib/tonight/rank-hint"
 import { useMilkyWayNext } from "@/lib/tonight/use-sky-events"
 import { useWeek } from "@/lib/tonight/use-week"
 import { placeOnNight } from "@/lib/tonight/week"
@@ -50,6 +51,11 @@ interface PlaceViewProps {
   date: string
   /** 날짜 칸으로 밤을 고를 때 */
   onDateChange: (date: string) => void
+  /**
+   * `placeDate` 밤의 후보 가운데 이 장소가 몇 번째인지. 목록에 없는 곳은 null이다.
+   * 날짜 칸에서 다른 밤을 고르면 그 밤의 순위는 모르므로 적지 않는다
+   */
+  rank?: number | null
   /** 후기. 명소는 그 명소의 후기, 명소가 아닌 자리는 그 좌표 근처의 후기다. 북마크와 공유 아래의 카드와 사진·후기 탭에 쓴다 */
   reviews?: PlaceReviews
 }
@@ -60,7 +66,7 @@ interface PlaceViewProps {
  * 고르므로, 두 줄은 각자 위의 제목("○○의 이번 주", "○요일 밤 후보")으로 구분한다.
  * 고른 밤의 값은 이 장소의 이번 주 응답에서 가져온다. 처음 고른 밤은 목록에서 받은 값을 그대로 쓴다.
  */
-export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange, reviews }: PlaceViewProps) {
+export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenGuide, onDateChange, rank = null, reviews }: PlaceViewProps) {
   const week = useWeek({ lat: place.latitude, lon: place.longitude }, criteria)
   const weekPlace = week.week?.places[0]
   const levels = useMemo(() => {
@@ -105,6 +111,8 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
 
   return (
     <div className="place-view">
+      {/* 첫 화면에 이 장소가 왜 떠 있는지. 그 밤 후보 가운데 몇 번째로 좋은 곳인지를 목록의 번호와 같은 순서로 적는다 */}
+      {rank !== null && date === placeDate ? <p className="place-why">{rankHint(nightName(placeDate, tonight), rank, place.level)}</p> : null}
       {/* 옆 칸의 "그 밤 후보" 제목과 같은 모양으로, 아래 날짜 줄이 이 장소의 일곱 밤이라는 것을 이름으로 알린다 */}
       <div className="sec-title">
         <h2>{place.name}의 이번 주</h2>

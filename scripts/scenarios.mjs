@@ -4438,6 +4438,44 @@ scenarios["들어올 때마다 가기 전 안내를 띄우고, 다시 보지 않
   await context.close()
 }
 
+/**
+ * 장소 화면 맨 위에 그 장소가 그 밤 후보 가운데 몇 번째로 좋은 곳인지 적는다. 첫 화면은 1위라 "가장 좋은 곳"이고,
+ * 목록에서 다른 줄을 누르면 그 줄의 번호와 같은 순위로 바뀐다(녹화본에 이번 주가 있는 두 번째 줄로 본다). 날짜 칸에서 다른 밤을 고르면 그 밤의 순위는 모르므로 지운다.
+ */
+scenarios["장소 화면에 그 밤 몇 번째로 좋은 곳인지 적는다"] = async (browser, kind) => {
+  const { context, page, errors } = await open(browser, kind)
+  const why = page.locator(".bb .place-view .place-why")
+  const first = (await why.innerText().catch(() => "")).trim()
+  check(first === "오늘 밤 별 보기 가장 좋은 곳", `첫 화면의 장소는 오늘 밤 가장 좋은 곳이라고 적는다 (${first})`)
+
+  // 목록의 두 번째 줄을 누르면 장소 화면이 그 장소로 바뀌고, 순위도 그 줄의 번호를 따른다
+  const row = page.locator(".bb .side .row.ranked").nth(1)
+  const rowName = (await row.locator(".row-name, b, strong").first().innerText().catch(() => "")).trim()
+  await row.click()
+  await settle(page)
+  const second = (await why.innerText().catch(() => "")).trim()
+  check(/^오늘 밤 (별 보기 2번째로 좋은 곳|후보 가운데 2번째)$/.test(second), `두 번째 줄을 누르면 2번째라고 적는다 (${second})`)
+  const shownName = await heroName(page)
+  check(rowName === "" || shownName.includes(rowName) || rowName.includes(shownName), `장소 화면이 누른 줄의 장소다 (${rowName} / ${shownName})`)
+
+  // 이 장소의 다른 밤을 고르면 순위 줄이 사라지고, 돌아오면 다시 나온다
+  const nights = page.locator(".bb .place-view .nights button")
+  await nights.nth(1).click()
+  await settle(page)
+  check((await why.count()) === 0, "장소 화면에서 다른 밤을 고르면 순위를 적지 않는다")
+  await nights.nth(0).click()
+  await settle(page)
+  check(((await why.innerText().catch(() => "")).trim()) === second, "오늘 밤으로 돌아오면 다시 적는다")
+
+  // 목록의 밤을 내일로 바꾸면 그 밤의 1위가 뜨고 "내일 밤"으로 적는다
+  await page.locator(".bb .side .nights button").nth(1).click()
+  await page.waitForFunction(() => document.querySelector(".bb .place-view .place-why")?.textContent?.startsWith("내일 밤"), null, { timeout: 15_000 }).catch(() => {})
+  const tomorrow = (await why.innerText().catch(() => "")).trim()
+  check(/^내일 밤 (별 보기 가장 좋은 곳|후보 가운데 1번째)$/.test(tomorrow) || (await why.count()) === 0, `내일 밤의 후보로 바꾸면 내일 밤으로 적는다 (${tomorrow})`)
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
+}
+
 const browser = await chromium.launch({
   // 화면이 없는 환경에서도 WebGL 지도가 그려지게 한다
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],

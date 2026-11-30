@@ -15,6 +15,7 @@ import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } f
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { claimFirstGuide } from "@/lib/tonight/first-visit"
+import { rankOf } from "@/lib/tonight/rank-hint"
 import { useAreaName } from "@/lib/tonight/use-area-name"
 import { useSkyAt } from "@/lib/tonight/use-sky-at"
 import { roadviewUrl, routeUrl, type DarkerPlace } from "@/lib/tonight/darker"
@@ -1350,6 +1351,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             dates={dates}
             criteria={query}
             save={heroExtras(shownPlace).save}
+            rank={rankOf(data, shownPlace)}
             onOpenMoon={openMoon}
             onOpenGuide={openGuide}
             onDateChange={(date) => {
