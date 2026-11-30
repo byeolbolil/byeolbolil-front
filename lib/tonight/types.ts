@@ -29,7 +29,7 @@ export type SkyClass = "NATURAL" | "DARK" | "RURAL" | "SUBURBAN" | "URBAN"
  */
 export type SkyGrade = "DARKEST" | "DARKER" | "OTHER"
 
-/** 명소의 성격. 데이트, 사진 명소, 야경, 캠핑·차박, 바다, 수도권 가까움 */
+/** 명소의 성격. 데이트, 사진 명소, 야경, 캠핑장(공식 야영장을 쓸 수 있다는 뜻이고 차박 허용이 아니다), 바다, 수도권 가까움 */
 export type SpotTag = "DATE" | "PHOTO" | "NIGHT_VIEW" | "CAMPING" | "SEA" | "EASY_ACCESS"
 
 export type ForecastSource = "OPEN_METEO" | "MET_NORWAY"
