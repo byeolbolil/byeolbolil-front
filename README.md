@@ -86,7 +86,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면의 후기 카드에서 후기 화면을 열어 관측 후기를
 남기고 고치고 지우기(로그인과 회원, 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 지난 밤을 날짜로
 고르고 사진의 촬영 날짜로 밤을 채우기, 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을 고르고 시트 안에서 묶음을 만들고 고치기,
-크게 보고 신고하기, 후기 화면에서 이 장소와 근처 후기를 나눠 보고 전국으로 바꾸고 위치 보기로 지도의 그 자리로 가기, 지도에서
+크게 보고 신고하기, 후기 탭에서 최근 후기를 내려 보고 사진을 크게 넘겨 보고 명소의 장소 화면에 다녀오기, 후기 화면에서 이 장소와 근처 후기를 나눠 보고 전국으로 바꾸고 위치 보기로 지도의 그 자리로 가기, 지도에서
 고른 자리의 근처 후기를 열어 좌표 후기를 남기고 고치기(위치 공개, 사진의 촬영 위치로 옮기기, 하루 개수), 지도의 후기 레이어에서
 묶음을 눌러 그 근처 후기를 열기, 내 장비 묶음 관리(사진 저장소도 브라우저 안에서 흉내 내고, 사진은 `scripts/fixtures/star-photo.jpg`,
 영상은 그 자리에서 녹화한 MP4에 촬영 위치를 넣어 올린 파일에서 지워졌는지 본다),
@@ -94,7 +94,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, photoFirst, photoFirstEmpty)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, photoFirst, photoFirstEmpty, reviewFeed)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
