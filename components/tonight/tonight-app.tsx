@@ -31,6 +31,7 @@ import {
   CameraIcon,
   ChevronIcon,
   CloseIcon,
+  FeedTabIcon,
   MapTabIcon,
   MeteorIcon,
   PinIcon,
@@ -55,11 +56,12 @@ import { MediaSheet } from "./media-sheet"
 import { GearSheet } from "./gear-sheet"
 import { ProfileScreen } from "./profile-screen"
 import { ReviewsScreen } from "./reviews-screen"
+import { ReviewFeed } from "./review-feed"
 import type { PlacedReport, SpotReport } from "@/lib/tonight/reports"
 import { slidesOf, type GalleryItem } from "@/lib/tonight/photo-summary"
 import { photoSummaries } from "@/lib/tonight/use-photo-summary"
 import type { ReviewsTarget } from "@/lib/tonight/report-map"
-import { useNearbyCount } from "@/lib/tonight/use-paged-reports"
+import { useNearbyCount, useRecentReports } from "@/lib/tonight/use-paged-reports"
 import { PlaceRow } from "./place-row"
 import { Rating } from "./rating"
 import { SavePlaceSheet } from "./save-place-sheet"
@@ -97,8 +99,11 @@ interface Resume {
   pick: PickedPlace | null
   after: AfterLogin | null
 }
-/** 좁은 화면에서 목록과 지도 가운데 무엇을 보는지. 넓은 화면에서는 지도가 늘 왼쪽에 있어 늘 목록이다 */
-type Tab = "tonight" | "map"
+/**
+ * 목록, 지도, 후기 가운데 무엇을 보는지. 넓은 화면에서는 지도가 늘 왼쪽에 있어 지도 탭이 없다.
+ * 후기 탭은 브라우저 기록을 한 칸 쌓아서, 뒤로 가면 그 전에 보던 탭으로 돌아간다
+ */
+type Tab = "tonight" | "map" | "feed"
 
 /**
  * 장소 화면에 띄운 장소. 새로 고쳐도 같은 장소를 같은 모습으로 다시 띄우려고 sessionStorage에 남긴다.
@@ -217,6 +222,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [reportMark, setReportMark] = useState<Coordinates | null>(null)
   /** 위치 보기로 지도를 옮겨 갈 곳. 좁은 화면에서는 지도 탭이 열리면서 이리로 간다 */
   const [reportFocus, setReportFocus] = useState<(Coordinates & { at: number; zoom: number }) | null>(null)
+  /** 후기 탭을 한 번이라도 열었는지. 연 뒤로는 최근 후기를 들고 있어서, 장소 화면에 다녀와도 받은 쪽과 스크롤이 그대로다 */
+  const [feedSeen, setFeedSeen] = useState(false)
+  /** 후기 탭을 보면서 탭을 다시 누른 횟수. 처음부터 다시 받는다 */
+  const [feedRefresh, setFeedRefresh] = useState(0)
+  const feed = useRecentReports(feedSeen, reportRevision + feedRefresh)
+  /** 후기 탭의 기록 칸을 쌓았는지와 그 전에 보던 탭 */
+  const feedOpen = useRef(false)
+  const feedFrom = useRef<Tab>("tonight")
   /** 프로필을 열어 둔 회원. 후기 화면 위에 덮인다 */
   const [profileMember, setProfileMember] = useState<number | null>(null)
   // 프로필의 후기에서 장소 화면을 받아 오는 중인 후기. 화면이 닫히거나 밤이 바뀌면 받던 것을 버리려고 번호를 센다
@@ -394,7 +407,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (layer === "sheet") setSheet(null)
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsTarget(null)
-    else leaveDetail(true)
+    else if (layer === "feed") {
+      feedOpen.current = false
+      setChosenTab(feedFrom.current)
+    } else leaveDetail(true)
   })
   /** 후기 시트가 남기거나 올리는 중인지 */
   const reportBusy = useRef(false)
@@ -474,6 +490,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const closeReviews = () => {
     cancelOpening()
     layers.close("reviews")
+    // 후기 탭에서 연 프로필은 후기 화면 없이 떠 있다
+    layers.close("profile")
     setReviewsTarget(null)
     setProfileMember(null)
   }
@@ -552,6 +570,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       listScroll.current = scrollPosition()
       cameFrom.current = tab
       layers.open("detail")
+    }
+    // 후기 탭에서 고르면 장소 화면이 있는 목록으로 넘어간다. 뒤로 가면 후기 탭의 그 자리로 돌아온다
+    if (tab === "feed") {
+      setChosenTab("tonight")
+      scrollPanelTo(0)
     }
     const found = findPlace(key)
     setDetailKey(key)
@@ -664,7 +687,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }
   /** 장소 화면에 그 장소를 띄운다. 그 밤의 1위를 다시 누르면 고르기 전으로 돌아간다. 뒤로 가면 보던 자리로 돌아온다 */
   const selectPlace = (key: string) => {
-    if (key === topKey) closeDetail()
+    if (key === topKey && tab !== "feed") closeDetail()
     else showDetail(key)
     scrollPanelTo(0, true)
   }
@@ -914,8 +937,26 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
   }
   const selectTab = (next: Tab) => {
+    // 후기 탭을 보면서 다시 누르면 맨 위로 가서 새로 받는다
+    if (next === "feed" && tab === "feed") {
+      setFeedRefresh((value) => value + 1)
+      scrollPanelTo(0, true)
+      return
+    }
     setChosenTab(next)
     closeDetail()
+    if (next === "feed") {
+      setFeedSeen(true)
+      // 후기 탭에서 연 장소 화면에서 다시 누르면 이미 쌓아 둔 칸으로 돌아간다
+      if (!feedOpen.current) {
+        feedFrom.current = tab
+        feedOpen.current = true
+        layers.open("feed")
+      }
+    } else if (feedOpen.current) {
+      feedOpen.current = false
+      layers.close("feed")
+    }
     // 위치 보기로 옮겨 갈 곳은 한 번만 쓴다. 남겨 두면 지도 탭을 다시 열 때마다 그리로 날아간다
     if (next !== "map") setReportFocus(null)
     // 이전 탭에서 내려 둔 스크롤이 남으면 새 화면의 중간부터 보인다
@@ -989,6 +1030,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     }
   }
 
+  /** 후기 화면이나 후기 탭에서 내 후기를 지웠을 때 */
+  const onReportRemoved = (ok: boolean) => {
+    if (!ok) {
+      toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+      return
+    }
+    setReportRevision((value) => value + 1)
+    toast({ title: "후기를 지웠어요" })
+  }
   const pickReviews = useNearbyCount(pick, reportRevision)
   const pickCard = pick ? (
     <div className="peek pickcard">
@@ -1154,7 +1204,30 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 후보 목록. 오늘 밤 탭에만 있고, 넓은 화면에서는 카드 옆의 칸에, 그보다 좁으면 카드 아래에 놓인다 */
   let candidates: ReactNode = null
   const refreshing = night.loading ? " refreshing" : ""
-  if (night.error) {
+  if (tab === "feed" && tonightDate) {
+    content = (
+      <div className="view">
+        <ReviewFeed
+          state={feed.state}
+          loadMore={feed.loadMore}
+          onReload={() => setFeedRefresh((value) => value + 1)}
+          tonight={tonightDate}
+          opening={openingReport}
+          onOpenPlace={(report) => {
+            if (report.spotId !== null) void openSpotOfReport({ ...report, spotName: report.spotTitle })
+            else if (report.latitude !== null && report.longitude !== null) showReportOnMap({ latitude: report.latitude, longitude: report.longitude })
+          }}
+          onEdit={editPlaced}
+          onRemoved={onReportRemoved}
+          onOpenMedia={(report, index) => {
+            setMediaView({ items: slidesOf(report), index })
+            showSheet("media")
+          }}
+          onOpenProfile={openProfile}
+        />
+      </div>
+    )
+  } else if (night.error) {
     content = <NightError error={night.error} onRetry={reloadNights} />
   } else if (data && tonightDate) {
     content = (
@@ -1265,6 +1338,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           </a>
           <span className="slogan">오늘 밤, 별 볼 일 있나요?</span>
         </div>
+        {/* 넓은 화면의 탭. 지도는 늘 왼쪽에 있어서 추천과 후기만 오간다 */}
+        <nav className="topnav" role="tablist" aria-label="보기">
+          <button type="button" role="tab" aria-selected={tab !== "feed"} onClick={() => selectTab("tonight")}>
+            추천
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "feed"} onClick={() => selectTab("feed")}>
+            후기
+          </button>
+        </nav>
         <button type="button" className="where" title="출발 위치 바꾸기" onClick={openOrigin}>
           <PinIcon />
           <span>{originText}</span>
@@ -1294,6 +1376,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         <button type="button" role="tab" aria-selected={tab === "map"} onClick={() => selectTab("map")}>
           <MapTabIcon />
           지도
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "feed"} onClick={() => selectTab("feed")}>
+          <FeedTabIcon />
+          후기
         </button>
       </nav>
       <div className="stage">
@@ -1459,14 +1545,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           }}
           onEditPlaced={editPlaced}
           onShowOnMap={showReportOnMap}
-          onRemoved={(ok) => {
-            if (!ok) {
-              toast({ title: "후기를 지우지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
-              return
-            }
-            setReportRevision((value) => value + 1)
-            toast({ title: "후기를 지웠어요" })
-          }}
+          onRemoved={onReportRemoved}
           onOpenMedia={(report, index) => {
             setMediaView({ items: slidesOf(report), index })
             showSheet("media")

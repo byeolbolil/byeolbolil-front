@@ -3,10 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react"
 
 /**
- * 화면 위에 겹쳐 여는 것. 장소 화면(좁은 화면에서 목록을 덮는다), 후기 화면, 그 위의 프로필 화면(그 위로 시트가 열린다),
- * 시트와 시트 위에 잠깐 띄우는 패널(후기 시트의 새 장비 같은)
+ * 화면 위에 겹쳐 여는 것. 후기 탭(뒤로 가면 그 전에 보던 탭으로 돌아간다), 장소 화면(좁은 화면에서 목록을 덮는다),
+ * 후기 화면, 그 위의 프로필 화면(그 위로 시트가 열린다), 시트와 시트 위에 잠깐 띄우는 패널(후기 시트의 새 장비 같은)
  */
-export type Layer = "detail" | "reviews" | "profile" | "sheet" | "panel"
+export type Layer = "feed" | "detail" | "reviews" | "profile" | "sheet" | "panel"
 
 /** 브라우저 기록의 한 칸이 몇 번째 층인지. 층을 열 때 쌓은 칸에만 있다 */
 export function layerDepth(state: unknown): number {
