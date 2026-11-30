@@ -5317,11 +5317,12 @@ button.review-author {
 .bb .row.ranked {
   grid-template-columns: 32px minmax(0, 1fr) auto;
   column-gap: 8px;
-  /* 옆 칸이 좁은 PC에서 아랫줄이 꺾이지 않게 오른쪽 여백은 두지 않는다 */
-  padding-inline: 4px 0;
+  /* 옆 칸이 좁은 PC에서 아랫줄이 꺾이지 않게 오른쪽 여백은 두지 않는다.
+     왼쪽은 고른 줄의 막대와 칸 사이가 붙어 보이지 않을 만큼 띄운다 */
+  padding-inline: 12px 0;
 }
 .bb .row.ranked[aria-current="true"] {
-  padding-inline: 4px 0;
+  padding-inline: 12px 0;
 }
 .bb .row-slot {
   position: relative;
@@ -5361,11 +5362,10 @@ button.review-author {
   text-align: center;
   color: var(--ink);
 }
-.bb .row[aria-current="true"] .row-slot {
-  box-shadow: inset 0 0 0 2px var(--star);
-}
-.bb .row[aria-current="true"] .row-thumb {
-  box-shadow: 0 0 0 2px var(--star);
+/* 고른 줄은 왼쪽 막대와 배경으로 표시한다. 칸에 테두리를 또 두르면 막대와 겹쳐 보여 숫자 색만 바꾼다 */
+.bb .row[aria-current="true"] .row-thumb span {
+  color: var(--star);
+  font-weight: 700;
 }
 .bb .row[aria-current="true"] .row-thumb span {
   color: var(--star);
@@ -5433,6 +5433,10 @@ button.review-author {
 }
 .bb .place-photos .actions {
   margin-top: 0;
+}
+/* 빈 탭은 카메라와 말이 가운데라 버튼도 가운데에 둔다 */
+.bb .place-photos-empty + .actions {
+  justify-content: center;
 }
 .bb .photo-cell {
   position: relative;
