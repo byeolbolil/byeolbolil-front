@@ -21,10 +21,10 @@ import { useDarker } from "@/lib/tonight/use-darker"
 import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
-import { useNight, useNightSummary } from "@/lib/tonight/use-night"
+import { useNight, useNightSummary, usePrefetchNights } from "@/lib/tonight/use-night"
 import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
-import type { Entry } from "@/lib/tonight/share-url"
+import { sharePath, type Entry } from "@/lib/tonight/share-url"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
@@ -358,6 +358,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }, [tonightDate, knownTonight])
 
   const dates = useMemo(() => (tonightDate ? nightDates(tonightDate) : []), [tonightDate])
+  // 보고 있는 밤을 받은 뒤에 다른 밤들을 미리 받아 둔다. 요일을 누르면 기다리지 않고 바뀐다
+  usePrefetchNights(dates, query, data !== null && !night.loading && !night.stale && !night.error, myRevision)
   const shownDate = selectedDate ?? tonightDate
   const laterDates = data ? dates.filter((date) => date > data.date) : []
   const listed = data?.places ?? []
@@ -1184,6 +1186,18 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 장소 화면과 지도가 보여 주는 밤. 장소 화면의 날짜 칸에서 고른 밤이고, 고르지 않았으면 후보 목록의 밤이다 */
   const viewNightDate = placeNight && placeNight.key === placeViewKey ? placeNight.date : (data?.date ?? null)
   const viewNightName = viewNightDate && tonightDate ? nightName(viewNightDate, tonightDate) : shownNightName
+  // 주소창은 장소 화면이 보여 주는 장소와 밤을 따라간다. 고른 장소가 없는 오늘 밤(첫 화면)은 `/`다.
+  // 기록을 쌓지 않고 지금 칸의 주소만 바꿔서, 시트와 장소 화면을 층으로 닫는 뒤로 가기는 그대로다
+  const addressPath =
+    entryStep || !data || !tonightDate
+      ? null
+      : tab === "tonight" && shownPlace && viewNightDate && (detailPlace || viewNightDate !== tonightDate)
+        ? sharePath(shownPlace, viewNightDate)
+        : "/"
+  useEffect(() => {
+    if (addressPath === null || window.location.pathname === addressPath) return
+    window.history.replaceState(window.history.state, "", `${addressPath}${window.location.search}${window.location.hash}`)
+  }, [addressPath])
   // 월령 달력의 시각은 지금 보는 장소에서 계산한다. 가볼 만한 곳이 없는 밤처럼 장소가 없으면 출발지(1km로 줄여서),
   // 그것도 없으면 남한의 가운데쯤이다. 국내에서는 어디서 계산해도 그믐이 드는 날은 같고, 시각만 수십 분 안에서 달라진다
   const moonBasis = shownPlace
