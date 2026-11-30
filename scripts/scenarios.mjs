@@ -3911,6 +3911,114 @@ const scenarios = {
   },
 
   /**
+   * 후기 탭. 전국에서 최근에 올라온 후기를 올라온 순서대로 보여 준다. 닉네임 옆에 달이 붙고, 사진을 누르면 큰 사진이 열려
+   * 다음 사진으로 넘긴다. 아래로 내리면 다음 쪽을 받는다. 후기가 남은 명소를 누르면 그 장소 화면이 열리고, 뒤로 가면 후기 탭의
+   * 그 자리로, 한 번 더 뒤로 가면 그 전에 보던 탭으로 돌아오며 사이트를 떠나지 않는다.
+   */
+  async reviewFeed(browser, kind) {
+    const tonight = tapeTonight()
+    const photo = (mediaId) => ({
+      mediaId,
+      kind: "PHOTO",
+      url: `https://img.fake-r2.test/seed/${mediaId}.jpg`,
+      thumbUrl: `https://img.fake-r2.test/seed/${mediaId}-s.jpg`,
+      contentType: "image/jpeg",
+      width: 3000,
+      height: 2000,
+      durationSeconds: null,
+      shot: null,
+      gear: null,
+      hidden: false,
+    })
+    const filler = Array.from({ length: 21 }, (_, index) => ({
+      nickname: `나그네${index + 1}`,
+      nightDate: addDays(tonight, -5 - index),
+      outcome: "PARTLY",
+      areaName: "평창군 대관령면",
+    }))
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      seedImage: STAR_PHOTO,
+      placed: [
+        { nickname: "은하수 사냥꾼", memberId: 21, moon: "GIBBOUS", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", text: "은하수가 머리 위로 지나갔어요", media: [photo(9101), photo(9102)] },
+        { nickname: "산마루", memberId: 23, moon: "HALF", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 2, spotTitle: "평창 육백마지기", media: [photo(9103)] },
+        { nickname: "밤산책", memberId: 22, moon: "CRESCENT", nightDate: addDays(tonight, -2), outcome: "CLOUDED", areaName: "강릉시 왕산면", latitude: 37.65, longitude: 128.7, locationPublic: true },
+        { nickname: "조용한 사람", nightDate: addDays(tonight, -3), outcome: "PARTLY", areaName: "인제군 기린면" },
+        ...filler,
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    const placeText = async () => (await page.locator(".bb .place-view").innerText().catch(() => "")).replace(/\s+/g, " ")
+    const before = await placeText()
+    const feedTab = page.getByRole("tab", { name: "후기", exact: true })
+    await feedTab.click({ timeout: 5_000 })
+    const feed = page.locator(".bb .feed")
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length > 0, null, { timeout: 10_000 }).catch(() => {})
+    check((await feedTab.getAttribute("aria-selected")) === "true", "후기 탭이 눌린 탭이 된다")
+    check((await page.locator(".bb .place-view").count()) === 0, "후기 탭은 장소 화면 대신 후기를 보여 준다")
+    const items = feed.locator(".review")
+    check((await items.count()) === 20, `한 쪽에 20개다 (${await items.count()})`)
+    const first = items.first()
+    check((await first.innerText().catch(() => "")).includes("은하수 사냥꾼"), "최근에 올라온 후기부터다")
+    check((await first.locator(".review-who .moon-badge").getAttribute("data-stage").catch(() => null)) === "GIBBOUS", "닉네임 옆에 그 사람의 달이 있다")
+    check((await first.locator(".review-when").innerText().catch(() => "")).trim().length > 0, "다녀온 밤이 적혀 있다")
+    check((await items.nth(2).getByRole("button", { name: /강릉시 왕산면/ }).count()) === 1, "위치를 공개한 좌표 후기도 그 자리로 가는 버튼이 있다")
+    check((await items.nth(3).locator(".review-place-link").count()) === 0, "위치를 밝히지 않은 후기의 곳은 누를 수 없다")
+    check((await feed.getByRole("button", { name: "위치 보기" }).count()) === 0, "후기 탭에는 위치 보기 버튼을 따로 두지 않는다")
+    const thumb = await first.locator(".report-thumb").first().boundingBox()
+    check(thumb && thumb.width >= 240, `사진을 크게 보여 준다 (${Math.round(thumb?.width ?? 0)}px)`)
+
+    // 사진을 크게 열어 다음 사진으로 넘긴다. 뒤로 가기는 큰 사진만 닫는다
+    await first.locator(".report-thumb").first().click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.locator(".media-view").waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await sheet.locator(".media-count").innerText().catch(() => "")).trim() === "1 / 2", "누른 사진부터 그 후기의 사진을 넘긴다")
+    await page.keyboard.press("ArrowRight")
+    await settle(page, 400)
+    check((await sheet.locator(".media-count").innerText().catch(() => "")).trim() === "2 / 2", "다음 사진으로 넘긴다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && (await feed.isVisible()), "뒤로 가기는 큰 사진만 닫고 후기 탭에 남는다")
+
+    // 끝까지 내리면 다음 쪽을 받는다
+    await items.last().scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length === 25, null, { timeout: 5_000 }).catch(() => {})
+    check((await items.count()) === 25, `아래로 내리면 다음 쪽을 이어 붙인다 (${await items.count()})`)
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0 })
+      for (const node of document.querySelectorAll(".bb .panel > .view")) node.scrollTop = 0
+    })
+
+    // 후기가 남은 명소를 누르면 그 장소 화면이 열린다. 지금 보던 곳과 다른 명소를 고른다
+    const target = before.includes("고성 미시령 옛길") ? "평창 육백마지기" : "고성 미시령 옛길"
+    await feed.getByRole("button", { name: new RegExp(target) }).first().click()
+    await page.waitForFunction((name) => document.querySelector(".bb .place-view")?.textContent?.includes(name), target, { timeout: 5_000 }).catch(() => {})
+    check((await page.locator(".bb .feed").count()) === 0 && (await placeText()).includes(target), `후기의 명소를 누르면 그 장소 화면이 열린다 (${target})`)
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length > 0, null, { timeout: 5_000 }).catch(() => {})
+    check((await feed.isVisible()) && page.url().startsWith(BASE), "뒤로 가기는 장소 화면을 닫고 후기 탭으로 돌아온다")
+    check((await items.count()) === 25, "돌아오면 받아 둔 후기가 그대로다")
+    check((await feedTab.getAttribute("aria-selected")) === "true", "돌아오면 후기 탭이 눌려 있다")
+    await page.goBack()
+    await settle(page, 800)
+    check((await page.locator(".bb .feed").count()) === 0 && page.url().startsWith(BASE), "한 번 더 뒤로 가면 후기 탭을 닫고 사이트에 남는다")
+    check((await placeText()) === before, "후기 탭을 열기 전에 보던 장소 화면으로 돌아온다")
+    if (kind === "mobile") {
+      // 지도 탭에서 열었으면 뒤로 가기가 지도 탭으로 돌려보낸다
+      const mapTab = page.getByRole("tab", { name: "지도" })
+      await mapTab.click()
+      await feedTab.click()
+      await feed.waitFor({ timeout: 5_000 }).catch(() => {})
+      await page.goBack()
+      await settle(page, 800)
+      check((await mapTab.getAttribute("aria-selected")) === "true" && (await page.locator(".bb .feed").count()) === 0, "지도 탭에서 연 후기 탭은 뒤로 가면 지도 탭으로 돌아간다")
+    }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 지도 검색에서 고른 곳이 기록으로 남는다. 비운 검색창을 다시 누르면 최근에 고른 순서로 보이고, 줄마다 좌표가 있다.
    * 기록을 눌러도 검색 결과를 누른 것과 같이 고른 자리 카드가 뜬다. 하나씩 지우거나 모두 지울 수 있고, 새로 고쳐도 남는다
    */
