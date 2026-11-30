@@ -1,6 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios';
 import { authStore } from '@/lib/store/authStore';
 import { requestReissue } from './reissue';
+import { isTokenStale } from './token';
 
 /**
  * ⚠️ 중요: 백엔드 API 응답 구조
@@ -54,10 +55,33 @@ const processQueue = (error: AxiosError | null, token: string | null = null) => 
   failedQueue = [];
 };
 
+/**
+ * 보낼 액세스 토큰. 만료됐거나 곧 만료되면 먼저 다시 받는다.
+ *
+ * 로그인 없이도 볼 수 있는 API는 만료된 토큰에 401을 주지 않고 로그인하지 않은 사람으로 답한다. 응답의 401만 기다리면
+ * 그런 API에서는 재발급이 일어나지 않아 내 후기가 남의 후기로 온다(token.ts `isTokenStale`).
+ * 리프레시 토큰이 거절되면 로그아웃하고 토큰 없이 보낸다. 서버에 닿지 못한 것이면 로그인은 그대로 두고 지금 토큰으로 보낸다.
+ */
+async function freshAccessToken(): Promise<string | null> {
+  const accessToken = authStore.getState().accessToken;
+  if (!accessToken || !isTokenStale(accessToken, Date.now())) return accessToken;
+  try {
+    const renewed = await requestReissue(baseURL);
+    authStore.getState().setAccessToken(renewed);
+    return renewed;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response) {
+      authStore.getState().logout();
+      return null;
+    }
+    return accessToken;
+  }
+}
+
 // Request Interceptor: Access Token이 있으면 Authorization 헤더에 추가
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const accessToken = authStore.getState().accessToken;
+  async (config: InternalAxiosRequestConfig) => {
+    const accessToken = await freshAccessToken();
     
     // 디버깅: 요청 정보 로깅
     if (config.url?.includes('/members/me') || config.url?.includes('/auth/')) {
