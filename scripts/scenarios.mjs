@@ -40,7 +40,7 @@ const check = (condition, message) => {
 }
 
 /** 새 창에서 첫 화면을 연다. 뒤로 가기로 사이트를 떠나는지 알 수 있게 빈 페이지를 먼저 연다 */
-async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "" } = {}) {
+async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
     locale: "ko-KR",
@@ -50,6 +50,16 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
     geolocation: ORIGIN,
   })
   await tape.attach(context)
+  // 첫 방문 안내("처음 별 보러 간다면")는 이미 본 브라우저로 연다. 안내가 뜨는 흐름은 firstVisit으로 따로 본다
+  if (!firstVisit) {
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.setItem("bb.firstGuide", "1")
+      } catch {
+        // about:blank에는 저장소가 없다
+      }
+    })
+  }
   await context.route("**/api/v1/auth/**", (route) =>
     route.fulfill({
       status: 401,
@@ -4339,6 +4349,93 @@ const scenarios = {
     check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)
     await context.close()
   },
+}
+
+/**
+ * 사이트에 들어오면 "처음 별 보러 간다면" 안내가 뜬다. 뒤로 가기는 사이트를 떠나지 않고 안내만 닫고, 같은 방문에서는
+ * 새로 고쳐도 다시 뜨지 않는다. 다음에 들어오면(새 탭) 또 뜨고, 다시 보지 않기를 고르면 그 뒤로는 설정에서만 열린다.
+ * 안내 안의 적색 화면 버튼은 설정의 적색 화면과 같은 값이다.
+ */
+scenarios["들어올 때마다 가기 전 안내를 띄우고, 다시 보지 않기를 고르면 띄우지 않는다"] = async (browser, kind) => {
+  const { context, page, errors } = await open(browser, kind, { firstVisit: true })
+  const guideOf = (target) => target.getByRole("dialog", { name: "처음 별 보러 간다면" })
+  const guide = guideOf(page)
+  await guide.waitFor({ timeout: 5_000 }).catch(() => {})
+  check(await guide.isVisible(), "들어오면 안내가 뜬다")
+  const tips = guide.locator(".fg-tip")
+  const drawn = await tips.evaluateAll((items) => items.filter((item) => item.querySelector(".fg-art svg")).length)
+  check((await tips.count()) >= 9 && drawn === (await tips.count()), `줄마다 그림이 있다 (${drawn}/${await tips.count()}줄)`)
+  const text = (await guide.innerText()).replace(/\s+/g, " ")
+  for (const word of ["참고만", "후기와 사진", "로드뷰", "돗자리", "미등", "빨간 셀로판"]) check(text.includes(word), `안내에 "${word}"가 있다`)
+  const overflow = await guide.evaluate((node) => node.scrollWidth - node.clientWidth)
+  check(overflow <= 0, `안내가 옆으로 넘치지 않는다 (${overflow}px)`)
+  check(!(await guide.getByRole("checkbox", { name: "다시 보지 않기" }).isChecked()), "다시 보지 않기는 꺼져 있다")
+  // 다시 보지 않기와 확인 버튼은 내용을 내리지 않아도 화면 안에 있다
+  const inView = async () => {
+    const view = page.viewportSize()
+    const boxes = [await guide.getByRole("checkbox", { name: "다시 보지 않기" }).boundingBox(), await guide.getByRole("button", { name: "확인했어요" }).boundingBox()]
+    return boxes.every((box) => box && box.y >= 0 && box.y + box.height <= view.height)
+  }
+  check((await guide.evaluate((node) => node.scrollTop)) === 0 && (await inView()), "스크롤하지 않아도 다시 보지 않기와 확인 버튼이 보인다")
+  await guide.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  await settle(page, 200)
+  check(await inView(), "끝까지 내려도 그 자리에 있다")
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-guide-end-${kind}.png` })
+  await guide.evaluate((node) => node.scrollTo(0, 0))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-guide-${kind}.png` })
+
+  await page.goBack()
+  await settle(page, 600)
+  check((await sheetCount(page)) === 0, "뒤로 가면 안내가 닫힌다")
+  check(page.url().startsWith(BASE), `뒤로 가도 사이트에 남는다 (${page.url()})`)
+
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+  await settle(page)
+  check((await sheetCount(page)) === 0, "같은 방문에서는 새로 고쳐도 다시 뜨지 않는다")
+
+  // 다음에 들어온 것처럼 새 탭으로 연다. 탭마다 방문이 따로다
+  const enter = async () => {
+    const next = await context.newPage()
+    await next.goto(BASE, { waitUntil: "domcontentloaded" })
+    await next.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await settle(next)
+    return next
+  }
+  const second = await enter()
+  check(await guideOf(second).isVisible(), "다음에 들어오면 다시 뜬다")
+  await guideOf(second).getByRole("checkbox", { name: "다시 보지 않기" }).check()
+  // 닫는 길과 상관없이 남아야 한다. 버튼이 아니라 뒤로 가기로 닫는다
+  await second.goBack()
+  await settle(second, 600)
+  check((await second.locator(".bb .sheet").count()) === 0 && second.url().startsWith(BASE), "다시 보지 않기를 고르고 뒤로 가기로 닫는다")
+  await second.close()
+
+  const third = await enter()
+  check((await third.locator(".bb .sheet").count()) === 0, "다시 보지 않기를 고른 뒤에는 들어와도 뜨지 않는다")
+  await third.close()
+
+  const settings = await openSettings(page)
+  await settings.getByRole("button", { name: "처음 별 보러 간다면" }).click()
+  await guide.waitFor({ timeout: 5_000 }).catch(() => {})
+  check(await guide.isVisible(), "설정에서는 열린다")
+  check(await guide.getByRole("checkbox", { name: "다시 보지 않기" }).isChecked(), "설정에서 열면 다시 보지 않기가 켜져 있다")
+  await guide.getByRole("button", { name: "적색 화면 켜기" }).click()
+  await settle(page, 300)
+  check((await page.evaluate(() => document.documentElement.dataset.red)) === "1", "안내에서 적색 화면을 켠다")
+  check((await guide.getByRole("button", { name: "적색 화면 끄기" }).count()) === 1, "켠 뒤에는 끄기 버튼으로 바뀐다")
+  await guide.getByRole("checkbox", { name: "다시 보지 않기" }).uncheck()
+  await guide.getByRole("button", { name: "확인했어요" }).click()
+  await settle(page, 600)
+  check((await sheetCount(page)) === 0, "확인했어요로 닫힌다")
+  const stored = await page.evaluate(() => localStorage.getItem("byeolbolil-settings"))
+  check(stored?.includes('"redScreen":true'), "켠 적색 화면이 설정에 남는다")
+
+  const fourth = await enter()
+  check(await guideOf(fourth).isVisible(), "다시 보지 않기를 풀면 다음에 들어올 때 다시 뜬다")
+  await fourth.close()
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
 }
 
 const browser = await chromium.launch({

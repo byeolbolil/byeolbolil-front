@@ -5578,3 +5578,100 @@ button.review-author {
   box-shadow: var(--elev-1);
   pointer-events: none;
 }
+
+/* 처음 별 보러 간다면. 그림 한 장과 두어 문장으로 된 줄을 가기 전과 도착해서로 묶는다 */
+.bb .fg {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.bb .fg h3 {
+  margin: 0 0 12px;
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.bb .fg-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.bb .fg-tip {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bb .fg-phone {
+  margin-top: 16px;
+}
+.bb .fg-art {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 64px;
+  border-radius: var(--r-12);
+  background: var(--night-2);
+  color: var(--ink-2);
+}
+.bb .fg-art svg {
+  width: 56px;
+  height: 48px;
+  stroke: currentColor;
+}
+.bb .fg-art .lit {
+  stroke: var(--star);
+}
+.bb .fg-art .red {
+  stroke: var(--lamp-red);
+}
+.bb .fg-art .red-fill {
+  fill: var(--lamp-red);
+}
+.bb .fg-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--t-13);
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.bb .fg-text b {
+  font-size: var(--t-15);
+  font-weight: 600;
+  color: var(--ink);
+}
+.bb .fg-text .btn {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+/* 다시 보지 않기와 확인 버튼. 스크롤해도 시트 아래에 붙어 있다. 시트의 아래 여백만큼 내려서 바닥까지 덮는다 */
+.bb .fg-foot {
+  position: sticky;
+  bottom: calc(-24px - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: calc(-24px - env(safe-area-inset-bottom, 0px));
+  padding: 12px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--night-1);
+  border-top: 1px solid var(--hair);
+}
+.bb .fg-again {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  font-size: var(--t-15);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bb .fg-again input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--star);
+}
