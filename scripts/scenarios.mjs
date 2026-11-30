@@ -14,7 +14,7 @@
  */
 import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
-import { apiTape } from "./api-tape.mjs"
+import { apiTape, BRIEF_MISS, fromTape } from "./api-tape.mjs"
 import { fakeAlerts } from "./fake-alerts.mjs"
 import { fakeReports } from "./fake-reports.mjs"
 
@@ -667,7 +667,10 @@ function fakeCustomPlace({ spot, bookmarks, conflictWithin = null, hideFromMine 
   const ok = (route, data) =>
     route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
   const responses = JSON.parse(readFileSync("scripts/fixtures/scenarios-api.json", "utf8")).responses
-  const taped = (key) => JSON.parse(responses[key].body).data
+  const taped = (key) => {
+    const saved = fromTape(responses, key)
+    return saved ? JSON.parse(saved.body).data : null
+  }
   const week = taped("GET /api/v1/recommendations/week?lat=36.43360&lon=126.35600&minClearHours=3&preferBefore=02%3A00").places[0]
   /** 그 밤의 추천에 북마크한 곳을 더한다. 서버처럼 직접 고른 위치의 북마크에는 spotId가 없다 */
   const withBookmarks = (night, bookmarks) => {
@@ -739,7 +742,10 @@ function fakeCustomPlace({ spot, bookmarks, conflictWithin = null, hideFromMine 
         return ok(route, { ...mine, places })
       }
       if (url.pathname === "/api/v1/recommendations/tonight" || url.pathname.startsWith("/api/v1/recommendations/nights/")) {
-        return ok(route, withBookmarks(taped(key), hideFromMine ? [] : bookmarks))
+        const night = taped(key)
+        // 녹화하지 않은 밤을 미리 받으려는 요청이다. 실패해도 화면은 그 밤을 고를 때 다시 받는다
+        if (!night) return route.fulfill(BRIEF_MISS(cors))
+        return ok(route, withBookmarks(night, hideFromMine ? [] : bookmarks))
       }
       return route.fallback()
     })
@@ -993,6 +999,46 @@ const scenarios = {
       (await mapNight(page)) === second && (await pressedNight(page, PLACE)) === second,
       `다른 장소를 고르면 목록의 밤 "${second}"로 돌아간다: 지도 ${await mapNight(page)}, 장소 ${await pressedNight(page, PLACE)}`,
     )
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 버그: 요일을 누를 때마다 그 밤을 서버에서 새로 받느라 1초 가까이 이전 요일의 목록이 떠 있었다. 이제 다른 밤들을 뒤에서
+   * 명소 소개 없이(detail=false) 미리 받아 두고, 고르면 다시 받지 않고 바로 바꾼다. 한 번 본 밤으로 돌아갈 때도 받지 않는다.
+   */
+  async nightSwitch(browser, kind) {
+    // 미리 받기는 첫 화면이 뜨기 전에 시작할 수 있어서 창을 열기 전부터 요청을 센다
+    const requests = []
+    const setup = (context) =>
+      context.on("request", (request) => {
+        const url = new URL(request.url())
+        if (url.pathname.startsWith("/api/v1/recommendations/nights/")) requests.push(`${url.pathname}${url.search}`)
+      })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    const tomorrow = addDays(tapeTonight(), 1)
+    const prefetched = () => requests.some((item) => item.includes(`/nights/${tomorrow}?`) && item.includes("detail=false"))
+    for (let waited = 0; !prefetched() && waited < 15_000; waited += 200) await settle(page, 200)
+    check(prefetched(), `처음 화면을 받은 뒤 내일 밤(${tomorrow})을 소개 없이 미리 받는다`)
+    await settle(page, 500)
+
+    const full = () => requests.filter((item) => !item.includes("detail=false"))
+    const before = full().length
+    const heading = page.locator(".bb .sec-title h2", { hasText: "후보" }).first()
+    const second = await nightAt(page, LIST, 1)
+    await page.locator(`${LIST} button`).nth(1).click()
+    await settle(page, 300)
+    check((await pressedNight(page, LIST)) === second, `"${second}"를 고르면 그 밤이 눌린다`)
+    check((await heading.innerText()).startsWith(second), `목록이 바로 "${second}"로 바뀐다: ${await heading.innerText()}`)
+    check(full().length === before, `미리 받은 밤은 다시 받지 않는다 (${full().slice(before).join(", ")})`)
+
+    const first = await nightAt(page, LIST, 0)
+    await page.locator(`${LIST} button`).nth(0).click()
+    await settle(page, 300)
+    await page.locator(`${LIST} button`).nth(1).click()
+    await settle(page, 300)
+    check((await heading.innerText()).startsWith(second), `"${first}"에 갔다 돌아와도 "${second}" 목록이다`)
+    check(full().length === before, `한 번 본 밤으로 돌아갈 때는 받지 않는다 (${full().slice(before).join(", ")})`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

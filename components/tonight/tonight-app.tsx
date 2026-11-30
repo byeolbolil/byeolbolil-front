@@ -21,7 +21,7 @@ import { useDarker } from "@/lib/tonight/use-darker"
 import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
-import { useNight, useNightSummary } from "@/lib/tonight/use-night"
+import { useNight, useNightSummary, usePrefetchNights } from "@/lib/tonight/use-night"
 import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import { sharePath, type Entry } from "@/lib/tonight/share-url"
@@ -355,6 +355,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }, [tonightDate, knownTonight])
 
   const dates = useMemo(() => (tonightDate ? nightDates(tonightDate) : []), [tonightDate])
+  // 보고 있는 밤을 받은 뒤에 다른 밤들을 미리 받아 둔다. 요일을 누르면 기다리지 않고 바뀐다
+  usePrefetchNights(dates, query, data !== null && !night.loading && !night.stale && !night.error, myRevision)
   const shownDate = selectedDate ?? tonightDate
   const laterDates = data ? dates.filter((date) => date > data.date) : []
   const listed = data?.places ?? []
