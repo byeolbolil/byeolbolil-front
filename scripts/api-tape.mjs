@@ -12,6 +12,42 @@ import { dirname } from "node:path"
 
 const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks|spots\/\d+\/reports|reports|push|alerts)(\/|$)/
 
+/** `detail=false`로 받으면 서버가 빼는 장소의 필드. lib/tonight/api.ts의 DETAIL_FIELDS와 같다 */
+const DETAIL_FIELDS = ["description", "guide", "caution", "links", "points", "videos", "amenities"]
+
+/** 미리 받기용 요청인지. 녹화본에 없으면 조용히 실패해도 된다. 화면은 그 밤을 고를 때 다시 받는다 */
+function isBrief(key) {
+  return /[?&]detail=false(&|$)/.test(key)
+}
+
+/**
+ * 녹화하지 않은 밤을 미리 받으려는 요청의 답. 화면은 받지 못한 것으로 보고 넘어가는데, 4xx나 5xx로 답하면 브라우저가 콘솔에
+ * 오류를 찍어 시나리오의 콘솔 확인이 깨지므로 실패 봉투를 200으로 준다.
+ */
+export const BRIEF_MISS = (headers) => ({
+  status: 200,
+  headers,
+  contentType: "application/json",
+  body: '{"success":false,"status":503,"message":"녹화본에 없는 밤"}',
+})
+
+/**
+ * 녹화본에서 이 요청의 응답을 찾는다. `detail=false` 요청은 그대로 녹화돼 있지 않으면, 같은 요청의 전체 응답에서
+ * 서버처럼 명소 소개를 빼서 돌려준다. 없으면 null이다.
+ */
+export function fromTape(responses, key) {
+  if (responses[key]) return responses[key]
+  if (!isBrief(key)) return null
+  const fullKey = key.replace(/([?&])detail=false(&|$)/, (_, before, after) => (after ? before : "")).replace(/[?&]$/, "")
+  const saved = responses[fullKey]
+  if (!saved) return null
+  const body = JSON.parse(saved.body)
+  for (const place of body.data?.places ?? []) {
+    for (const field of DETAIL_FIELDS) delete place[field]
+  }
+  return { ...saved, body: JSON.stringify(body) }
+}
+
 /** 로그인을 흉내 낸 창의 가짜 토큰은 실제 백엔드에 보내지 않는다. 녹화하는 응답은 모두 로그인 없이 받는 것이다 */
 function withoutToken(headers) {
   const { authorization: _, ...rest } = headers
@@ -38,9 +74,9 @@ export function apiTape(file, { record, origin }) {
   const json = async (route) => {
     const key = keyOf(route.request())
     if (!record) {
-      const saved = tape.responses[key]
+      const saved = fromTape(tape.responses, key)
       if (!saved) {
-        misses.add(key)
+        if (!isBrief(key)) misses.add(key)
         return null
       }
       return JSON.parse(saved.body)
@@ -74,7 +110,8 @@ export function apiTape(file, { record, origin }) {
           return
         }
         if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
-        const saved = tape.responses[keyOf(request)]
+        const saved = fromTape(tape.responses, keyOf(request))
+        if (!saved && isBrief(keyOf(request))) return route.fulfill(BRIEF_MISS(cors))
         if (!saved) {
           misses.add(keyOf(request))
           return route.fulfill({ status: 503, headers: cors, contentType: "application/json", body: '{"success":false,"status":503,"message":"녹화본에 없는 요청"}' })
