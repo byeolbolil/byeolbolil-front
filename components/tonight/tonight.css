@@ -4300,14 +4300,22 @@
 }
 
 /* 후기에 붙은 사진과 영상. 목록에는 작은 사진을 줄지어 두고, 영상은 소리 없이 반복해 튼다 */
+/* 서너 장까지는 폭에 맞춰 줄고, 그보다 많으면 옆으로 넘겨 본다 */
 .bb .report-media {
   display: flex;
   gap: 8px;
   margin-top: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.bb .report-media::-webkit-scrollbar {
+  display: none;
 }
 .bb .report-thumb {
   position: relative;
   flex: 0 1 112px;
+  min-width: 88px;
   aspect-ratio: 1;
   padding: 0;
   border: 0;
@@ -5472,6 +5480,7 @@ button.review-author {
 }
 .bb .place-photos .report-thumb {
   flex: 0 0 64px;
+  min-width: 0;
   height: 64px;
   border-radius: var(--r-8);
 }

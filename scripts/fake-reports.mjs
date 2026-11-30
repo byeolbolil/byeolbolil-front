@@ -234,7 +234,7 @@ export function fakeReports({
       return reply(route, 405, { success: false, status: 405, message: "scenarios" })
     })
 
-    // 업로드 주소 받기. 그 밤의 내 후기가 있어야 하고, 후기 하나에 세 개까지다
+    // 업로드 주소 받기. 그 밤의 내 후기가 있어야 하고, 후기 하나에 20개까지다
     await context.route(/\/api\/v1\/spots\/\d+\/reports\/[^/]+\/media$/, (route) => {
       const request = route.request()
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
@@ -242,8 +242,8 @@ export function fakeReports({
       const [, spot, night] = new URL(request.url()).pathname.match(/\/spots\/(\d+)\/reports\/([^/]+)\/media/)
       const report = server.reports.find((item) => item.spotId === Number(spot) && item.nightDate === night)
       if (!report) return reply(route, 404, { success: false, status: 404, message: "그 밤에 남긴 후기가 없습니다." })
-      if (report.media.length >= 3) {
-        return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 세 개까지 붙일 수 있습니다." })
+      if (report.media.length >= 20) {
+        return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 20개까지 붙일 수 있습니다." })
       }
       const body = request.postDataJSON()
       server.creates.push({ spotId: Number(spot), nightDate: night, ...body })
@@ -450,8 +450,8 @@ export function fakeReports({
       }
       if (match[2]) {
         // 후기 ID로 업로드 주소 받기. 명소의 밤으로 받는 주소와 같은 일을 한다
-        if (report.media.length >= 3) {
-          return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 세 개까지 붙일 수 있습니다." })
+        if (report.media.length >= 20) {
+          return reply(route, 400, { success: false, status: 400, message: "후기 하나에 사진과 영상을 합쳐 20개까지 붙일 수 있습니다." })
         }
         const body = request.postDataJSON()
         server.creates.push({ reportId, ...body })
