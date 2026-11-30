@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { linkHost, safeLinks, searchUrl } from "./links"
+import { linkHost, pointRoadviewUrl, safeLinks, searchUrl } from "./links"
 
 describe("safeLinks", () => {
   it("제목과 주소가 있는 링크를 받은 순서대로 돌려준다", () => {
@@ -68,5 +68,17 @@ describe("searchUrl", () => {
 
   it("시설은 이름만으로 찾는다", () => {
     expect(new URL(searchUrl("대전 시민천문대", true)).searchParams.get("q")).toBe("대전 시민천문대")
+  })
+})
+
+describe("pointRoadviewUrl", () => {
+  it("좌표를 아는 자리는 그 자리의 로드뷰를 연다", () => {
+    expect(pointRoadviewUrl({ name: "주차장", access: "차로 바로", latitude: 37.62633, longitude: 128.73942 })).toBe(
+      "https://map.kakao.com/link/roadview/37.62633,128.73942",
+    )
+  })
+
+  it("좌표를 모르는 자리는 링크가 없다", () => {
+    expect(pointRoadviewUrl({ name: "능선", access: "걸어서 20분" })).toBeNull()
   })
 })

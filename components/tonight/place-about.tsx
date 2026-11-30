@@ -8,6 +8,7 @@ import {
   naverClipUrl,
   naverSearchUrl,
   pointMapUrl,
+  pointRoadviewUrl,
   safeLinks,
   safePoints,
   safeVideos,
@@ -97,6 +98,7 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
                 <ol className="about-points">
                   {spots.map((point) => {
                     const map = pointMapUrl(name, point)
+                    const roadview = pointRoadviewUrl(point)
                     return (
                       <li key={point.name}>
                         <span className="about-point-name">
@@ -104,6 +106,11 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
                           {map ? (
                             <a href={map} target="_blank" rel="noopener noreferrer">
                               지도
+                            </a>
+                          ) : null}
+                          {roadview ? (
+                            <a href={roadview} target="_blank" rel="noopener noreferrer">
+                              로드뷰
                             </a>
                           ) : null}
                         </span>
