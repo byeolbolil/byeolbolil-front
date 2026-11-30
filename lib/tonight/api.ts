@@ -4,7 +4,7 @@
  * 같은 출처의 `/api/...`로 부르고 Next의 rewrite가 백엔드로 넘긴다(`next.config.mjs`). 백엔드 CORS가 운영 도메인과
  * localhost만 허용해서, 브라우저가 백엔드를 직접 부르면 Vercel 미리보기 도메인에서 막힌다.
  */
-import { knownNotes, knownSky } from "./clean"
+import { knownNotes, knownSky, knownTags } from "./clean"
 import { knownEvents, knownMilkyWay, type MilkyWay, type SkyEvent } from "./sky-events"
 import type { NightMoon, NightQuery, NightRecommendation, NightSummary, RecommendationLevel, SkyClass } from "./types"
 
@@ -64,11 +64,13 @@ export function unwrapNight(body: unknown): NightRecommendation {
       skyBrightness: _skyBrightness,
       skyClass: _skyClass,
       skyRank: _skyRank,
+      skyGrade: _skyGrade,
+      tags: _tags,
       milkyWay: _milkyWay,
       events: _events,
       ...rest
     } = place
-    return { ...rest, ...knownSky(place), ...knownSkyNight(place), notes: knownNotes(place.notes) }
+    return { ...rest, ...knownSky(place), ...knownSkyNight(place), notes: knownNotes(place.notes), tags: knownTags(place.tags) }
   })
   return { ...data, places } as unknown as NightRecommendation
 }

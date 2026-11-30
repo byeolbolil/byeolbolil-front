@@ -23,6 +23,15 @@ export type NightNote = "CLEARS_LATE" | "BRIGHT_MOON" | "CITY_LIGHTS" | "LIGHTS_
 /** 하늘 밝기로 나눈 등급. 어두운 쪽부터 */
 export type SkyClass = "NATURAL" | "DARK" | "RURAL" | "SUBURBAN" | "URBAN"
 
+/**
+ * 장소의 하늘을 세 단계로 묶은 것. 은하수가 잘 보이는 곳부터. 경계는 `SkyClass`의 2와 10을 묶었고, 명소에서 직접 보이는
+ * 먼 불빛이 많으면 서버가 한 단계 내린다(백엔드 저장소 docs/SCORING.md "광해").
+ */
+export type SkyGrade = "MILKY_WAY_CLEAR" | "MILKY_WAY" | "BRIGHT_STARS"
+
+/** 명소의 성격. 데이트, 사진 명소, 야경, 캠핑·차박, 바다, 수도권 가까움 */
+export type SpotTag = "DATE" | "PHOTO" | "NIGHT_VIEW" | "CAMPING" | "SEA" | "EASY_ACCESS"
+
 export type ForecastSource = "OPEN_METEO" | "MET_NORWAY"
 
 /** 한 시간 칸. `time`부터 1시간이고, 한국 시간의 ISO 8601 문자열이다. */
@@ -96,6 +105,10 @@ export interface NightPlace {
   skyClass?: SkyClass
   /** 하늘 밝기가 남한 땅에서 몇 번째 칸으로 어두운지(1~100, 1이 가장 어둡다). `skyBrightness`가 없으면 같이 없다 */
   skyRank?: number
+  /** 하늘의 세 단계. `skyBrightness`가 없거나 이 값을 주기 전의 서버면 없다 */
+  skyGrade?: SkyGrade
+  /** 명소의 성격. 없으면 빈 배열이고, 이 값을 주기 전의 서버나 북마크에서 만든 장소에는 없다 */
+  tags?: SpotTag[]
   moonBrightness: number
   /** 달의 모양과 뜨고 지는 시각. 이 값을 주기 전에 받아 둔 응답에는 없다 */
   moon?: NightMoon
