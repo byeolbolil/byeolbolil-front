@@ -12,6 +12,7 @@ import type { MilkyWay, SkyEvent } from "./sky-events"
 import type { Coordinates } from "./settings"
 import { daysBetween, weekdayOf } from "./time"
 import type {
+  ClosureNotice,
   ClearWindow,
   NightPlace,
   NightRecommendation,
@@ -58,6 +59,8 @@ export interface WeekPlace {
   /** 명소 ID로 물었을 때 올겨울 길이 막히는 기간(둘 다 그날을 포함). 이 기간의 밤은 `nights`에 없다 */
   closedFrom?: string
   closedUntil?: string
+  /** 올겨울 통제를 알린 공지. 예년 날짜로 잡은 통제 기간이면 없다 */
+  closureNotice?: ClosureNotice
   latitude: number
   longitude: number
   /** 하늘 전체의 인공 불빛이 자연 밤하늘 밝기의 몇 배인지. 자료가 없는 곳에는 없다 */
@@ -317,8 +320,12 @@ export function closedOn(place: Pick<WeekPlace, "closedFrom" | "closedUntil">, d
 
 /** 통제가 끝나는 날. "4월 1일" */
 export function closedUntilText(place: Pick<WeekPlace, "closedUntil">): string {
-  if (!place.closedUntil) return ""
-  const [, m, d] = place.closedUntil.split("-").map(Number)
+  return place.closedUntil ? monthDayText(place.closedUntil) : ""
+}
+
+/** `yyyy-MM-dd`를 "4월 1일"로 */
+export function monthDayText(date: string): string {
+  const [, m, d] = date.split("-").map(Number)
   return `${m}월 ${d}일`
 }
 
