@@ -5390,3 +5390,118 @@ button.review-author {
   height: 64px;
   border-radius: var(--r-8);
 }
+
+/* 더 어두운 곳 찾기(실험). 고른 자리 카드의 버튼과 링크, 찾은 곳 목록, 지도의 표식 */
+.bb .pick-links {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+}
+.bb .pick-links a,
+.bb .darker-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  /* 누르는 영역을 44px로 */
+  min-height: 44px;
+  font-size: var(--t-13);
+  color: var(--sky-clear);
+  text-decoration: none;
+}
+.bb .pick-links svg,
+.bb .darker-links svg {
+  width: 12px;
+  height: 12px;
+}
+.bb .darker {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bb .darker-fail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.bb .darker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: darker;
+}
+.bb .darker-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 4px 16px 4px 12px;
+  border-radius: var(--r-12);
+  background: var(--night-2);
+  counter-increment: darker;
+}
+.bb .darker-go {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 64px;
+  border: 0;
+  padding: 8px 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bb .darker-go::before {
+  content: counter(darker);
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-full);
+  background: var(--sky-clear);
+  color: var(--night-0);
+  font-size: var(--t-13);
+  font-weight: 700;
+}
+.bb .darker-sky {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: var(--t-15);
+}
+.bb .darker-sky .rank {
+  font-size: var(--t-13);
+}
+.bb .darker-meta {
+  grid-column: 2;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .darker-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.bb .darker-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-full);
+  background: var(--sky-clear);
+  color: var(--night-0);
+  font-size: var(--t-13);
+  font-style: normal;
+  font-weight: 700;
+  box-shadow: var(--elev-1);
+  pointer-events: none;
+}
