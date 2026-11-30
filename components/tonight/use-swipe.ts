@@ -13,9 +13,10 @@ const EDGE_RESIST = 0.3
 
 /**
  * 사진을 좌우로 끌어 넘긴다. 세로로 움직이면 페이지 스크롤에, 두 손가락이면 확대에 맡긴다(`touch-action: pan-y pinch-zoom`).
- * 확대해 둔 동안과 영상의 재생 막대 위에서는 끌지 않는다. `offset`은 끄는 동안의 거리(px)이고 끌지 않으면 null이다
+ * 확대해 둔 동안과 영상의 재생 막대 위에서는 끌지 않는다. 확대는 페이지를 키운 것일 수도, 사진 하나를 키운 것(`locked`)일
+ * 수도 있다. `offset`은 끄는 동안의 거리(px)이고 끌지 않으면 null이다
  */
-export function useSwipe(count: number, index: number, go: (next: number) => void) {
+export function useSwipe(count: number, index: number, go: (next: number) => void, locked = false) {
   const [offset, setOffset] = useState<number | null>(null)
   const start = useRef<{ id: number; x: number; y: number; t: number; axis: "x" | "y" | null; width: number } | null>(null)
   const pointers = useRef(new Set<number>())
@@ -28,7 +29,7 @@ export function useSwipe(count: number, index: number, go: (next: number) => voi
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     pointers.current.add(event.pointerId)
     if (pointers.current.size > 1) return end()
-    if (count < 2 || (event.pointerType === "mouse" && event.button !== 0)) return
+    if (count < 2 || locked || (event.pointerType === "mouse" && event.button !== 0)) return
     if ((window.visualViewport?.scale ?? 1) > 1.01) return
     const target = event.target as HTMLElement
     if (target.closest("button")) return

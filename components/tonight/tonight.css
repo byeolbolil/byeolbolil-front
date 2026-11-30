@@ -5111,6 +5111,29 @@ button.review-author {
   border-radius: 0;
   -webkit-user-drag: none;
 }
+/*
+ * 사진은 더 확대해 본다(use-photo-zoom.ts). 두 손가락 확대는 페이지가 아니라 사진이 받도록 pinch-zoom을 빼고,
+ * 확대한 동안은 한 손가락 끌기도 사진 안의 이동이라 브라우저에 아무것도 맡기지 않는다
+ */
+.bb .media-stage[data-zoom] {
+  touch-action: pan-y;
+  cursor: zoom-in;
+}
+.bb .media-stage[data-zoom="in"] {
+  touch-action: none;
+  cursor: grab;
+}
+.bb .media-stage[data-zoom="in"][data-gesture] {
+  cursor: grabbing;
+}
+.bb .media-slide img[data-animate="true"] {
+  transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb .media-slide img[data-animate="true"] {
+    transition: none;
+  }
+}
 .bb .media-nav {
   position: absolute;
   top: 50%;
