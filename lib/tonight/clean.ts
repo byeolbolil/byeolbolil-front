@@ -6,7 +6,7 @@ import type { NightNote, SkyClass, SkyGrade, SpotTag } from "./types"
 
 const NOTES: readonly string[] = ["CLEARS_LATE", "BRIGHT_MOON", "CITY_LIGHTS", "LIGHTS_IN_VIEW", "DEW"] satisfies NightNote[]
 const SKY_CLASSES: readonly string[] = ["NATURAL", "DARK", "RURAL", "SUBURBAN", "URBAN"] satisfies SkyClass[]
-const SKY_GRADES: readonly string[] = ["MILKY_WAY_CLEAR", "MILKY_WAY", "BRIGHT_STARS"] satisfies SkyGrade[]
+const SKY_GRADES: readonly string[] = ["DARKEST", "DARKER", "OTHER"] satisfies SkyGrade[]
 const TAGS: readonly string[] = ["DATE", "PHOTO", "NIGHT_VIEW", "CAMPING", "SEA", "EASY_ACCESS"] satisfies SpotTag[]
 
 /** 아는 태그만 겹치지 않게 남긴다. 배열이 아니면(이 값을 주기 전의 서버) 빈 배열이다 */

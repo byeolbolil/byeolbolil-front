@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { gradeShort, SKY_GRADES, tagName, toggle, type MapFilter } from "@/lib/tonight/map-filter"
+import { gradeChip, gradeName, SKY_GRADES, tagName, toggle, type MapFilter } from "@/lib/tonight/map-filter"
 import type { SpotTag } from "@/lib/tonight/types"
 
 interface MapFilterControlProps {
@@ -42,9 +42,10 @@ export function MapFilterControl({ filter, onChange, tags }: MapFilterControlPro
                 key={grade}
                 type="button"
                 aria-pressed={filter.grades.includes(grade)}
+                title={gradeName(grade)}
                 onClick={() => onChange({ ...filter, grades: toggle(filter.grades, grade) })}
               >
-                {gradeShort(grade)}
+                {gradeChip(grade)}
               </button>
             ))}
           </div>

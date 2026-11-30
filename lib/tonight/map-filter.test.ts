@@ -6,6 +6,7 @@ import {
   availableTags,
   EMPTY_FILTER,
   filterPlaces,
+  gradeChip,
   gradeShort,
   loadFilter,
   matchesFilter,
@@ -15,16 +16,16 @@ import {
   toggle,
 } from "./map-filter"
 
-const clear = makePlace({ id: 1, skyGrade: "MILKY_WAY_CLEAR", tags: ["PHOTO", "CAMPING"] })
-const middle = makePlace({ id: 2, skyGrade: "MILKY_WAY", tags: ["SEA"] })
-const bright = makePlace({ id: 3, skyGrade: "BRIGHT_STARS", tags: [] })
+const darkest = makePlace({ id: 1, skyGrade: "DARKEST", tags: ["PHOTO", "CAMPING"] })
+const darker = makePlace({ id: 2, skyGrade: "DARKER", tags: ["SEA"] })
+const other = makePlace({ id: 3, skyGrade: "OTHER", tags: [] })
 const unknown = makePlace({ id: 4, skyGrade: undefined, tags: undefined })
-const bookmark = makePlace({ id: 5, type: "BOOKMARK", spotId: undefined, skyGrade: "BRIGHT_STARS" })
-const all = [clear, middle, bright, unknown, bookmark]
+const bookmark = makePlace({ id: 5, type: "BOOKMARK", spotId: undefined, skyGrade: "OTHER" })
+const all = [darkest, darker, other, unknown, bookmark]
 
 describe("응답의 단계와 태그", () => {
   it("아는 단계만 받는다", () => {
-    expect(knownSky({ skyGrade: "MILKY_WAY" })).toEqual({ skyGrade: "MILKY_WAY" })
+    expect(knownSky({ skyGrade: "DARKER" })).toEqual({ skyGrade: "DARKER" })
     expect(knownSky({ skyGrade: "GALAXY" })).toEqual({})
     expect(knownSky({ skyGrade: 1 })).toEqual({})
   })
@@ -42,13 +43,13 @@ describe("응답의 단계와 태그", () => {
         date: "2026-11-30",
         criteria: {},
         places: [
-          { name: "가", skyGrade: "MILKY_WAY_CLEAR", tags: ["PHOTO"], notes: [] },
+          { name: "가", skyGrade: "DARKEST", tags: ["PHOTO"], notes: [] },
           { name: "나", notes: [] },
         ],
       },
     }
     const [first, second] = unwrapNight(body).places
-    expect(first.skyGrade).toBe("MILKY_WAY_CLEAR")
+    expect(first.skyGrade).toBe("DARKEST")
     expect(first.tags).toEqual(["PHOTO"])
     expect("skyGrade" in second).toBe(false)
     expect(second.tags).toEqual([])
@@ -61,7 +62,7 @@ describe("걸러 보기", () => {
   })
 
   it("단계는 고른 것 가운데 하나에 들면 보이고, 단계를 모르는 명소는 빠진다", () => {
-    const shown = filterPlaces(all, { grades: ["MILKY_WAY_CLEAR", "MILKY_WAY"], tags: [] })
+    const shown = filterPlaces(all, { grades: ["DARKEST", "DARKER"], tags: [] })
     expect(shown.map((place) => place.id)).toEqual([1, 2, 5])
   })
 
@@ -71,16 +72,16 @@ describe("걸러 보기", () => {
   })
 
   it("단계와 태그를 함께 고르면 둘 다 맞아야 한다", () => {
-    expect(matchesFilter(clear, { grades: ["MILKY_WAY_CLEAR"], tags: ["SEA"] })).toBe(false)
-    expect(matchesFilter(middle, { grades: ["MILKY_WAY"], tags: ["SEA"] })).toBe(true)
+    expect(matchesFilter(darkest, { grades: ["DARKEST"], tags: ["SEA"] })).toBe(false)
+    expect(matchesFilter(darker, { grades: ["DARKER"], tags: ["SEA"] })).toBe(true)
   })
 
   it("북마크는 거르지 않는다", () => {
-    expect(matchesFilter(bookmark, { grades: ["MILKY_WAY_CLEAR"], tags: ["DATE"] })).toBe(true)
+    expect(matchesFilter(bookmark, { grades: ["DARKEST"], tags: ["DATE"] })).toBe(true)
   })
 
   it("고른 장소는 걸러지더라도 남긴다", () => {
-    const shown = filterPlaces(all, { grades: ["MILKY_WAY_CLEAR"], tags: [] }, (place) => place.id === 3)
+    const shown = filterPlaces(all, { grades: ["DARKEST"], tags: [] }, (place) => place.id === 3)
     expect(shown.map((place) => place.id)).toEqual([1, 3, 5])
   })
 
@@ -98,7 +99,9 @@ describe("걸러 보기", () => {
 
 describe("이름", () => {
   it("단계의 짧은 이름과 태그 이름", () => {
-    expect(gradeShort("MILKY_WAY_CLEAR")).toBe("은하수 잘 보임")
+    expect(gradeShort("DARKEST")).toBe("어두운 하늘 상위 20%")
+    expect(gradeShort("OTHER")).toBe("")
+    expect(gradeChip("DARKER")).toBe("상위 20~40%")
     expect(gradeShort(undefined)).toBe("")
     expect(tagNames(["SEA", "DATE"])).toEqual(["데이트", "바다"])
     expect(tagNames(undefined)).toEqual([])
@@ -120,15 +123,15 @@ describe("저장", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it("저장된 값은 아는 것만 남기고, 깨진 값은 비운다", () => {
-    expect(parseFilter('{"grades":["MILKY_WAY","X"],"tags":["SEA",1]}')).toEqual({ grades: ["MILKY_WAY"], tags: ["SEA"] })
+    expect(parseFilter('{"grades":["DARKER","MILKY_WAY"],"tags":["SEA",1]}')).toEqual({ grades: ["DARKER"], tags: ["SEA"] })
     expect(parseFilter("{")).toEqual(EMPTY_FILTER)
     expect(parseFilter("null")).toEqual(EMPTY_FILTER)
     expect(parseFilter(null)).toEqual(EMPTY_FILTER)
   })
 
   it("고른 것을 남기고 다시 읽는다. 모두 풀면 지운다", () => {
-    saveFilter({ grades: ["BRIGHT_STARS"], tags: ["DATE"] })
-    expect(loadFilter()).toEqual({ grades: ["BRIGHT_STARS"], tags: ["DATE"] })
+    saveFilter({ grades: ["OTHER"], tags: ["DATE"] })
+    expect(loadFilter()).toEqual({ grades: ["OTHER"], tags: ["DATE"] })
     saveFilter(EMPTY_FILTER)
     expect(window.localStorage.getItem("bb.mapFilter")).toBeNull()
   })
@@ -136,6 +139,6 @@ describe("저장", () => {
   it("저장소를 쓸 수 없으면 아무것도 고르지 않은 것으로 본다", () => {
     vi.stubGlobal("window", {})
     expect(loadFilter()).toEqual(EMPTY_FILTER)
-    expect(() => saveFilter({ grades: ["MILKY_WAY"], tags: [] })).not.toThrow()
+    expect(() => saveFilter({ grades: ["DARKER"], tags: [] })).not.toThrow()
   })
 })

@@ -3911,13 +3911,13 @@ const scenarios = {
   },
 
   /**
-   * 지도에서 명소를 하늘의 세 단계와 태그로 걸러 본다. 단계와 태그는 녹화본에 없어서 밤 추천 응답에 넣어 준다(세 곳마다
-   * 은하수가 잘 보이는 곳·사진·바다, 은하수가 보이는 곳·바다·데이트, 밝은 별 위주·태그 없음). 고른 것은 새로 열어도 남는다.
+   * 지도에서 명소를 하늘의 세 단계(국내 순위)와 태그로 걸러 본다. 단계와 태그는 녹화본에 없어서 밤 추천 응답에 넣어 준다(세 곳마다
+   * 상위 20%·사진·바다, 상위 20~40%·바다·데이트, 그 밖·태그 없음). 고른 것은 새로 열어도 남는다.
    * 목록 줄에는 단계가, 장소 화면에는 태그가 보인다
    */
   async mapFilter(browser, kind) {
     const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
-    const GRADES = ["MILKY_WAY_CLEAR", "MILKY_WAY", "BRIGHT_STARS"]
+    const GRADES = ["DARKEST", "DARKER", "OTHER"]
     const TAGS = [["PHOTO", "SEA"], ["SEA", "DATE"], undefined]
     let counts = null
     const setup = (context) =>
@@ -3938,7 +3938,7 @@ const scenarios = {
     const { context, page, errors } = await open(browser, kind, { setup })
     await page.waitForFunction(() => document.querySelectorAll(".bb .side .rows .row").length > 2, null, { timeout: 15_000 }).catch(() => {})
     const firstRow = await page.locator(".bb .side .rows .row .row-sub").first().innerText().catch(() => "")
-    check(firstRow.includes("은하수 잘 보임"), `목록 줄에 하늘 단계가 보인다: ${firstRow.replace(/\s+/g, " ")}`)
+    check(firstRow.includes("어두운 하늘 상위 20%"), `목록 줄에 하늘 단계가 보인다: ${firstRow.replace(/\s+/g, " ")}`)
     const heroSub = await page.locator(".bb .tonight .sky-text .sub").first().innerText().catch(() => "")
     check(heroSub.includes("사진 명소") && heroSub.includes("바다"), `장소 화면에 명소의 태그가 보인다: ${heroSub}`)
 
@@ -3955,14 +3955,14 @@ const scenarios = {
     await page.getByRole("button", { name: "명소 걸러 보기" }).click()
     const tagChips = await page.locator('.bb .map-filter-panel [role=group][aria-label="태그"] button').allInnerTexts()
     check(tagChips.join(",") === "데이트,사진 명소,바다", `태그 버튼은 명소에 붙은 태그만 나온다: ${tagChips.join(",")}`)
-    await chip("은하수 잘 보임").click()
+    await chip("국내 상위 20%").click()
     await settle(page, 800)
-    check((await pins()) === counts.clear, `은하수가 잘 보이는 곳만 남는다 (${await pins()}/${counts.clear})`)
-    await chip("은하수 잘 보임").click()
+    check((await pins()) === counts.clear, `국내 상위 20%의 어두운 하늘만 남는다 (${await pins()}/${counts.clear})`)
+    await chip("국내 상위 20%").click()
     await chip("바다").click()
     await settle(page, 800)
     check((await pins()) === counts.sea, `태그를 고르면 그 태그가 있는 곳만 남는다 (${await pins()}/${counts.sea})`)
-    await chip("은하수 잘 보임").click()
+    await chip("국내 상위 20%").click()
     await settle(page, 800)
     check((await pins()) === counts.clear, `단계와 태그를 함께 고르면 둘 다 맞는 곳만 남는다 (${await pins()}/${counts.clear})`)
 
@@ -3973,7 +3973,7 @@ const scenarios = {
     check((await toggle.getAttribute("data-active")) === "true" && (await toggle.innerText()).trim() === "2", "새로 열어도 고른 것이 남아 있다")
     check((await pins()) === counts.clear, `새로 열어도 지도는 걸러진 그대로다 (${await pins()}/${counts.clear})`)
     await toggle.click()
-    await chip("은하수 잘 보임").click()
+    await chip("국내 상위 20%").click()
     await chip("바다").click()
     await settle(page, 800)
     check((await pins()) === counts.all && (await toggle.getAttribute("data-active")) === null, "모두 풀면 모든 명소가 다시 보인다")

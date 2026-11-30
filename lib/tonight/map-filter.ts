@@ -14,27 +14,33 @@ export interface MapFilter {
 
 export const EMPTY_FILTER: MapFilter = { grades: [], tags: [] }
 
-/** 은하수가 잘 보이는 곳부터 */
-export const SKY_GRADES: readonly SkyGrade[] = ["MILKY_WAY_CLEAR", "MILKY_WAY", "BRIGHT_STARS"]
+/** 어두운 쪽부터 */
+export const SKY_GRADES: readonly SkyGrade[] = ["DARKEST", "DARKER", "OTHER"]
 
 export const SPOT_TAGS: readonly SpotTag[] = ["DATE", "PHOTO", "NIGHT_VIEW", "CAMPING", "SEA", "EASY_ACCESS"]
 
 /**
- * 단계의 이름. 장소 카드의 하늘 이름(`sky.ts`)과 같은 경계를 묶은 것이라 말도 맞춘다.
- * MILKY_WAY_CLEAR는 "은하수가 잘 보이는 하늘"과 "또렷한 하늘", MILKY_WAY는 "은하수가 보이는 하늘",
- * BRIGHT_STARS는 "안 보이는 하늘"과 "밝은 별만 보이는 하늘"이다.
+ * 단계의 이름. 국내 순위로 나눈 것이라 장소 카드의 "국내 상위 N%의 어두운 하늘이에요"와 같은 말로 부르고, 은하수가 보인다고는
+ * 하지 않는다. 경계(20, 40)는 서버의 정책값이라 바뀌면 여기도 바꾼다(백엔드 저장소 docs/SCORING.md "광해").
  */
 const GRADE_NAME: Record<SkyGrade, string> = {
-  MILKY_WAY_CLEAR: "은하수가 잘 보이는 곳",
-  MILKY_WAY: "은하수가 보이는 곳",
-  BRIGHT_STARS: "밝은 별 위주",
+  DARKEST: "국내 상위 20% 어두운 하늘",
+  DARKER: "국내 상위 20~40% 어두운 하늘",
+  OTHER: "그 밖의 곳",
 }
 
-/** 지도 버튼과 목록 줄에 쓰는 짧은 이름 */
+/** 지도의 걸러 보기 버튼 */
+const GRADE_CHIP: Record<SkyGrade, string> = {
+  DARKEST: "국내 상위 20%",
+  DARKER: "상위 20~40%",
+  OTHER: "그 밖",
+}
+
+/** 목록 줄. 그 밖의 곳은 적을 것이 없어서 비운다 */
 const GRADE_SHORT: Record<SkyGrade, string> = {
-  MILKY_WAY_CLEAR: "은하수 잘 보임",
-  MILKY_WAY: "은하수 보임",
-  BRIGHT_STARS: "밝은 별 위주",
+  DARKEST: "어두운 하늘 상위 20%",
+  DARKER: "어두운 하늘 상위 40%",
+  OTHER: "",
 }
 
 const TAG_NAME: Record<SpotTag, string> = {
@@ -52,6 +58,10 @@ export function gradeName(grade: SkyGrade): string {
 
 export function gradeShort(grade: SkyGrade | undefined): string {
   return grade ? GRADE_SHORT[grade] : ""
+}
+
+export function gradeChip(grade: SkyGrade): string {
+  return GRADE_CHIP[grade]
 }
 
 export function tagName(tag: SpotTag): string {

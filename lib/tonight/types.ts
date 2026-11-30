@@ -24,10 +24,10 @@ export type NightNote = "CLEARS_LATE" | "BRIGHT_MOON" | "CITY_LIGHTS" | "LIGHTS_
 export type SkyClass = "NATURAL" | "DARK" | "RURAL" | "SUBURBAN" | "URBAN"
 
 /**
- * 장소의 하늘을 세 단계로 묶은 것. 은하수가 잘 보이는 곳부터. 경계는 `SkyClass`의 2와 10을 묶었고, 명소에서 직접 보이는
- * 먼 불빛이 많으면 서버가 한 단계 내린다(백엔드 저장소 docs/SCORING.md "광해").
+ * 장소의 하늘을 국내 순위로 나눈 세 단계. 어두운 쪽부터 국내 상위 20%, 20~40%, 그 밖이다. 경계는 서버의 정책이고, 둘레가 밝거나
+ * 명소에서 직접 보이는 먼 불빛이 많으면 서버가 내린다(백엔드 저장소 docs/SCORING.md "광해"). 은하수가 보이는지는 말하지 않는다.
  */
-export type SkyGrade = "MILKY_WAY_CLEAR" | "MILKY_WAY" | "BRIGHT_STARS"
+export type SkyGrade = "DARKEST" | "DARKER" | "OTHER"
 
 /** 명소의 성격. 데이트, 사진 명소, 야경, 캠핑·차박, 바다, 수도권 가까움 */
 export type SpotTag = "DATE" | "PHOTO" | "NIGHT_VIEW" | "CAMPING" | "SEA" | "EASY_ACCESS"
