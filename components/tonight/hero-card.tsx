@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react"
 import { cloudFact, levelReason, moonFact, skyFact } from "@/lib/tonight/facts"
 import type { PhotoSummary } from "@/lib/tonight/photo-summary"
+import { tagNames } from "@/lib/tonight/map-filter"
 import { directionsUrl, joinParts, regionOf, travelText } from "@/lib/tonight/place"
 import { spotPhoto } from "@/lib/tonight/spot-photos"
 import { windowText } from "@/lib/tonight/time"
@@ -145,7 +146,7 @@ export function HeroCard({
             </div>
           ) : null}
           <div className="sub">
-            {joinParts([regionOf(place.address), travelText(place.travel), place.type === "BOOKMARK" && "북마크"])}
+            {joinParts([regionOf(place.address), travelText(place.travel), place.type === "BOOKMARK" && "북마크", ...tagNames(place.tags)])}
           </div>
         </div>
       </div>
