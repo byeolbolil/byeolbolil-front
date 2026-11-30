@@ -76,6 +76,8 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 
 `pnpm walkthrough`와 `pnpm scenarios`는 Playwright의 Chromium을 쓴다. 처음 한 번 `npx playwright install chromium`으로 받는다.
 둘 다 `--base http://localhost:3000`으로 개발 서버의 주소를 바꿀 수 있다.
+지도를 GPU 없이 그려서 한 번의 실행이 코어 여러 개를 쓰기 때문에, 한 PC에서는 한 번에 하나만 돈다. 다른 워크트리에서
+먼저 시작한 실행이 있으면 끝날 때까지 기다렸다가 시작한다(`scripts/run-queue.mjs`, `BROWSER_TEST_QUEUE=off`로 끈다).
 
 `pnpm walkthrough`는 모바일(390x844)과 PC(1440x900)에서 오늘 밤 추천, 후보 고르기, 밤 띠 훑기, 자세히 보기, 별 사진 찍기,
 지도의 세 레이어와 표식, 설정 바꾸기, 추천 기준과 출처를 차례로 열어 `walkthrough-shots/`에 화면을 찍는다. 설정을 바꾼 뒤
