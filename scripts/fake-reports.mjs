@@ -94,6 +94,8 @@ export function fakeReports({
       openGate = null
     },
   }
+  /** `own`을 처음 물었을 때 한 번만 채운다. 지운 뒤에 다시 채우면 지운 후기가 되살아난다 */
+  let ownSeeded = false
   const seeded = (spotId) =>
     seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
   const cors = {
@@ -192,7 +194,8 @@ export function fakeReports({
       const spotId = Number(spot)
       lastSpot = spotId
       const loggedIn = Boolean(request.headers()["authorization"])
-      if (ownSeed.length > 0 && !server.reports.some((item) => item.seededOwn)) {
+      if (ownSeed.length > 0 && !ownSeeded) {
+        ownSeeded = true
         for (const item of ownSeed) server.reports.push({ reportId: nextId++, spotId, nickname, conditions: [], text: null, media: [], seededOwn: true, ...item })
       }
       const own = server.reports.filter((item) => item.spotId === spotId)

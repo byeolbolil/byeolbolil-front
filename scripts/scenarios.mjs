@@ -3995,6 +3995,56 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 장소 화면의 사진·후기 탭에서도 내 후기를 고치고 지운다. 내 후기에만 수정과 삭제가 있고 남의 후기에는 없다.
+   * 수정은 그 후기의 밤으로 후기 시트를 열고, 삭제는 한 번 더 물은 뒤 지워 탭에서 빠진다.
+   */
+  async placeReviewActions(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      nickname: "별지기",
+      seed: [{ nickname: "지나가는 사람", nightDate: addDays(tonight, -2), outcome: "CLEAR" }],
+      own: [{ nightDate: addDays(tonight, -1), outcome: "PARTLY", text: "내 후기예요" }],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await page.locator(".bb .place-view .card-tabs [role=tab]", { hasText: "사진·후기" }).click({ timeout: 15_000 })
+    const list = page.locator(".bb .place-view .place-photos .review")
+    await list.first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await list.count()) === 2, `사진·후기 탭에 후기 두 개가 있다 (${await list.count()})`)
+    const mine = list.filter({ hasText: "내 후기예요" })
+    const other = list.filter({ hasText: "지나가는 사람" })
+    check((await mine.getByRole("button", { name: "수정", exact: true }).count()) === 1, "내 후기에는 수정이 있다")
+    check((await mine.getByRole("button", { name: "삭제", exact: true }).count()) === 1, "내 후기에는 삭제가 있다")
+    check((await other.getByRole("button", { name: "수정", exact: true }).count()) === 0, "남의 후기에는 수정이 없다")
+    check((await other.getByRole("button", { name: "삭제", exact: true }).count()) === 0, "남의 후기에는 삭제가 없다")
+
+    await mine.getByRole("button", { name: "수정", exact: true }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await sheet.getByRole("button", { name: "수정하기" }).count()) === 1, "수정을 누르면 후기 시트가 수정하기로 열린다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "후기 시트는 뒤로 가기로 닫힌다")
+
+    await mine.getByRole("button", { name: "삭제", exact: true }).click()
+    check(reports.server.deletes.length === 0, "삭제를 한 번 누르면 아직 지우지 않는다")
+    await mine.getByRole("button", { name: "삭제", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .place-photos .review").length === 1, null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.deletes.length === 1 && (await list.count()) === 1, "지우면 사진·후기 탭에서 빠진다")
+    check((await page.locator(".bb .place-view .place-photos").innerText()).includes("지나가는 사람"), "남의 후기는 그대로 남는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 사진이 없는 명소는 맨 위가 지금의 그림이고, 사진·후기 탭은 첫 사진을 부탁한다. 요약을 받지 못해도 화면은 그대로다 */
   async photoFirstEmpty(browser, kind) {
     const failing = fakeReports({ now: tapeNow, origin: BASE, failSummary: true })

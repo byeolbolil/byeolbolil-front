@@ -48,7 +48,7 @@ interface ReviewsScreenProps {
 
 /**
  * 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다.
- * 내 후기의 수정과 삭제는 `onEdit`과 `onRemove`를 넘길 때만 둔다(장소 화면의 사진·후기 탭은 넘기지 않는다)
+ * 내 후기의 수정과 삭제는 `onEdit`과 `onRemove`를 넘길 때만 둔다
  */
 export function ReviewItem({
   report,

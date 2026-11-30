@@ -6,6 +6,7 @@ import { eventNames, MILKY_WAY_LOST_SKY } from "@/lib/tonight/sky-events"
 import { nightName } from "@/lib/tonight/time"
 import type { NightPlace, NightQuery, RecommendationLevel } from "@/lib/tonight/types"
 import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
+import type { SpotReport } from "@/lib/tonight/reports"
 import { usePlaceReports } from "@/lib/tonight/use-place-reports"
 import { useMilkyWayNext } from "@/lib/tonight/use-sky-events"
 import { useWeek } from "@/lib/tonight/use-week"
@@ -28,6 +29,10 @@ export interface PlaceReviews {
   onWrite: () => void
   onOpenMedia: (items: GalleryItem[], index: number) => void
   onOpenProfile: (memberId: number) => void
+  /** 사진·후기 탭의 내 후기를 고친다. 그 밤으로 후기 시트를 연다 */
+  onEdit: (report: SpotReport) => void
+  /** 사진·후기 탭의 내 후기를 지웠거나 지우지 못했을 때. 문구는 앱이 알린다 */
+  onRemoved: (ok: boolean) => void
 }
 
 interface PlaceViewProps {
@@ -98,6 +103,9 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
               onWrite={reviews.onWrite}
               onOpenAll={reviews.onOpenAll}
               onOpenProfile={reviews.onOpenProfile}
+              spotId={place.spotId}
+              onEdit={reviews.onEdit}
+              onRemoved={reviews.onRemoved}
             />
           ),
         }

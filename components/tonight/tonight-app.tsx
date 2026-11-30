@@ -1364,6 +1364,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
                 showSheet("media")
               },
               onOpenProfile: openProfile,
+              onEdit: (report) =>
+                shownPlace.spotId !== undefined
+                  ? openReport({ spotId: shownPlace.spotId, name: shownPlace.name, initialNight: report.nightDate })
+                  : editPlaced(report as PlacedReport),
+              onRemoved: onReportRemoved,
             }}
           />
         ) : (
