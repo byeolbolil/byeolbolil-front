@@ -617,21 +617,33 @@ function addDays(date, days) {
   return day.toISOString().slice(0, 10)
 }
 
-/** 공유 버튼이 넘긴 주소를 남긴다. `native`면 휴대폰의 공유 창이 있는 것처럼, 아니면 없어서 복사하는 것처럼 꾸민다 */
+/**
+ * 공유 버튼이 넘긴 주소와 그 길(`share`는 공유 창, `copy`는 복사)을 남긴다. `native`면 공유 창이 있는 브라우저처럼 꾸민다.
+ * PC의 Edge와 Chrome에도 공유 창이 있어서, 넓은 화면도 공유 창이 있는 채로 복사하는지 본다
+ */
 async function captureShare(context, native) {
   await context.addInitScript((hasShare) => {
     window.__shared = null
+    window.__sharedVia = null
+    window.__copied = null
     if (hasShare) {
       navigator.share = async (data) => {
         window.__shared = data.url
+        window.__sharedVia = "share"
       }
     } else {
       Object.defineProperty(navigator, "share", { value: undefined, configurable: true })
-      Object.defineProperty(navigator, "clipboard", {
-        value: { writeText: async (text) => { window.__shared = text } },
-        configurable: true,
-      })
     }
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text) => {
+          window.__copied = text
+          window.__shared = text.match(/https?:\/\/\S+/)?.[0] ?? null
+          window.__sharedVia = "copy"
+        },
+      },
+      configurable: true,
+    })
   }, native)
 }
 /** 장소 화면의 이름이 `name`이 될 때까지 기다린다 */
@@ -795,13 +807,13 @@ const scenarios = {
 
   /**
    * 공유 주소로 들어온다. 그 명소의 그 밤이 장소 화면에 뜨고, 뒤로 가면 사이트를 나가고, 장소 화면을 닫아도 목록은 그 밤에
-   * 남는다. 장소 화면의 공유 버튼은 같은 주소를 넘긴다(넓은 화면은 공유 창이 없어 복사한다)
+   * 남는다. 장소 화면의 공유 버튼은 같은 주소를 넘긴다. 휴대폰은 공유 창을 열고, PC는 공유 창이 있어도 글과 주소를 복사한다
    */
   async share(browser, kind) {
-    const native = kind === "mobile"
+    const touch = kind === "mobile"
     const { context, page, errors } = await open(browser, kind, {
       path: "/s/13/2026-11-29",
-      setup: (context) => captureShare(context, native),
+      setup: (context) => captureShare(context, true),
     })
     await waitHero(page, "제천 덕주산성")
     check((await heroName(page)) === "제천 덕주산성", `주소의 명소가 장소 화면에 뜬다: ${await heroName(page)}`)
@@ -813,28 +825,71 @@ const scenarios = {
     await settle(page, 600)
     const shared = await page.evaluate(() => window.__shared)
     check(shared === `${BASE}/s/13/2026-11-29`, `공유 버튼은 이 명소의 이 밤 주소를 넘긴다: ${shared}`)
-    if (!native) {
-      check(await page.getByText("주소를 복사했어요").first().isVisible(), "공유 창이 없으면 주소를 복사했다고 알린다")
+    const via = await page.evaluate(() => window.__sharedVia)
+    if (touch) {
+      check(via === "share", `휴대폰은 공유 창을 연다: ${via}`)
+    } else {
+      // 버그: PC에서도 윈도의 공유 창이 떠서, 링크 하나 복사하는 데 창을 한 번 더 거쳐야 했다
+      check(via === "copy", `PC는 공유 창이 있어도 열지 않고 복사한다: ${via}`)
+      const copied = await page.evaluate(() => window.__copied)
+      check(copied === `제천 덕주산성 · 내일 밤 별 보기 어때요?\n${BASE}/s/13/2026-11-29`, `글과 주소를 함께 복사한다: ${copied}`)
+      check(await page.getByText("링크를 복사했어요").first().isVisible(), "복사했다고 알린다")
     }
 
-    // 다른 밤을 골라 공유하면 그 밤의 주소다. 화면 안에서 밤을 바꿔도 주소창은 그대로다
+    // 다른 밤을 골라 공유하면 그 밤의 주소다
     await page.locator(`${PLACE} button`).nth(3).click()
     await settle(page, 1500)
     await page.getByRole("button", { name: "공유", exact: true }).first().click()
     await settle(page, 600)
     const later = await page.evaluate(() => window.__shared)
     check(later === `${BASE}/s/13/2026-12-01`, `다른 밤을 고르고 공유하면 그 밤의 주소다: ${later}`)
-    check(page.url() === `${BASE}/s/13/2026-11-29`, "화면 안에서 밤을 바꿔도 주소창은 바뀌지 않는다")
+    // 버그: 화면 안에서 밤을 바꿔도 주소창은 들어온 밤에 머물러, 보고 있는 밤과 주소가 달랐다
+    check(page.url() === `${BASE}/s/13/2026-12-01`, `밤을 바꾸면 주소창도 그 밤을 따라간다: ${page.url()}`)
 
-    // 장소 화면을 닫으면(그 밤의 1위를 누르면) 목록은 그대로 주소의 밤이다
+    // 장소 화면을 닫으면(그 밤의 1위를 누르면) 목록은 그대로 주소의 밤이고, 주소창은 그 밤의 1위다
     const top = (await page.locator(".bb .side .row").first().locator(".row-name").innerText()).split("\n")[0].trim()
     await page.locator(".bb .side .row").first().click()
     await settle(page)
     check((await heroName(page)) === top, `닫으면 그 밤의 1위 "${top}"가 뜬다: ${await heroName(page)}`)
     check((await pressedNight(page, LIST)) === "내일 밤", `닫아도 목록은 주소의 밤이다: ${await pressedNight(page, LIST)}`)
+    check(/\/(s|at)\/[^/]+\/2026-11-29$/.test(page.url()), `주소창은 그 밤의 1위다: ${page.url()}`)
+    // 오늘 밤으로 돌아오면 첫 화면이라 주소도 첫 화면이다
+    await page.locator(`${LIST} button`).first().click()
+    await settle(page, 1500)
+    check(page.url() === `${BASE}/`, `오늘 밤의 첫 화면은 주소도 첫 화면이다: ${page.url()}`)
     await page.goBack()
     await settle(page, 600)
     check(page.url() === "about:blank", "주소로 들어온 화면에서 뒤로 가면 사이트를 나간다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 첫 화면에서 장소를 열면 주소창이 그 장소와 밤이 되고, 그 주소를 새로 고쳐도 같은 장소의 같은 밤이 뜬다 */
+  async addressFollows(browser, kind) {
+    const { context, page, errors } = await open(browser, kind)
+    // 새로 고칠 때 받는 그 명소의 이번 주가 녹화본에 있는 곳을 연다
+    const name = "제천 덕주산성"
+    await page.locator(".bb .row").first().waitFor({ timeout: 60_000 })
+    // 좁은 화면은 목록을 몇 곳만 보여 주므로 편다
+    const more = page.locator(".bb .showmore:visible")
+    if (await more.count()) await more.first().click()
+    const row = page.locator(".bb .row:visible", { hasText: name }).first()
+    await row.waitFor({ timeout: 10_000 })
+    check(page.url() === `${BASE}/`, `첫 화면의 주소는 그대로다: ${page.url()}`)
+    await row.click()
+    await settle(page)
+    check((await heroName(page)) === name, `누른 곳이 장소 화면에 뜬다: ${await heroName(page)}`)
+    const opened = page.url()
+    check(/\/(s|at)\/[^/]+\/\d{4}-\d{2}-\d{2}$/.test(opened), `주소창이 그 장소와 밤이 된다: ${opened}`)
+    await page.locator(`${PLACE} button`).nth(2).click()
+    await settle(page, 1500)
+    const night = await pressedNight(page, PLACE)
+    const moved = page.url()
+    check(moved !== opened && moved.startsWith(opened.replace(/\d{4}-\d{2}-\d{2}$/, "")), `밤을 고르면 주소의 날짜만 바뀐다: ${moved}`)
+    await page.reload()
+    await waitHero(page, name)
+    check((await heroName(page)) === name, `새로 고쳐도 같은 장소다: ${await heroName(page)}`)
+    check((await pressedNight(page, PLACE)) === night, `새로 고쳐도 같은 밤이다: ${await pressedNight(page, PLACE)}`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
