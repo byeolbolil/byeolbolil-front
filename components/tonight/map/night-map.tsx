@@ -87,8 +87,10 @@ interface NightMapProps {
   onOpenReports?: (target: ReviewsTarget) => void
   /** 후기의 위치 보기로 찍은 표식 */
   mark?: Coordinates | null
-  /** 더 어두운 곳 찾기로 찾은 자리들. 가까운 곳부터다 */
-  darker?: readonly Coordinates[] | null
+  /** 더 어두운 곳 찾기 모드. 기준 자리와 찾은 자리들(가까운 곳부터), 그 가운데 고른 것 */
+  darker?: DarkerOnMap | null
+  /** 찾은 자리의 표식을 눌렀을 때. 몇 번째인지를 받는다 */
+  onSelectDarker?: (index: number) => void
   /** 지도 위 오른쪽에 놓는 조작부(레이어 전환) */
   controls?: ReactNode
   /** 지도 위에 얹는 카드들 */
@@ -407,6 +409,29 @@ function paintMarker(
  * MapLibre 지도. 추천 장소를 표식으로 올리고 레이어에 따라 모양을 바꾼다.
  * 광해는 하늘 밝기의 양 끝(어두운 곳은 푸르게, 도시 둘레는 빛무리)과 위성 불빛을 겹친 것, 구름은 격자 예보로 그린 구름장과 장소별 시간 예보로 칠한 표식, 일반 지도는 기본 지도만이다.
  */
+/** 더 어두운 곳 찾기 모드에서 지도에 그릴 것 */
+export interface DarkerOnMap {
+  origin: Coordinates
+  places: readonly Coordinates[]
+  /** 고른 곳이 몇 번째인지. 고르지 않았으면 null */
+  selected: number | null
+}
+
+/**
+ * 찾은 곳의 목록 카드가 지도 아래쪽을 덮는 높이(px). 지도를 맞출 때 이만큼 비운다.
+ * 줄을 펼치면 카드가 그 줄의 링크만큼(두 줄로 넘어가면 110px쯤) 높아지므로 그 몫과 표식의 반지름을 더해 둔다. 지도의 70%를 넘게 비우지는 않는다
+ */
+const DARKER_ROW_OPEN_ROOM = 130
+
+function darkerCardRoom(map: MapLibreMap): number {
+  const container = map.getContainer()
+  const card = container.closest(".mapstack")?.querySelector<HTMLElement>(".finder")
+  if (!card) return 0
+  const box = container.getBoundingClientRect()
+  const covered = box.bottom - card.getBoundingClientRect().top + DARKER_ROW_OPEN_ROOM
+  return Math.round(Math.max(0, Math.min(covered, box.height * 0.7)))
+}
+
 export default function NightMap({
   places,
   selectedKey,
@@ -424,6 +449,7 @@ export default function NightMap({
   onOpenReports,
   mark = null,
   darker = null,
+  onSelectDarker,
   controls,
   children,
 }: NightMapProps) {
@@ -442,6 +468,8 @@ export default function NightMap({
   const markMarkerRef = useRef<Marker | null>(null)
   const pickMarkerRef = useRef<Marker | null>(null)
   const darkerMarkersRef = useRef<Marker[]>([])
+  const onSelectDarkerRef = useRef(onSelectDarker)
+  onSelectDarkerRef.current = onSelectDarker
   const originMarkerRef = useRef<Marker | null>(null)
   const cloudPainterRef = useRef<CloudPainter | null>(null)
   /** 스타일을 갈아 끼운 뒤 구름 그림을 다시 얹는 함수. 그릴 것이 없으면 아무것도 하지 않는다 */
@@ -744,22 +772,63 @@ export default function NightMap({
     pickMarkerRef.current = new Marker({ element, anchor: "center" }).setLngLat([pickLon, pickLat]).addTo(map)
   }, [pickLat, pickLon])
 
-  // 더 어두운 곳 찾기로 찾은 자리. 목록의 순서를 숫자로 적는다. 고르는 것은 목록에서 하므로 누를 수 없다
-  const darkerKey = darker ? darker.map((place) => `${place.lat},${place.lon}`).join("|") : ""
+  // 더 어두운 곳 찾기 모드. 기준 자리에 고리를, 찾은 자리에 목록의 순서를 적은 표식을 찍고 모두 보이게 지도를 맞춘다.
+  // 맨 앞이 기준 자리다
+  const darkerKey = darker ? [darker.origin, ...darker.places].map((place) => `${place.lat},${place.lon}`).join("|") : ""
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
     for (const marker of darkerMarkersRef.current) marker.remove()
     darkerMarkersRef.current = []
     if (!darkerKey) return
-    darkerMarkersRef.current = darkerKey.split("|").map((pair, index) => {
+    const points = darkerKey.split("|").map((pair) => {
       const [lat, lon] = pair.split(",").map(Number)
-      const element = document.createElement("i")
-      element.className = "darker-mark"
-      element.textContent = String(index + 1)
-      return new Marker({ element, anchor: "center" }).setLngLat([lon, lat]).addTo(map)
+      return { lat, lon }
     })
+    darkerMarkersRef.current = points.map((point, index) => {
+      let element: HTMLElement
+      if (index === 0) {
+        element = document.createElement("i")
+        element.className = "darker-origin"
+      } else {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "darker-mark"
+        button.textContent = String(index)
+        button.setAttribute("aria-label", `${index}번째로 찾은 곳`)
+        // 표식을 누른 것이 지도의 빈 곳을 누른 것으로 번지지 않게 한다
+        button.addEventListener("click", (event) => {
+          event.stopPropagation()
+          onSelectDarkerRef.current?.(index - 1)
+        })
+        element = button
+      }
+      return new Marker({ element, anchor: "center" }).setLngLat([point.lon, point.lat]).addTo(map)
+    })
+    if (points.length < 2) {
+      map.easeTo({ center: [points[0].lon, points[0].lat] })
+      return
+    }
+    const lats = points.map((point) => point.lat)
+    const lons = points.map((point) => point.lon)
+    map.fitBounds(
+      [
+        [Math.min(...lons), Math.min(...lats)],
+        [Math.max(...lons), Math.max(...lats)],
+      ],
+      { padding: { top: 72, right: 48, bottom: darkerCardRoom(map), left: 48 }, maxZoom: 12 },
+    )
   }, [darkerKey])
+
+  // 찾은 곳 가운데 고른 것의 표식을 칠한다. 지도는 옮기지 않는다. 당겨 들어가면 다른 찾은 곳이 화면 밖으로 나가서
+  // 어디가 얼마나 먼지 견줘 볼 수 없다. 자리의 모습은 로드뷰로 본다
+  const darkerSelected = darker?.selected ?? null
+  useEffect(() => {
+    // 맨 앞의 표식은 기준 자리다
+    darkerMarkersRef.current.slice(1).forEach((marker, index) => {
+      marker.getElement().classList.toggle("on", index === darkerSelected)
+    })
+  }, [darkerSelected, darkerKey])
 
   // 출발 위치 표시. 이동 시간을 어디서부터 재는지 지도에서 보이게 한다
   const originLat = origin?.lat ?? null

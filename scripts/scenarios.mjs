@@ -4253,8 +4253,9 @@ const scenarios = {
     await context.close()
   },
   /**
-   * 고른 자리의 카드에서 더 어두운 곳을 찾는다. 찾은 곳이 목록과 지도의 표식으로 나오고, 하나를 고르면 지도가 그 자리로 가서
-   * 그 자리의 카드가 뜬다. 찾지 못하면 다시 찾을 수 있고, 뒤로 가기는 목록만 닫는다
+   * 고른 자리나 명소의 카드에서 더 어두운 곳 찾기를 누르면 지도가 찾기 모드로 바뀐다. 장소 표식이 사라지고 기준 자리와
+   * 찾은 곳만 남으며, 목록은 지도 위의 카드에 놓인다. 줄이나 표식을 누르면 그 줄에 로드뷰와 길찾기가 펼쳐지고,
+   * 닫거나 뒤로 가면 켜기 전에 보던 카드로 돌아온다
    */
   async darkerPlaces(browser, kind) {
     const asked = []
@@ -4281,59 +4282,99 @@ const scenarios = {
       },
     })
     await pickOnMap(page, context, kind)
-    const card = page.locator(".bb .pickcard:visible").first()
+    const card = page.locator(".bb .pickcard:not(.finder):visible").first()
+    const finder = page.locator(".bb .finder:visible").first()
+    const pins = () => page.locator(".bb .pin:visible").count()
+    const marks = () => page.locator(".bb .darker-mark:visible").count()
     const coordsOf = async () => ((await card.locator(".sb").innerText({ timeout: 2_000 }).catch(() => "")).match(/-?\d+\.\d+, -?\d+\.\d+/) ?? [""])[0]
     const origin = await coordsOf()
     const roadview = await card.getByRole("link", { name: "로드뷰" }).getAttribute("href")
     check(/^https:\/\/map\.kakao\.com\/link\/roadview\/\d+\.\d+,\d+\.\d+$/.test(roadview ?? ""), `고른 자리 카드에 그 자리의 로드뷰 링크가 있다 (${roadview})`)
-    check((await page.locator(".bb .darker-mark").count()) === 0, "찾기 전에는 찾은 곳의 표식이 없다")
+    const pinsBefore = await pins()
+    check(pinsBefore > 0 && (await marks()) === 0, `찾기 전에는 장소 표식만 있다 (장소 ${pinsBefore}곳)`)
 
+    // 찾기 모드로 들어간다. 처음에는 일부러 실패시킨다
     await card.getByRole("button", { name: "더 어두운 곳 찾기" }).click()
-    const sheet = page.getByRole("dialog", { name: "더 어두운 곳" })
-    await sheet.waitFor({ timeout: 5_000 })
-    const retry = sheet.getByRole("button", { name: "다시 찾기" })
+    await finder.waitFor({ timeout: 5_000 })
+    check((await sheetCount(page)) === 0, "목록은 시트가 아니라 지도 위의 카드에 뜬다")
+    check(!(await card.isVisible()), "찾기 모드에서는 고른 자리의 카드가 목록 카드로 바뀐다")
+    const retry = finder.getByRole("button", { name: "다시 찾기" })
     await retry.waitFor({ timeout: 5_000 }).catch(() => {})
     check(await retry.isVisible(), "찾지 못하면 다시 찾기 버튼이 나온다")
     await retry.click()
-    const rows = sheet.locator(".darker-row")
+    const rows = finder.locator(".darker-row")
     await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 1500)
     check((await rows.count()) === 2, `다시 찾으면 찾은 곳이 줄마다 나온다 (${await rows.count()}줄)`)
+    check((await pins()) === 0, `찾기 모드에서는 다른 장소의 표식이 보이지 않는다 (${await pins()}곳)`)
+    check((await marks()) === 2 && (await page.locator(".bb .darker-origin:visible").count()) === 1, "지도에 기준 자리와 찾은 곳만 찍힌다")
     const firstText = (await rows.first().innerText().catch(() => "")).replace(/\s+/g, " ")
     check(firstText.includes("차로 약 10분 · 8.1km") && firstText.includes("주차장 있음"), `줄에 걸리는 시간과 거리, 주차장이 있는지를 적는다 (${firstText})`)
     const secondText = (await rows.nth(1).innerText().catch(() => "")).replace(/\s+/g, " ")
     check(secondText.includes("길가"), `주차장이 없는 곳은 길가라고 적는다 (${secondText})`)
-    const rowRoadview = await rows.first().getByRole("link", { name: "로드뷰" }).getAttribute("href")
-    const rowRoute = await rows.first().getByRole("link", { name: "길찾기" }).getAttribute("href")
-    check((rowRoadview ?? "").startsWith("https://map.kakao.com/link/roadview/") && rowRoadview !== roadview, `줄의 로드뷰는 찾은 곳의 것이다 (${rowRoadview})`)
-    check((rowRoute ?? "").startsWith("https://map.kakao.com/link/to/"), `줄에 길찾기 링크가 있다 (${rowRoute})`)
-    check((await page.locator(".bb .darker-mark").count()) === 2, "찾은 곳이 지도에 표식으로 찍힌다")
+    check((await finder.getByRole("link", { name: "로드뷰" }).count()) === 0, "고르기 전에는 줄이 접혀 있다")
 
-    // 뒤로 가기는 목록만 닫는다. 다시 열면 받아 둔 답을 쓴다
+    // 줄을 누르면 그 줄이 펼쳐지고 지도의 표식이 칠해진다
+    await rows.first().locator(".darker-go").click()
+    await settle(page, 1500)
+    const rowRoadview = await rows.first().getByRole("link", { name: "로드뷰" }).getAttribute("href").catch(() => null)
+    const rowRoute = await rows.first().getByRole("link", { name: "길찾기" }).getAttribute("href").catch(() => null)
+    check((rowRoadview ?? "").startsWith("https://map.kakao.com/link/roadview/") && rowRoadview !== roadview, `펼친 줄의 로드뷰는 찾은 곳의 것이다 (${rowRoadview})`)
+    check((rowRoute ?? "").startsWith("https://map.kakao.com/link/to/"), `펼친 줄에 길찾기 링크가 있다 (${rowRoute})`)
+    check(await rows.first().getByRole("button", { name: "이번 주 보기" }).isVisible(), "펼친 줄에서 그 자리의 이번 주를 볼 수 있다")
+    const onMark = async () => (await page.locator(".bb .darker-mark.on:visible").allInnerTexts()).join(",")
+    check((await onMark()) === "1", `고른 줄의 표식이 지도에서 칠해진다 (${await onMark()})`)
+    check((await marks()) === 2, "하나를 골라도 다른 찾은 곳의 표식은 남는다")
+
+    // 지도의 표식을 눌러도 고를 수 있다
+    await page.locator(".bb .darker-mark:visible").nth(1).click({ force: true })
+    await settle(page, 1500)
+    check((await rows.nth(1).getAttribute("data-on")) === "true" && (await onMark()) === "2", `표식을 누르면 그 줄이 펼쳐진다 (${await onMark()})`)
+
+    // 펼친 줄의 북마크는 로그인 시트를 열고, 뒤로 가면 시트만 닫힌다
+    await rows.nth(1).getByRole("button", { name: "로그인하고 북마크" }).click()
+    await settle(page, 800)
+    check((await sheetCount(page)) === 1, "로그인하지 않았으면 북마크가 로그인 시트를 연다")
     await page.goBack()
     await settle(page, 600)
-    check((await sheetCount(page)) === 0, "뒤로 가면 목록이 닫힌다")
-    check(await card.isVisible(), "목록을 닫아도 고른 자리의 카드는 그대로다")
+    check((await sheetCount(page)) === 0 && (await finder.isVisible()), "뒤로 가면 시트만 닫히고 찾기 모드는 남는다")
+
+    // 한 번 더 뒤로 가면 모드를 나가 켜기 전의 카드로 돌아온다
+    await page.goBack()
+    await settle(page, 800)
+    check(!(await finder.isVisible()), "뒤로 가면 찾기 모드를 나간다")
+    check((await coordsOf()) === origin, `켜기 전에 고른 자리의 카드로 돌아온다 (${origin} → ${await coordsOf()})`)
+    check((await pins()) === pinsBefore && (await marks()) === 0, `장소 표식이 돌아오고 찾은 곳의 표식은 사라진다 (장소 ${await pins()}곳)`)
+
+    // 같은 자리에서 다시 켜면 받아 둔 답을 쓴다. 닫기 버튼으로도 나간다
     const before = asked.length
     await card.getByRole("button", { name: "더 어두운 곳 찾기" }).click()
     await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
-    check(asked.length === before, `같은 자리에서 다시 열면 다시 묻지 않는다 (${asked.length - before}번 더 물음)`)
+    check(asked.length === before, `같은 자리에서 다시 켜면 다시 묻지 않는다 (${asked.length - before}번 더 물음)`)
+    await finder.getByRole("button", { name: "더 어두운 곳 찾기 닫기" }).click()
+    await settle(page, 800)
+    check(!(await finder.isVisible()) && (await coordsOf()) === origin, "닫기 버튼으로도 켜기 전의 카드로 돌아온다")
 
-    // 찾은 곳을 고르면 지도가 그 자리로 가고 카드가 그 자리의 것으로 바뀐다
-    await rows.first().locator(".darker-go").click()
-    await settle(page, 2500)
-    check((await sheetCount(page)) === 0, "찾은 곳을 고르면 목록이 닫힌다")
-    const moved = await coordsOf()
-    check(moved !== "" && moved !== origin, `카드가 고른 곳의 자리로 바뀐다 (${origin} → ${moved})`)
-    check((await page.locator(".bb .darker-mark").count()) === 2, "다른 찾은 곳의 표식은 남는다")
-    const canvas = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
-    const marker = await page.locator(".bb .pick:visible").first().boundingBox({ timeout: 2_000 }).catch(() => null)
-    const off = canvas && marker ? Math.hypot(marker.x + marker.width / 2 - (canvas.x + canvas.width / 2), marker.y + marker.height / 2 - (canvas.y + canvas.height / 2)) : Infinity
-    check(off < 40, `지도가 고른 곳으로 옮겨 간다 (가운데에서 ${Math.round(off)}px)`)
-
-    // 고른 자리를 지우면 표식도 사라진다
+    // 명소의 카드에서도 켤 수 있다. 나가면 그 명소의 카드로 돌아온다
     await card.getByRole("button", { name: "고른 위치 지우기" }).click()
     await settle(page, 400)
-    check((await page.locator(".bb .darker-mark").count()) === 0, "고른 자리를 지우면 찾은 곳의 표식도 사라진다")
+    // 찾기 모드가 좁혀 놓은 지도를 전국으로 되돌려 장소 표식이 화면에 들어오게 한다
+    await page.locator('.bb button[aria-label="처음 범위"]:visible').first().click()
+    await settle(page, 1500)
+    await page.locator(".bb .pin:visible").first().click({ force: true })
+    const peek = page.locator(".bb .peek:not(.finder):visible").first()
+    await peek.waitFor({ timeout: 5_000 }).catch(() => {})
+    const spotName = ((await peek.locator(".nm").innerText({ timeout: 2_000 }).catch(() => "")).split("\n")[0] ?? "").trim()
+    await peek.getByRole("button", { name: "더 어두운 곳 찾기" }).click()
+    await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    const basis = await finder.locator(".sb").innerText({ timeout: 2_000 }).catch(() => "")
+    check(spotName !== "" && basis.includes(spotName), `명소의 카드에서 켜면 그 명소가 기준이다 (${spotName} / ${basis})`)
+    check((await pins()) === 0 && (await marks()) === 2, "명소에서 켜도 찾은 곳만 보인다")
+    await finder.getByRole("button", { name: "더 어두운 곳 찾기 닫기" }).click()
+    await settle(page, 800)
+    const backName = await peek.locator(".nm").innerText({ timeout: 2_000 }).catch(() => "")
+    check(backName.includes(spotName), `나가면 그 명소의 카드로 돌아온다 (${backName.split("\n")[0]})`)
+
     // 처음에 일부러 낸 503은 브라우저가 콘솔에 적는다
     const unexpected = errors.filter((error) => !/status of 503/.test(error))
     check(unexpected.length === 0, `콘솔 오류가 없다 ${unexpected.join(" / ")}`)

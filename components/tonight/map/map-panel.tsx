@@ -10,6 +10,7 @@ import { MAP_LAYERS, type MapLayer } from "@/lib/tonight/night-overlay"
 import { placeKey } from "@/lib/tonight/place"
 import { reportSpotsOf, type ReviewsTarget } from "@/lib/tonight/report-map"
 import type { Coordinates } from "@/lib/tonight/settings"
+import type { DarkerOnMap } from "./night-map"
 import { dayHourText, dayOfHour, hourOf, koreanHour } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { useCloudNight } from "@/lib/tonight/use-cloud-night"
@@ -25,6 +26,8 @@ const NightMap = dynamic(() => import("./night-map"), {
 })
 
 /** 재생할 때 한 시간을 넘기는 간격. 0.9초는 구름이 움직이는 것을 눈으로 따라가기에 빨랐다 */
+/** 찾기 모드에서 지도에 넘기는 빈 장소 목록. 그릴 때마다 새 배열이 되지 않게 한 번만 만든다 */
+const NO_PLACES: NightPlace[] = []
 const PLAY_INTERVAL_MS = 1400
 
 interface MapPanelProps {
@@ -56,8 +59,9 @@ interface MapPanelProps {
   reportRevision?: number
   /** 후기의 위치 보기로 찍은 자리 */
   mark?: Coordinates | null
-  /** 더 어두운 곳 찾기로 찾은 자리들 */
-  darker?: readonly Coordinates[] | null
+  /** 더 어두운 곳 찾기 모드. 켜져 있으면 장소 표식을 숨기고 기준 자리와 찾은 자리만 그린다 */
+  darker?: DarkerOnMap | null
+  onSelectDarker?: (index: number) => void
 }
 
 /**
@@ -81,6 +85,7 @@ export function MapPanel({
   reportRevision = 0,
   mark = null,
   darker = null,
+  onSelectDarker,
   children,
 }: MapPanelProps) {
   const [layer, setLayer] = useState<MapLayer>("night")
@@ -212,7 +217,7 @@ export function MapPanel({
   return (
     <div className={`mapstack${layer === "cloud" ? " cloud" : ""}`}>
       <NightMap
-        places={shownPlaces}
+        places={darker ? NO_PLACES : shownPlaces}
         selectedKey={selectedKey}
         topKey={topKey}
         layer={layer}
@@ -228,6 +233,7 @@ export function MapPanel({
         onOpenReports={onOpenReports}
         mark={mark}
         darker={darker}
+        onSelectDarker={onSelectDarker}
         controls={
           <>
             <div className="seg" role="group" aria-label="지도 레이어">
