@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { authApi } from "@/lib/api/auth"
 import { authStore } from "@/lib/store/authStore"
 import { fetchNight, fetchNightSummary, NightApiError, nightSummaryUrl, nightUrl } from "./api"
+import { cachedNight, clearNights, loadNight, type NightFetcher, prefetchNights, type Viewer } from "./night-cache"
 import type { NightQuery, NightRecommendation, NightSummary } from "./types"
 
 export interface NightState {
@@ -17,15 +18,23 @@ export interface NightState {
 }
 
 /**
- * 토큰을 붙여 받고, 토큰이 만료됐으면 한 번 재발급해서 다시 받는다. 재발급도 실패하면 로그인하지 않은 것으로 보고
- * 기본 추천 명소만 받는다.
+ * 하룻밤의 추천. 기억해 둔 밤이 있으면 다시 받지 않는다(`night-cache.ts`). 토큰을 붙여 받고, 토큰이 만료됐으면 한 번
+ * 재발급해서 다시 받는다. 재발급도 실패하면 로그인하지 않은 것으로 보고 기본 추천 명소만 받는다.
  */
 export function fetchNightWithAuth(
   date: string | null,
   query: NightQuery,
   signal?: AbortSignal,
 ): Promise<NightRecommendation> {
-  return withAuth((accessToken) => fetchNight(date, query, { accessToken, signal }))
+  return loadNight(date, query, viewerNow(), nightFetcher(query), signal)
+}
+
+function viewerNow(): Viewer {
+  return authStore.getState().isAuthenticated ? "member" : "guest"
+}
+
+function nightFetcher(query: NightQuery): NightFetcher {
+  return (date, detail, signal) => withAuth((accessToken) => fetchNight(date, query, { accessToken, signal, detail }))
 }
 
 async function withAuth<T>(call: (accessToken: string | null) => Promise<T>): Promise<T> {
@@ -63,6 +72,15 @@ export function useNight(date: string | null, query: NightQuery, enabled: boolea
 
   useEffect(() => {
     if (!enabled) return
+    // 기억해 둔 밤은 기다리지 않고 바로 보여 준다
+    const hit = cachedNight(latest.current.date, latest.current.query, isAuthenticated ? "member" : "guest")
+    if (hit) {
+      setData(hit)
+      setDataKey(key)
+      setLoading(false)
+      setError(null)
+      return
+    }
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -78,9 +96,15 @@ export function useNight(date: string | null, query: NightQuery, enabled: boolea
         setLoading(false)
       })
     return () => controller.abort()
+    // isAuthenticated는 key에 들어 있다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, key, attempt])
 
-  const reload = useCallback(() => setAttempt((value) => value + 1), [])
+  // 다시 받을 때는 내 장소가 바뀌었을 수 있으니 기억해 둔 밤을 모두 버린다
+  const reload = useCallback(() => {
+    clearNights()
+    setAttempt((value) => value + 1)
+  }, [])
 
   return { data, stale: data !== null && dataKey !== key, loading: loading || !enabled, error, reload }
 }
@@ -122,4 +146,24 @@ export function useNightSummary(query: NightQuery, enabled: boolean): NightSumma
   const current = state?.key === key ? state : null
 
   return { summary: current?.summary ?? null, loading: current === null, reload }
+}
+
+/**
+ * 고를 수 있는 밤들을 뒤에서 미리 받아 둔다. 보고 있는 밤을 받은 뒤(`enabled`)에 시작해서 그 요청과 다투지 않는다.
+ * 조건이나 로그인 상태가 바뀌면 받던 것을 멈추고 새 조건으로 다시 받는다.
+ */
+export function usePrefetchNights(dates: readonly string[], query: NightQuery, enabled: boolean, revision = 0) {
+  const isAuthenticated = authStore((state) => state.isAuthenticated)
+  const datesKey = dates.join(",")
+  const queryKey = nightSummaryUrl(query)
+  const latest = useRef(query)
+  latest.current = query
+
+  useEffect(() => {
+    if (!enabled || datesKey === "") return
+    const controller = new AbortController()
+    const viewer: Viewer = isAuthenticated ? "member" : "guest"
+    void prefetchNights(datesKey.split(","), latest.current, viewer, nightFetcher(latest.current), controller.signal)
+    return () => controller.abort()
+  }, [enabled, datesKey, queryKey, isAuthenticated, revision])
 }

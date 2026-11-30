@@ -21,11 +21,11 @@ import { useDarker } from "@/lib/tonight/use-darker"
 import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
 import { useIsDesktop, useIsWide } from "@/lib/tonight/use-is-desktop"
-import { useNight, useNightSummary } from "@/lib/tonight/use-night"
+import { useNight, useNightSummary, usePrefetchNights } from "@/lib/tonight/use-night"
 import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
-import type { Entry } from "@/lib/tonight/share-url"
-import { closedOn, closedUntilText, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
+import { sharePath, type Entry } from "@/lib/tonight/share-url"
+import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
@@ -56,6 +56,7 @@ import { PasswordSheet } from "./password-sheet"
 import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
 import { DarkerPanel } from "./darker-panel"
+import { ClosureSheet, type ClosureTarget } from "./closure-sheet"
 import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
@@ -78,7 +79,7 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "closure"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -233,6 +234,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 장소 화면의 날짜 칸에서 고른 밤. `key`는 그 장소 화면의 키라, 장소나 후보 목록의 밤이 바뀌면 저절로 버려진다 */
   const [placeNight, setPlaceNight] = useState<{ key: string; date: string } | null>(null)
   const [sheet, setSheet] = useState<SheetKind | null>(null)
+  /** 경고창으로 띄운 막힌 명소 */
+  const [closure, setClosure] = useState<ClosureTarget | null>(null)
   /** 로그인 창을 열면서 미뤄 둔 일 */
   const [afterLogin, setAfterLogin] = useState<AfterLogin | null>(null)
   /** 후기 시트를 연 명소나 자리. 남기거나 지우면 `reportRevision`을 늘려 후기 카드, 후기 화면, 지도의 후기를 다시 받는다 */
@@ -365,6 +368,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }, [tonightDate, knownTonight])
 
   const dates = useMemo(() => (tonightDate ? nightDates(tonightDate) : []), [tonightDate])
+  // 보고 있는 밤을 받은 뒤에 다른 밤들을 미리 받아 둔다. 요일을 누르면 기다리지 않고 바뀐다
+  usePrefetchNights(dates, query, data !== null && !night.loading && !night.stale && !night.error, myRevision)
   const shownDate = selectedDate ?? tonightDate
   const laterDates = data ? dates.filter((date) => date > data.date) : []
   const listed = data?.places ?? []
@@ -565,7 +570,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       const weekNight = date ? place.nights.find((item) => item.date === date) : place.nights[0]
       if (!weekNight) {
         if (date && closedOn(place, date)) {
-          toast({ title: "이 밤은 길이 막혀 있어요", description: `${place.name ?? report.spotName ?? ""} · ${closedUntilText(place)}까지 통제해요.` })
+          openClosure(closureOf(place, place.name ?? report.spotName ?? ""))
           return
         }
         throw new Error("그 밤의 평가가 없는 명소")
@@ -589,6 +594,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       else layers.close("sheet")
     },
     [layers],
+  )
+  /** 길이 막힌 명소의 경고창을 띄운다 */
+  const openClosure = useCallback(
+    (target: ClosureTarget) => {
+      setClosure(target)
+      showSheet("closure")
+    },
+    [showSheet],
   )
 
   /**
@@ -693,7 +706,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (!shown) {
       // 겨울 통제로 그 밤의 평가가 없는 명소. 목록은 그 밤에 두고, 장소 화면 대신 왜 열리지 않았는지 알린다
       if (closedOn(weekPlace, date)) {
-        toast({ title: "이 밤은 길이 막혀 있어요", description: `${name} · ${closedUntilText(weekPlace)}까지 통제해요. 그 밤의 다른 곳을 살펴보세요.` })
+        openClosure(closureOf(weekPlace, name))
       }
       return
     }
@@ -702,7 +715,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     setDetailSpotId(shown.spotId ?? null)
     setDetailSnapshot(shown)
     setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
-  }, [entryStep, data, night.stale, entryArea, toast])
+  }, [entryStep, data, night.stale, entryArea, openClosure])
   // 지역 이름이 장소 화면을 띄운 뒤에 오면 그때 이름을 붙인다
   useEffect(() => {
     if (!entryArea || detailSnapshot?.name !== ENTRY_UNNAMED) return
@@ -1242,6 +1255,18 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 장소 화면과 지도가 보여 주는 밤. 장소 화면의 날짜 칸에서 고른 밤이고, 고르지 않았으면 후보 목록의 밤이다 */
   const viewNightDate = placeNight && placeNight.key === placeViewKey ? placeNight.date : (data?.date ?? null)
   const viewNightName = viewNightDate && tonightDate ? nightName(viewNightDate, tonightDate) : shownNightName
+  // 주소창은 장소 화면이 보여 주는 장소와 밤을 따라간다. 고른 장소가 없는 오늘 밤(첫 화면)은 `/`다.
+  // 기록을 쌓지 않고 지금 칸의 주소만 바꿔서, 시트와 장소 화면을 층으로 닫는 뒤로 가기는 그대로다
+  const addressPath =
+    entryStep || !data || !tonightDate
+      ? null
+      : tab === "tonight" && shownPlace && viewNightDate && (detailPlace || viewNightDate !== tonightDate)
+        ? sharePath(shownPlace, viewNightDate)
+        : "/"
+  useEffect(() => {
+    if (addressPath === null || window.location.pathname === addressPath) return
+    window.history.replaceState(window.history.state, "", `${addressPath}${window.location.search}${window.location.hash}`)
+  }, [addressPath])
   // 월령 달력의 시각은 지금 보는 장소에서 계산한다. 가볼 만한 곳이 없는 밤처럼 장소가 없으면 출발지(1km로 줄여서),
   // 그것도 없으면 남한의 가운데쯤이다. 국내에서는 어디서 계산해도 그믐이 드는 날은 같고, 시각만 수십 분 안에서 달라진다
   const moonBasis = shownPlace
@@ -1311,6 +1336,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         mark={reportMark}
         darker={finderMap}
         onSelectDarker={selectDarker}
+        closed={data?.closedPlaces ?? null}
+        onSelectClosed={openClosure}
       >
         {finder ? finderCard : pickCard}
         {peekPlace ? (
@@ -1558,6 +1585,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               mark={reportMark}
               darker={finderMap}
               onSelectDarker={selectDarker}
+              closed={data?.closedPlaces ?? null}
+              onSelectClosed={openClosure}
             >
               {finder ? finderCard : pickCard}
               {/* 그 밤의 예보는 오른쪽 장소 화면에 있으므로, 지도 위에는 이름과 하늘 밝기만 둔다 */}
@@ -1643,6 +1672,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           />
         </Sheet>
       ) : null}
+      {sheet === "closure" && closure ? <ClosureSheet target={closure} onClose={closeSheet} /> : null}
       {sheet === "login" ? (
         <LoginSheet
           reason={
@@ -1818,4 +1848,9 @@ function EventNotice({ item, onOpen }: { item: UpcomingEvent; onOpen: () => void
       <ChevronIcon />
     </button>
   )
+}
+
+/** 길이 막힌 밤의 명소를 경고창에 띄울 모양으로. `closedOn`으로 막힌 것을 확인한 장소에만 쓴다 */
+function closureOf(place: WeekPlace, name: string): ClosureTarget {
+  return { name, closedFrom: place.closedFrom ?? "", closedUntil: place.closedUntil ?? "", notice: place.closureNotice }
 }

@@ -6,7 +6,7 @@
  */
 import { knownNotes, knownSky, knownTags } from "./clean"
 import { knownEvents, knownMilkyWay, type MilkyWay, type SkyEvent } from "./sky-events"
-import type { NightMoon, NightQuery, NightRecommendation, NightSummary, RecommendationLevel, SkyClass } from "./types"
+import type { ClosedPlace, NightMoon, NightQuery, NightRecommendation, NightSummary, RecommendationLevel, SkyClass } from "./types"
 
 const BASE_PATH = "/api/v1/recommendations"
 
@@ -21,7 +21,7 @@ export class NightApiError extends Error {
   }
 }
 
-function withQuery(path: string, query: NightQuery): string {
+function withQuery(path: string, query: NightQuery, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams()
   if (query.lat !== undefined && query.lon !== undefined) {
     params.set("lat", String(query.lat))
@@ -30,14 +30,22 @@ function withQuery(path: string, query: NightQuery): string {
   if (query.minClearHours !== undefined) params.set("minClearHours", String(query.minClearHours))
   if (query.preferBefore !== undefined) params.set("preferBefore", query.preferBefore)
   if (query.maxTravelMinutes !== undefined) params.set("maxTravelMinutes", String(query.maxTravelMinutes))
+  for (const [name, value] of Object.entries(extra)) params.set(name, value)
   const search = params.toString()
   return search ? `${path}?${search}` : path
 }
 
-/** 날짜가 없으면 오늘 밤, 있으면 그 날짜의 밤을 부르는 경로와 쿼리. */
-export function nightUrl(date: string | null, query: NightQuery): string {
-  return withQuery(date ? `${BASE_PATH}/nights/${date}` : `${BASE_PATH}/tonight`, query)
+/**
+ * 날짜가 없으면 오늘 밤, 있으면 그 날짜의 밤을 부르는 경로와 쿼리. `detail`이 false면 날짜와 상관없는 명소 소개
+ * (`DETAIL_FIELDS`)를 빼고 받는다. 여러 밤을 미리 받아 둘 때 같은 소개를 거듭 받지 않으려고 쓴다.
+ */
+export function nightUrl(date: string | null, query: NightQuery, detail = true): string {
+  const path = date ? `${BASE_PATH}/nights/${date}` : `${BASE_PATH}/tonight`
+  return withQuery(path, query, detail ? {} : { detail: "false" })
 }
+
+/** `detail=false`로 받으면 빠지는 장소의 필드. 날짜와 상관없는 명소 소개다 */
+export const DETAIL_FIELDS = ["description", "guide", "caution", "links", "points", "videos", "amenities"] as const
 
 /** 7일의 밤마다 가장 좋은 등급을 묻는 경로와 쿼리. 쿼리는 밤 추천과 같다. */
 export function nightSummaryUrl(query: NightQuery): string {
@@ -72,7 +80,30 @@ export function unwrapNight(body: unknown): NightRecommendation {
     } = place
     return { ...rest, ...knownSky(place), ...knownSkyNight(place), notes: knownNotes(place.notes), tags: knownTags(place.tags) }
   })
-  return { ...data, places } as unknown as NightRecommendation
+  return { ...data, places, closedPlaces: knownClosedPlaces(data.closedPlaces) } as unknown as NightRecommendation
+}
+
+/** 그 밤에 길이 막힌 명소. 좌표와 기간이 갖춰진 것만 남기고, 공지는 제목과 주소가 다 있을 때만 둔다 */
+export function knownClosedPlaces(value: unknown): ClosedPlace[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(isRecord).flatMap((item) => {
+    const { spotId, name, latitude, longitude, closedFrom, closedUntil, notice, ...rest } = item
+    if (
+      typeof spotId !== "number" ||
+      typeof name !== "string" ||
+      typeof latitude !== "number" ||
+      typeof longitude !== "number" ||
+      typeof closedFrom !== "string" ||
+      typeof closedUntil !== "string"
+    ) {
+      return []
+    }
+    const known: ClosedPlace = { ...(rest as Partial<ClosedPlace>), spotId, name, latitude, longitude, closedFrom, closedUntil }
+    if (isRecord(notice) && typeof notice.title === "string" && typeof notice.url === "string") {
+      known.notice = { title: notice.title, url: notice.url }
+    }
+    return [known]
+  })
 }
 
 /** 밤 하나에 붙는 은하수와 현상. 모양이 맞는 것만 남기고, 없거나 비었으면 필드를 두지 않는다 */
@@ -115,6 +146,8 @@ export interface FetchNightOptions {
   /** 있으면 내 장소(북마크)도 함께 평가한 결과를 받는다. */
   accessToken?: string | null
   signal?: AbortSignal
+  /** false면 명소 소개를 빼고 받는다. 기본 true */
+  detail?: boolean
 }
 
 /**
@@ -125,7 +158,7 @@ export async function fetchNight(
   query: NightQuery,
   options: FetchNightOptions = {},
 ): Promise<NightRecommendation> {
-  return unwrapNight(await getBody(nightUrl(date, query), options))
+  return unwrapNight(await getBody(nightUrl(date, query, options.detail ?? true), options))
 }
 
 /** 오늘 밤부터 7일의 밤마다 가장 좋은 등급을 받는다. */

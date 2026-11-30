@@ -12,7 +12,7 @@ import { reportSpotsOf, type ReviewsTarget } from "@/lib/tonight/report-map"
 import type { Coordinates } from "@/lib/tonight/settings"
 import type { DarkerOnMap } from "./night-map"
 import { dayHourText, dayOfHour, hourOf, koreanHour } from "@/lib/tonight/time"
-import type { NightPlace } from "@/lib/tonight/types"
+import type { ClosedPlace, NightPlace } from "@/lib/tonight/types"
 import { useCloudNight } from "@/lib/tonight/use-cloud-night"
 import { useIsTouch } from "@/lib/tonight/use-is-desktop"
 import { useReportMap } from "@/lib/tonight/use-report-map"
@@ -62,6 +62,10 @@ interface MapPanelProps {
   /** 더 어두운 곳 찾기 모드. 켜져 있으면 장소 표식을 숨기고 기준 자리와 찾은 자리만 그린다 */
   darker?: DarkerOnMap | null
   onSelectDarker?: (index: number) => void
+  /** 그 밤에 길이 막힌 명소 */
+  closed?: readonly ClosedPlace[] | null
+  /** 막힌 명소의 표식을 눌렀을 때 */
+  onSelectClosed?: (place: ClosedPlace) => void
 }
 
 /**
@@ -86,6 +90,8 @@ export function MapPanel({
   mark = null,
   darker = null,
   onSelectDarker,
+  closed = null,
+  onSelectClosed,
   children,
 }: MapPanelProps) {
   const [layer, setLayer] = useState<MapLayer>("night")
@@ -234,6 +240,8 @@ export function MapPanel({
         mark={mark}
         darker={darker}
         onSelectDarker={onSelectDarker}
+        closed={darker ? null : closed}
+        onSelectClosed={onSelectClosed}
         controls={
           <>
             <div className="seg" role="group" aria-label="지도 레이어">
