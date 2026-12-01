@@ -1934,7 +1934,7 @@ const scenarios = {
     const first = alerts.server.puts.at(-1)
     check(first?.enabled === true && first.minLevel === "GOOD" && first.minClearHours === 3 && first.preferBefore === "02:00", `화면 설정의 기준을 함께 저장한다 ${JSON.stringify(first)}`)
 
-    await sheet.getByRole("button", { name: "아주 좋은 밤만" }).click()
+    await sheet.getByRole("button", { name: "3시간 이상 맑은 밤만" }).click()
     await settle(page, 400)
     check(alerts.server.puts.at(-1)?.minLevel === "STRONG", "기준 등급을 바꾸면 저장한다")
 

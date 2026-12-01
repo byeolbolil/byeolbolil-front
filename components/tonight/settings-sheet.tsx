@@ -1,10 +1,10 @@
 "use client"
 
-import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, type AlertLevel } from "@/lib/tonight/alerts"
+import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, alertLevelText, type AlertLevel } from "@/lib/tonight/alerts"
 import { MAX_TRAVEL_OPTIONS, MIN_CLEAR_HOURS_RANGE, PREFER_BEFORE_OPTIONS, type Settings } from "@/lib/tonight/settings"
 import type { PlaceAlert } from "@/lib/tonight/place-alerts"
 import type { NightAlerts } from "@/lib/tonight/use-night-alerts"
-import { BellIcon } from "./icons"
+import { BellIcon, ChevronIcon, FlaskIcon, StarIcon, TelescopeIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface SettingsSheetProps {
@@ -29,7 +29,8 @@ interface SettingsSheetProps {
 }
 
 /**
- * 설정. 질문에 답하는 방식으로 묻고, 답은 바로 추천에 반영된다.
+ * 설정. 질문에 답하는 방식으로 묻고, 답은 바로 추천에 반영된다. 추천, 알림, 고급의 세 묶음으로 나누고,
+ * 안내 화면은 그 아래에 카드로, 약관은 맨 아래에 작게 둔다.
  * 출발 위치는 여기서 정하지 않고 따로 있는 화면(`origin-sheet.tsx`)으로 보낸다.
  */
 export function SettingsSheet({
@@ -48,96 +49,119 @@ export function SettingsSheet({
   onOpenFirstGuide,
   onClose,
 }: SettingsSheetProps) {
+  const alertsOn = alerts.phase === "on"
   return (
     <Sheet title="나에게 맞추기" onClose={onClose}>
-      <div className="q">
-        <div className="ql">몇 시까지 볼 수 있나요?</div>
-        <div className="hint">이 시간 전에 맑은 곳을 더 높게 추천해요.</div>
-        <div className="seg" role="group" aria-label="몇 시까지 볼 수 있나요?">
-          {PREFER_BEFORE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={settings.preferBefore === option.value}
-              onClick={() => onChange({ preferBefore: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="q">
-        <div className="ql">얼마나 멀리 갈 수 있나요?</div>
-        <div className="hint">
-          출발 위치에서 차로 걸리는 시간이에요.{hasOrigin ? "" : " 출발 위치를 정해야 적용돼요."}{" "}
-          <button type="button" className="linkish" onClick={onOpenOrigin}>
-            {hasOrigin ? `${originText} · 바꾸기` : "출발 위치 정하기"}
-          </button>
-        </div>
-        <div className="seg" role="group" aria-label="얼마나 멀리 갈 수 있나요?">
-          {MAX_TRAVEL_OPTIONS.map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              aria-pressed={settings.maxTravelMinutes === option.value}
-              onClick={() => onChange({ maxTravelMinutes: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="q">
-        <div className="ql">좋은 밤에 알려 드릴까요?</div>
-        <div className="hint">북마크한 곳에 별 보기 좋은 밤이 오면 전날 저녁과 그날 오후에 알려요.</div>
-        <div className="seg" role="group" aria-label="좋은 밤 알림" aria-busy={alerts.busy}>
-          <button type="button" aria-pressed={alerts.phase !== "on"} disabled={alerts.busy} onClick={onAlertsOff}>
-            끄기
-          </button>
-          <button type="button" aria-pressed={alerts.phase === "on"} disabled={alerts.busy} onClick={onAlertsOn}>
-            켜기
-          </button>
-        </div>
-        {alerts.phase === "on" ? (
-          <div className="seg" role="group" aria-label="어떤 밤을 알릴까요?">
-            {ALERT_LEVEL_OPTIONS.map((option) => (
+      <section className="set-group" aria-labelledby="set-recommend">
+        <h3 id="set-recommend" className="set-h">
+          추천
+        </h3>
+        <div className="q">
+          <div className="ql">몇 시까지 볼 수 있나요?</div>
+          <div className="hint">이 시간 전에 맑은 곳을 더 높게 추천해요.</div>
+          <div className="seg" role="group" aria-label="몇 시까지 볼 수 있나요?">
+            {PREFER_BEFORE_OPTIONS.map((option) => (
               <button
                 key={option.value}
                 type="button"
-                aria-pressed={alerts.minLevel === option.value}
-                onClick={() => onAlertLevel(option.value)}
+                aria-pressed={settings.preferBefore === option.value}
+                onClick={() => onChange({ preferBefore: option.value })}
               >
                 {option.label}
               </button>
             ))}
           </div>
-        ) : null}
-        {alerts.phase === "on" && placeAlerts.length > 0 ? (
-          <div className="place-alerts" role="group" aria-label="알림 받을 곳">
-            {placeAlerts.map((place) => (
+        </div>
+
+        <div className="q">
+          <div className="ql">얼마나 멀리 갈 수 있나요?</div>
+          <div className="hint">
+            출발 위치에서 차로 걸리는 시간이에요.{hasOrigin ? "" : " 출발 위치를 정해야 적용돼요."}{" "}
+            <button type="button" className="linkish" onClick={onOpenOrigin}>
+              {hasOrigin ? `${originText} · 바꾸기` : "출발 위치 정하기"}
+            </button>
+          </div>
+          <div className="seg" role="group" aria-label="얼마나 멀리 갈 수 있나요?">
+            {MAX_TRAVEL_OPTIONS.map((option) => (
               <button
-                key={place.id}
+                key={option.label}
                 type="button"
-                aria-pressed={place.enabled}
-                onClick={() => onPlaceAlert(place.id, !place.enabled)}
+                aria-pressed={settings.maxTravelMinutes === option.value}
+                onClick={() => onChange({ maxTravelMinutes: option.value })}
               >
-                <BellIcon filled={place.enabled} />
-                {place.name}
+                {option.label}
               </button>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="set-group" aria-labelledby="set-alerts">
+        <h3 id="set-alerts" className="set-h">
+          알림
+        </h3>
+        <div className="q">
+          <div className="ql">별 보기 좋은 밤에 알려 드릴까요?</div>
+          <div className="hint">북마크한 곳에 그런 밤이 오면 전날 저녁과 그날 오후에 알려요.</div>
+          <div className="seg" role="group" aria-label="좋은 밤 알림" aria-busy={alerts.busy}>
+            <button type="button" aria-pressed={!alertsOn} disabled={alerts.busy} onClick={onAlertsOff}>
+              끄기
+            </button>
+            <button type="button" aria-pressed={alertsOn} disabled={alerts.busy} onClick={onAlertsOn}>
+              켜기
+            </button>
+          </div>
+          {alerts.notice ? (
+            <p className="hint alert-notice" role="status">
+              {ALERT_NOTICE_TEXT[alerts.notice]}
+            </p>
+          ) : null}
+        </div>
+        {alertsOn ? (
+          <div className="q">
+            <div className="ql">어떤 밤을 알릴까요?</div>
+            <div className="seg" role="group" aria-label="어떤 밤을 알릴까요?">
+              {ALERT_LEVEL_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="level-opt"
+                  aria-pressed={alerts.minLevel === option.value}
+                  onClick={() => onAlertLevel(option.value)}
+                >
+                  <span className="level-stars" aria-hidden="true">
+                    {Array.from({ length: option.stars }, (_, index) => (
+                      <StarIcon key={index} filled />
+                    ))}
+                  </span>
+                  {alertLevelText(option.value, settings.minClearHours)}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
-        {alerts.notice ? (
-          <p className="hint alert-notice" role="status">
-            {ALERT_NOTICE_TEXT[alerts.notice]}
-          </p>
+        {alertsOn && placeAlerts.length > 0 ? (
+          <div className="q">
+            <div className="ql">알림 받을 곳</div>
+            <div className="place-alerts" role="group" aria-label="알림 받을 곳">
+              {placeAlerts.map((place) => (
+                <button
+                  key={place.id}
+                  type="button"
+                  aria-pressed={place.enabled}
+                  onClick={() => onPlaceAlert(place.id, !place.enabled)}
+                >
+                  <BellIcon filled={place.enabled} />
+                  {place.name}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
-      </div>
+      </section>
 
       <details className="adv">
-        <summary>고급 기준</summary>
+        <summary>고급</summary>
         <div className="ctrl">
           <label htmlFor="min-clear-hours">
             &quot;별 보기 아주 좋아요&quot;에 필요한 맑은 시간 <output>{settings.minClearHours}시간</output>
@@ -166,18 +190,33 @@ export function SettingsSheet({
         </div>
       </details>
 
-      <button type="button" className="linkish" style={{ alignSelf: "flex-start" }} onClick={onOpenFirstGuide}>
-        처음 별 보러 간다면
-      </button>
-      <button type="button" className="linkish" style={{ alignSelf: "flex-start" }} onClick={onOpenSources}>
-        추천 기준과 출처 보기
-      </button>
-      <a className="linkish" style={{ alignSelf: "flex-start" }} href="/terms">
-        이용약관
-      </a>
-      <a className="linkish" style={{ alignSelf: "flex-start" }} href="/privacy">
-        개인정보처리방침
-      </a>
+      <nav className="set-links" aria-label="더 알아보기">
+        <button type="button" className="set-link" onClick={onOpenFirstGuide}>
+          <span className="set-link-icon" aria-hidden="true">
+            <TelescopeIcon />
+          </span>
+          <span className="set-link-text">
+            <strong>처음 별 보러 간다면</strong>
+            <small>가기 전에 챙길 것과 도착해서 할 일</small>
+          </span>
+          <ChevronIcon />
+        </button>
+        <button type="button" className="set-link" onClick={onOpenSources}>
+          <span className="set-link-icon" aria-hidden="true">
+            <FlaskIcon />
+          </span>
+          <span className="set-link-text">
+            <strong>추천 기준과 출처</strong>
+            <small>등급을 매기는 기준과 그 근거</small>
+          </span>
+          <ChevronIcon />
+        </button>
+      </nav>
+
+      <footer className="set-legal">
+        <a href="/terms">이용약관</a>
+        <a href="/privacy">개인정보처리방침</a>
+      </footer>
     </Sheet>
   )
 }
