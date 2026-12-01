@@ -1181,7 +1181,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       isAuthenticated && canSave && !existing ? (
         <button
           type="button"
-          className="save-pill bell-pill"
+          className="bell-pill"
           aria-pressed={ringing}
           aria-label={ringing ? "좋은 밤 알림 켜짐. 누르면 이곳 알림을 꺼요" : "좋은 밤 알림"}
           disabled={busy || bellKey === placeKey(place) || alerts.busy}
