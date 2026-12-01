@@ -5355,6 +5355,56 @@ scenarios["북마크한 곳마다 알림을 켜고 끈다"] = async (browser, ki
   await context.close()
 }
 
+/**
+ * 장소 카드는 등급만 말한다. 관측 점수는 같은 등급 안의 순서를 정하는 값이라, 별 세 개인 밤에 69점이 나란히 보이면
+ * 등급과 다른 말을 하는 것처럼 읽혔다(#47). 숫자는 설정의 고급에서 켠 사람에게만 카드와 밤 띠에 보인다.
+ * 모레부터의 밤은 결론 줄에 예보가 바뀔 수 있다고 적고, 나흘 뒤부터는 날짜 칸의 별을 흐리게 그린다(#48).
+ * 사흘 뒤의 "밤새 흐려요"가 오늘 밤과 똑같이 확정처럼 보였다.
+ */
+scenarios["점수는 고급에서 켜고, 먼 밤은 예보가 바뀔 수 있다고 알린다"] = async (browser, kind) => {
+  const { context, page, errors } = await open(browser, kind)
+  const card = page.locator(".bb .place-view .tonight").first()
+  const facts = () => card.locator(".quick").innerText().catch(() => "")
+  const change = card.locator(".why .why-change")
+  const band = card.locator(".band")
+  const bandText = async () => {
+    await band.focus()
+    await page.keyboard.press("ArrowRight")
+    await page.keyboard.press("ArrowRight")
+    const text = (await band.getAttribute("aria-valuetext")) ?? ""
+    await page.keyboard.press("Escape")
+    return text
+  }
+
+  const first = await facts()
+  check(!/관측 점수|\d+점/.test(first), `기본 설정의 장소 카드에는 점수가 없다: ${first.replace(/\s+/g, " ")}`)
+  check(!(await bandText()).includes("점수"), "밤 띠를 훑어도 시간별 점수가 나오지 않는다")
+  check((await change.count()) === 0, "오늘 밤에는 예보가 바뀔 수 있다고 적지 않는다")
+
+  const nights = page.locator(`${PLACE} button`)
+  await nights.nth(1).click()
+  await settle(page)
+  check((await change.count()) === 0, "내일 밤에도 적지 않는다")
+  await nights.nth(2).click()
+  await settle(page)
+  check((await change.innerText().catch(() => "")).includes("예보는 바뀔 수 있어요"), "모레 밤을 고르면 결론 줄에 예보가 바뀔 수 있다고 적는다")
+  check((await nights.nth(3).getAttribute("data-confidence")) === "medium", "사흘 뒤까지는 날짜 칸의 별을 그대로 그린다")
+  check((await nights.nth(4).getAttribute("data-confidence")) === "low", "나흘 뒤부터는 날짜 칸의 별을 흐리게 그린다")
+  await nights.nth(0).click()
+  await settle(page)
+
+  const sheet = await openSettings(page)
+  await sheet.locator("details.adv summary").click()
+  await sheet.getByRole("group", { name: "관측 점수" }).getByRole("button", { name: "보기" }).click()
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 }).catch(() => {})
+  await settle(page, 600)
+  check(/관측 점수/.test(await facts()), "고급에서 켜면 장소 카드에 점수가 보인다")
+  check((await bandText()).includes("점수"), "고급에서 켜면 밤 띠에 시간별 점수가 보인다")
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
+}
+
 await waitForTurn(`scenarios ${BASE}`)
 const browser = await chromium.launch({
   // 화면이 없는 환경에서도 WebGL 지도가 그려지게 한다

@@ -44,13 +44,20 @@ interface HeroCardProps {
   /** 고른 탭. 넘기면 바깥이 들고 있고(밤을 바꿔도 남는다), 안 넘기면 카드가 스스로 든다 */
   tab?: CardTab
   onTabChange?: (tab: CardTab) => void
+  /**
+   * 관측 점수를 숫자로 보일지. 설정의 고급에서 켠 사람에게만 보인다. 점수는 같은 등급 안의 순서를 정하는 값이라
+   * 등급 옆에 숫자로 두면 등급과 다른 말을 하는 것처럼 읽힌다(`docs/decisions.md` 2026-12-02)
+   */
+  showScore?: boolean
+  /** 모레부터의 밤이라 예보가 바뀌기 쉬운지. 결론 줄 아래에 알린다(`lib/tonight/forecast-confidence.ts`) */
+  changeable?: boolean
 }
 
 export type CardTab = "tonight" | "photos" | "place"
 
 /**
  * 장소 하나의 밤 하나. 사진과 이름, 등급과 그 이유는 늘 보이고, 그 아래를 탭 둘로 나눈다.
- * 첫 탭은 볼 시간과 밤 띠, 점수와 구름, 달, 하늘이고, 장소 탭은 그곳이 어떤 곳인지다. 다른 밤은 카드 위의 날짜 줄로 고른다.
+ * 첫 탭은 볼 시간과 밤 띠, 구름, 달, 하늘(고급에서 켜면 점수도)이고, 장소 탭은 그곳이 어떤 곳인지다. 다른 밤은 카드 위의 날짜 줄로 고른다.
  * 명소는 이름 아래에 실제로 차를 대고 보는 지점을 적는다. "합천 황매산"만으로는 어디로 가야 할지 알 수 없다.
  * 사진을 구하지 못한 장소는 다른 곳의 사진을 빌려 쓰지 않고, 오늘 밤 조건으로 그린 하늘 그림을 보여준다.
  */
@@ -68,6 +75,8 @@ export function HeroCard({
   photosTab,
   tab: tabProp,
   onTabChange,
+  showScore = false,
+  changeable = false,
 }: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const [ownTab, setOwnTab] = useState<CardTab>("tonight")
@@ -158,6 +167,7 @@ export function HeroCard({
           <p className="why" data-level={place.level}>
             <b>{levelText(place.level)}</b>
             {levelReason(place)}
+            {changeable ? <span className="why-change">예보는 바뀔 수 있어요</span> : null}
           </p>
           {save}
         </div>
@@ -194,15 +204,17 @@ export function HeroCard({
                 <div className="hours">{place.bestWindow.hours}시간 동안 맑아요</div>
               </div>
             ) : null}
-            <NightBand place={place} showScore onScrub={setScrubbed} />
+            <NightBand place={place} showScore={showScore} onScrub={setScrubbed} />
             <ul className="quick">
-              <li>
-                <ScoreRing score={score} />
-                <div>
-                  <b>{score === null ? "점수 없음" : `${score}점`}</b>
-                  <span>관측 점수</span>
-                </div>
-              </li>
+              {showScore ? (
+                <li>
+                  <ScoreRing score={score} />
+                  <div>
+                    <b>{score === null ? "점수 없음" : `${score}점`}</b>
+                    <span>관측 점수</span>
+                  </div>
+                </li>
+              ) : null}
               <li>
                 <CloudSky cloudCover={cloudCover} />
                 <div>

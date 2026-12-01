@@ -235,6 +235,10 @@
     width: 15px;
     height: 15px;
   }
+  /* 나흘 뒤부터는 예보 신뢰도가 낮다(lib/tonight/forecast-confidence.ts). 등급 표시만 흐리게 해서 날짜는 그대로 읽힌다 */
+  .nights [data-confidence="low"] .nt-mark svg {
+    opacity: 0.45;
+  }
 
   /* 추천 카드 */
   .tonight {
@@ -2879,6 +2883,13 @@
     background: var(--night-2);
     border-left-color: var(--cloud);
   }
+  /* 모레부터의 밤. 결론 바로 아래에 작게 붙여 이 결론이 바뀔 수 있다는 것을 같이 읽게 한다 */
+  .why-change {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--t-13);
+    color: var(--ink-3);
+  }
 }
 
 /* PC: 페이지는 고정하고 오른쪽 패널만 스크롤한다 */
@@ -2999,6 +3010,9 @@
   .wk[data-level="NO"] .wk-mark svg {
     width: 16px;
     height: 16px;
+  }
+  .wk[data-confidence="low"] .wk-mark svg {
+    opacity: 0.45;
   }
   .wk[aria-pressed="true"] {
     border-color: var(--star);

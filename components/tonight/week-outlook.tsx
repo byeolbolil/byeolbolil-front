@@ -47,7 +47,7 @@ export function WeekBody({ place, dates, tonight, nightActions }: WeekBodyProps)
         </>
       ) : null}
       <p className="week-credit">
-        먼 날의 예보는 가까워질수록 달라질 수 있어요.
+        먼 날의 예보는 바뀔 수 있어요.
         {place.forecastSource ? (
           <>
             {" "}

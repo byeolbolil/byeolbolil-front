@@ -224,9 +224,9 @@ async function walk(browser, kind) {
   await shot("scrub")
   if (kind === "desktop") await page.mouse.move(10, 10)
 
-  // 4. 카드의 탭: 오늘 밤(점수와 조건)은 처음부터 보이고, 장소와 이번 주는 탭으로 연다
+  // 4. 카드의 탭: 오늘 밤의 조건은 처음부터 보이고, 장소와 이번 주는 탭으로 연다. 관측 점수는 고급에서 켜야 보인다
   const facts = flat(await page.locator(".bb .tonight .quick").first().innerText())
-  check(/\d+점/.test(facts), `점수와 조건이 처음부터 보인다: ${facts}`)
+  check(facts.length > 0 && !/\d+점/.test(facts), `조건이 처음부터 보이고 점수는 없다: ${facts}`)
   await page.locator(".bb .tonight .quick").first().scrollIntoViewIfNeeded()
   await shot("detail")
   await shot("detail-full", { fullPage: true })
