@@ -5260,7 +5260,7 @@ button.review-author {
   display: flex;
   justify-content: center;
   gap: 4px;
-  margin-top: -4px;
+  margin: -8px 0;
 }
 .bb .media-dots button {
   width: 28px;
