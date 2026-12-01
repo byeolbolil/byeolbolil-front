@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { gearText, needsFold, shotText } from "@/lib/tonight/media"
 import { isMoonStage } from "@/lib/tonight/profile"
 import { outcomeLabel, reportWhenText, reviewSummary, type SpotReport } from "@/lib/tonight/reports"
@@ -24,33 +24,77 @@ export function ReportText({ text }: { text: string }) {
   )
 }
 
+/**
+ * 사진 줄이 칸을 넘칠 때 어느 쪽으로 더 넘길 수 있는지. 손가락이 없는 화면은 이 값으로 좌우 버튼을 띄운다.
+ * 반 픽셀 차이로 끝에 닿지 않은 것처럼 보이지 않게 1px을 봐준다
+ */
+function useScrollEnds() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [ends, setEnds] = useState({ back: false, next: false })
+  const update = useCallback(() => {
+    const node = ref.current
+    if (!node) return
+    const back = node.scrollLeft > 1
+    const next = node.scrollLeft + node.clientWidth < node.scrollWidth - 1
+    setEnds((prev) => (prev.back === back && prev.next === next ? prev : { back, next }))
+  }, [])
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    update()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [update])
+  // 보이는 폭의 대부분만큼 넘겨서 앞 화면의 마지막 사진이 다음 화면의 첫 사진으로 남는다
+  const step = (direction: 1 | -1) => {
+    const node = ref.current
+    if (node) node.scrollBy({ left: direction * node.clientWidth * 0.8, behavior: "smooth" })
+  }
+  return { ref, ends, update, step }
+}
+
 /** 후기에 붙은 사진과 영상. 영상은 소리 없이 반복해 튼다 */
 export function ReportMediaRow({ report, onOpen }: { report: SpotReport; onOpen: (index: number) => void }) {
   const first = report.media[0]
   const gear = gearText(first.gear)
   const shot = shotText(first.shot, { withCamera: !gear })
+  const strip = useScrollEnds()
   return (
     <>
-      <div className="report-media">
-        {report.media.map((media, index) => (
-          <button
-            key={media.mediaId}
-            type="button"
-            className="report-thumb"
-            data-kind={media.kind}
-            aria-label={media.kind === "VIDEO" ? "영상 크게 보기" : "사진 크게 보기"}
-            onClick={() => onOpen(index)}
-          >
-            {media.kind === "VIDEO" ? (
-              <>
-                <video src={media.url} poster={media.thumbUrl} muted loop autoPlay playsInline preload="metadata" />
-                <PlayIcon />
-              </>
-            ) : (
-              <img src={media.thumbUrl} alt="" loading="lazy" />
-            )}
+      <div className="report-media-wrap">
+        <div className="report-media" ref={strip.ref} onScroll={strip.update}>
+          {report.media.map((media, index) => (
+            <button
+              key={media.mediaId}
+              type="button"
+              className="report-thumb"
+              data-kind={media.kind}
+              aria-label={media.kind === "VIDEO" ? "영상 크게 보기" : "사진 크게 보기"}
+              onClick={() => onOpen(index)}
+            >
+              {media.kind === "VIDEO" ? (
+                <>
+                  <video src={media.url} poster={media.thumbUrl} muted loop autoPlay playsInline preload="metadata" />
+                  <PlayIcon />
+                </>
+              ) : (
+                <img src={media.thumbUrl} alt="" loading="lazy" />
+              )}
+            </button>
+          ))}
+        </div>
+        {strip.ends.back ? (
+          <button type="button" className="report-media-step" data-dir="back" aria-label="이전 사진" onClick={() => strip.step(-1)}>
+            <ChevronIcon />
           </button>
-        ))}
+        ) : null}
+        {strip.ends.next ? (
+          <button type="button" className="report-media-step" data-dir="next" aria-label="다음 사진" onClick={() => strip.step(1)}>
+            <ChevronIcon />
+          </button>
+        ) : null}
       </div>
       {gear || shot ? (
         <span className="report-gear">

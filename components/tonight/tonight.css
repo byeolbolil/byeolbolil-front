@@ -4502,10 +4502,13 @@
 
 /* 후기에 붙은 사진과 영상. 목록에는 작은 사진을 줄지어 두고, 영상은 소리 없이 반복해 튼다 */
 /* 서너 장까지는 폭에 맞춰 줄고, 그보다 많으면 옆으로 넘겨 본다 */
+.bb .report-media-wrap {
+  position: relative;
+  margin-top: 8px;
+}
 .bb .report-media {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -4540,6 +4543,49 @@
   height: 16px;
   color: var(--on-media);
   filter: drop-shadow(0 0 2px color-mix(in oklch, var(--media) 60%, transparent));
+}
+/*
+ * 사진 줄 양 끝의 넘김 단추. 손가락으로 밀 수 없는 화면에서만, 그쪽으로 더 볼 사진이 있을 때만 뜬다.
+ * 마우스 휠은 세로로 도는 게 기본이라 줄이 넘친다는 걸 단추가 알려 준다
+ */
+.bb .report-media-step {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bb .report-media-step {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in oklch, var(--media) 70%, transparent);
+    color: var(--on-media);
+    cursor: pointer;
+    transform: translateY(-50%);
+  }
+  .bb .report-media-step[data-dir="back"] {
+    left: 6px;
+  }
+  .bb .report-media-step[data-dir="next"] {
+    right: 6px;
+  }
+  .bb .report-media-step svg {
+    width: 18px;
+    height: 18px;
+  }
+  .bb .report-media-step[data-dir="back"] svg {
+    transform: rotate(90deg);
+  }
+  .bb .report-media-step[data-dir="next"] svg {
+    transform: rotate(-90deg);
+  }
+  .bb .report-media-step:hover {
+    background: var(--media);
+  }
 }
 .bb .report-gear {
   font-size: var(--t-13);
@@ -4864,7 +4910,7 @@
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  max-width: 520px;
+  max-width: 720px;
 }
 .bb .feed .report-media {
   gap: 8px;
@@ -4891,26 +4937,22 @@
   height: 24px;
 }
 /*
- * 마우스로 보는 화면에는 옆으로 넘길 손가락이 없다. 사진 줄이 칸 폭 안의 격자가 되어 어느 사진도 칸 끝에서 잘리지 않는다.
- * 창을 좁혀도 마우스는 그대로라 화면 폭이 아니라 가리키는 도구로 가른다
+ * 마우스로 보는 화면. 세 장까지는 칸 폭에 맞춰 한 줄에 다 놓고, 네 장부터는 줄이 길어지지 않게 한 줄로 두고 옆으로 넘긴다.
+ * 넷째 사진이 조금 보이도록 세 장 반 폭으로 잡아 더 있다는 걸 알린다. 창을 좁혀도 마우스는 그대로라 화면 폭이 아니라
+ * 가리키는 도구로 가른다
  */
 @media (hover: hover) and (pointer: fine) {
-  .bb .feed .report-media {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: visible;
-  }
-  .bb .feed .report-media:has(.report-thumb:nth-child(2):last-child) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .bb .feed .report-media:has(.report-thumb:only-child) {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .bb .feed .report-thumb {
-    flex: none;
-    width: 100%;
+    flex: 0 0 calc((100% - 16px) / 3);
+  }
+  .bb .feed .report-media:has(.report-thumb:nth-child(2):last-child) .report-thumb {
+    flex-basis: calc((100% - 8px) / 2);
+  }
+  .bb .feed .report-media:has(.report-thumb:nth-child(4)) .report-thumb {
+    flex-basis: calc((100% - 24px) / 3.4);
   }
   .bb .feed .report-thumb:only-child {
+    flex-basis: 100%;
     max-height: 360px;
   }
 }
