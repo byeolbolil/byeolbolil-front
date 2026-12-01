@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { makeHours, makePlace } from "./__fixtures__"
-import { copula, poseAt, whyStory } from "./why-window"
+import { poseAt, whyStory } from "./why-window"
 
 // 18시부터 13칸(다음 날 6시까지). 18시는 아직 밝고, 19시부터 5시까지 어둡고, 6시는 다시 밝다
 const night = (cells: Array<{ clear?: boolean; moonUp?: boolean }>) =>
@@ -112,12 +112,5 @@ describe("그 시각에 사람이 하는 일", () => {
   it("맑지만 추천 시간 밖이면 기다린다", () => {
     const other = night(Array.from({ length: 13 }, (_, index) => ({ clear: index >= 2 })))
     expect(poseAt(other, [6, 10], 3.5)).toBe("wait")
-  })
-})
-
-describe("서술어", () => {
-  it("받침에 따라 붙인다", () => {
-    expect(copula("새벽 5시")).toBe("새벽 5시예요")
-    expect(copula("자정")).toBe("자정이에요")
   })
 })

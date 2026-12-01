@@ -32,13 +32,6 @@ function subject(word: string): string {
   return `${word}${hasFinal ? "이" : "가"}`
 }
 
-/** "~예요"와 "~이에요" */
-export function copula(word: string): string {
-  const last = word.charCodeAt(word.length - 1)
-  const hasFinal = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0
-  return `${word}${hasFinal ? "이에요" : "예요"}`
-}
-
 const atHour = (hour: NightHour) => koreanHour(hourOf(hour.time))
 
 /** 달이 어두운 시간 안에서 지거나 뜨는 칸. 달이 지면 처음으로 달이 없는 칸, 뜨면 처음으로 달이 있는 칸이다 */

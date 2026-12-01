@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
-import { copula, poseAt, whyStory, type WhyPose, type WhyStory } from "@/lib/tonight/why-window"
+import { poseAt, whyStory, type WhyPose, type WhyStory } from "@/lib/tonight/why-window"
 import { hourOf, windowText } from "@/lib/tonight/time"
 import type { NightHour, NightPlace } from "@/lib/tonight/types"
 import { Sheet } from "./sheet"
@@ -245,7 +245,7 @@ export function WhyWindowSheet({ place, onClose }: { place: NightPlace; onClose:
   const cell = (index: number): CSSProperties => ({ left: `${(index / hours.length) * 100}%`, width: `calc(${100 / hours.length}% + 1px)` })
 
   return (
-    <Sheet title={`왜 ${copula(windowText(place.bestWindow))}?`} onClose={onClose}>
+    <Sheet title={`왜 ${windowText(place.bestWindow)}인가요?`} onClose={onClose}>
       <div className="ww">
         <div className="ww-sky">
           <canvas ref={canvasRef} aria-hidden="true" />
