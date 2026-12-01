@@ -29,6 +29,12 @@ export interface Settings {
   /** "별 보기 아주 좋아요"에 필요한 맑은 시간. API는 1~8을 받는다. */
   minClearHours: number
   redScreen: boolean
+  /**
+   * 장소 카드에 관측 점수를 숫자로 보일지. 점수는 같은 등급 안의 순서를 정하는 정책값이라(백엔드 `docs/SCORING.md`
+   * "시간별 점수와 추천 등급의 정책값") 기본으로는 등급만 보이고, 고급에서 켠 사람에게만 숫자를 보인다
+   * (`docs/decisions.md` 2026-12-02 "관측 점수는 기본 화면에서 뺀다").
+   */
+  showScore: boolean
   origin: OriginSetting
 }
 
@@ -63,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxTravelMinutes: 180,
   minClearHours: 3,
   redScreen: false,
+  showScore: false,
   origin: { kind: "gps" },
 }
 
@@ -113,6 +120,7 @@ export function parseSettings(raw: unknown): Settings {
     maxTravelMinutes: maxTravel ? maxTravel.value : DEFAULT_SETTINGS.maxTravelMinutes,
     minClearHours,
     redScreen: raw.redScreen === true,
+    showScore: raw.showScore === true,
     origin: parseOrigin(raw.origin),
   }
 }

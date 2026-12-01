@@ -64,6 +64,8 @@ interface PlaceViewProps {
   rank?: number | null
   /** 후기. 명소는 그 명소의 후기, 명소가 아닌 자리는 그 좌표 근처의 후기다. 북마크와 공유 아래의 카드와 사진·후기 탭에 쓴다 */
   reviews?: PlaceReviews
+  /** 장소 카드에 관측 점수를 숫자로 보일지. 설정의 고급에서 켠다 */
+  showScore?: boolean
 }
 
 /**
@@ -72,7 +74,7 @@ interface PlaceViewProps {
  * 고르므로, 두 줄은 각자 위의 제목("○○의 이번 주", "○요일 밤 후보")으로 구분한다.
  * 고른 밤의 값은 이 장소의 이번 주 응답에서 가져온다. 처음 고른 밤은 목록에서 받은 값을 그대로 쓴다.
  */
-export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenWhy, onOpenGuide, onDateChange, rank = null, reviews }: PlaceViewProps) {
+export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenWhy, onOpenGuide, onDateChange, rank = null, reviews, showScore = false }: PlaceViewProps) {
   const week = useWeek({ lat: place.latitude, lon: place.longitude }, criteria)
   const weekPlace = week.week?.places[0]
   const levels = useMemo(() => {
@@ -156,6 +158,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           photosTab={photosTab}
           tab={tab}
           onTabChange={setTab}
+          showScore={showScore}
         />
       ) : (
         <p className="calm">

@@ -47,6 +47,8 @@ interface NightCardProps {
   onOpenMoon?: () => void
   onOpenWhy?: (place: NightPlace) => void
   onOpenGuide?: () => void
+  /** 장소 카드에 관측 점수를 숫자로 보일지. 설정의 고급에서 켠다 */
+  showScore?: boolean
 }
 
 /**
@@ -65,6 +67,7 @@ export function NightCard({
   onOpenMoon,
   onOpenWhy,
   onOpenGuide,
+  showScore = false,
 }: NightCardProps) {
   const view = buildNightView(night)
   const name = nightName(night.date, tonightDate)
@@ -98,6 +101,7 @@ export function NightCard({
           onOpenMoon={onOpenMoon}
           onOpenWhy={onOpenWhy}
           onOpenGuide={onOpenGuide}
+          showScore={showScore}
         />
       ) : onOpenMoon || onOpenGuide ? (
         // 갈 곳이 없는 밤일수록 달 없는 밤이 언제인지가 궁금하다. 장소 카드가 없으니 안내 아래에 따로 둔다
