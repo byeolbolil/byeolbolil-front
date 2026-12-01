@@ -114,9 +114,9 @@ export function NicknameSheet({ current, welcome = false, onClose, onDone }: Nic
 /** 서버의 상태 코드로 사유를 고른다. message 문자열에는 조건을 걸지 않는다(백엔드 저장소 docs/API.md "오류를 구분하는 법") */
 function messageOf(error: unknown): string {
   const status = error instanceof AuthRejected ? error.status : (error as AxiosError).response?.status
-  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요."
+  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
   if (status === 401) return "로그인이 풀렸어요. 다시 로그인한 뒤에 바꿔 주세요."
   if (status === 409) return NICKNAME_TAKEN_TEXT
   if (status === 400) return "쓸 수 없는 닉네임이에요."
-  return "잠시 뒤에 다시 해 주세요."
+  return "잠시 뒤에 다시 시도해 주세요."
 }

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "별볼일",
     short_name: "별볼일",
-    description: "오늘 밤 별 보기 좋은 곳과 시간을 알려드려요",
+    description: "오늘 밤 별 보기 좋은 곳과 시간을 알려 드려요",
     lang: "ko",
     start_url: "/",
     scope: "/",

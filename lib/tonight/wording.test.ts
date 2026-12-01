@@ -35,8 +35,8 @@ describe("밤 패턴 문구", () => {
   it.each<[NightPattern, string]>([
     ["CLEAR_ALL_NIGHT", "밤새 맑아요"],
     ["CLEAR_EARLY", "초저녁이 가장 맑아요"],
-    ["CLEARS_LATE", "늦은 밤에 개요"],
-    ["CLEARS_AGAIN", "흐렸다가 다시 개요"],
+    ["CLEARS_LATE", "늦은 밤에 맑아져요"],
+    ["CLEARS_AGAIN", "흐렸다가 다시 맑아져요"],
     ["BRIEF_CLEAR", "잠깐 맑은 틈이 있어요"],
     ["CLOUDY_ALL_NIGHT", "밤새 흐려요"],
   ])("%s", (pattern, text) => {

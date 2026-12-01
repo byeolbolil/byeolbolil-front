@@ -3,6 +3,7 @@ import { makeHours, makePlace, recordedNight } from "./__fixtures__"
 import {
   buildNightView,
   cloudFact,
+  dewFact,
   emptyMessage,
   forecastCredits,
   levelReason,
@@ -125,7 +126,7 @@ describe("짧은 설명", () => {
     expect(windowCloudAverage(place)).toBe(0)
     expect(cloudFact(place)).toEqual({ title: "구름 거의 없음", detail: "밤새 맑아요" })
     expect(moonFact(place)).toEqual({ title: "달이 밝아요", detail: "희미한 별은 잘 안 보여요" })
-    expect(skyFact(place)).toEqual({ title: "은하수가 잘 보이는 하늘", detail: "달빛 때문에 오늘은 별이 줄어요" })
+    expect(skyFact(place)).toEqual({ title: "은하수가 잘 보이는 하늘", detail: "오늘은 달빛에 별이 덜 보여요" })
   })
 
   it("기록 응답: 밤새 흐린 곳은 추천 시간이 없다", () => {
@@ -148,11 +149,22 @@ describe("짧은 설명", () => {
     })
   })
 
-  it("아래쪽 불빛이 직접 보이는 곳은 그것을 먼저 말한다", () => {
+  it("아래쪽 불빛이 직접 보이는 곳은 그것을 먼저 말하고, 누르면 할 일을 알려 준다", () => {
     expect(skyFact(makePlace({ skyBrightness: 5.93, skyClass: "RURAL", notes: ["LIGHTS_IN_VIEW"] }))).toEqual({
       title: "은하수가 보이는 하늘",
       detail: "아래쪽 마을이나 도시의 불빛이 직접 보여요",
+      tip: "불빛이 보이는 쪽을 등지고 보세요.",
     })
+  })
+
+  it("달이 밝은 밤의 하늘 칸과 국내 순위를 말하는 하늘 칸에는 할 일이 없다", () => {
+    expect(skyFact(makePlace({ skyClass: "RURAL", notes: ["BRIGHT_MOON", "LIGHTS_IN_VIEW"] })).tip).toBeUndefined()
+    expect(skyFact(makePlace({ skyClass: "RURAL", skyRank: 12, notes: [] })).tip).toBeUndefined()
+  })
+
+  it("이슬 주의 칸은 습도를 적고, 누르면 할 일을 알려 준다", () => {
+    expect(dewFact(91)).toEqual({ title: "이슬 주의", detail: "습도 91%", tip: "렌즈와 안경에 이슬이 맺혀요. 닦을 천을 챙기세요." })
+    expect(dewFact(null).detail).toBe("습도가 높아요")
   })
 
   it("하늘 밝기 자료가 없는 곳", () => {

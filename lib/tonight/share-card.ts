@@ -17,7 +17,7 @@ import { levelText } from "./wording"
 export const SHARE_REVALIDATE_SECONDS = 3600
 
 export const SITE_NAME = "별볼일"
-export const SITE_DESCRIPTION = "오늘 밤 별 보기 좋은 곳과 시간을 알려드려요"
+export const SITE_DESCRIPTION = "오늘 밤 별 보기 좋은 곳과 시간을 알려 드려요"
 
 export interface ShareCard {
   /** 장소 이름. 모르면 null */

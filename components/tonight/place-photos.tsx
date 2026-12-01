@@ -35,8 +35,8 @@ const GRID_MAX = 9
  */
 export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, onOpenProfile, spotId, onEdit, onRemoved }: PlacePhotosProps) {
   const [removing, setRemoving] = useState<number | null>(null)
-  if (state.status === "loading") return <p className="calm place-photos-wait">사진과 후기를 받는 중이에요.</p>
-  if (state.status === "failed") return <p className="calm place-photos-wait">사진과 후기를 받지 못했어요.</p>
+  if (state.status === "loading") return <p className="calm place-photos-wait">사진과 후기를 불러오는 중이에요.</p>
+  if (state.status === "failed") return <p className="calm place-photos-wait">사진과 후기를 불러오지 못했어요.</p>
   const remove = async (report: SpotReport) => {
     if (removing !== null) return
     setRemoving(report.reportId)

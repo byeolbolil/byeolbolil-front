@@ -193,7 +193,7 @@ export function PlacedList({
       </ul>
       {state.hasNext || state.more === "failed" ? (
         <button type="button" className="btn ghost review-more" disabled={state.more === "loading"} onClick={onLoadMore}>
-          {state.more === "loading" ? "받는 중" : state.more === "failed" ? "받지 못했어요. 다시 받기" : "더 보기"}
+          {state.more === "loading" ? "불러오는 중" : state.more === "failed" ? "불러오지 못했어요. 다시 불러오기" : "더 보기"}
         </button>
       ) : null}
     </>
@@ -305,8 +305,8 @@ export function ReviewsScreen({
       <b>{text}</b>
     </div>
   )
-  const loading = <p className="calm">후기를 받는 중이에요.</p>
-  const failed = <p className="calm">후기를 받지 못했어요.</p>
+  const loading = <p className="calm">후기를 불러오는 중이에요.</p>
+  const failed = <p className="calm">후기를 불러오지 못했어요.</p>
 
   let body: ReactNode
   if (scope === "all") {

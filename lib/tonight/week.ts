@@ -251,7 +251,7 @@ export function bestNight(nights: readonly WeekNight[]): WeekNight | null {
 
 /** 주간 요약 한 줄. "금요일 밤이 가장 좋아요", "오늘 밤이 가장 좋아요", "이번 주는 별 보기 어려워요" */
 export function weekSummary(nights: readonly WeekNight[], tonight: string): string {
-  if (nights.length === 0) return "예보를 받지 못했어요"
+  if (nights.length === 0) return "예보를 불러오지 못했어요"
   const best = bestNight(nights)
   if (!best) return "이번 주는 별 보기 좋은 밤이 없어요"
   const good = nights.filter((night) => levelStars(night.level) >= 2).length

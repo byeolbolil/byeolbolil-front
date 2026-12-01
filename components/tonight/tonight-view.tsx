@@ -44,7 +44,7 @@ interface NightCardProps {
   selected: NightPlace | null
   onSelectDate: (date: string) => void
   extras?: (place: NightPlace) => CardExtras
-  /** 월령 달력과 촬영 안내. 장소 화면이 없는 밤에도 열 수 있어야 해서 여기에도 둔다 */
+  /** 달빛 달력과 촬영 안내. 장소 화면이 없는 밤에도 열 수 있어야 해서 여기에도 둔다 */
   onOpenMoon?: () => void
   onOpenWhy?: (place: NightPlace) => void
   onOpenGuide?: () => void
@@ -113,7 +113,7 @@ export function NightCard({
           {onOpenMoon ? (
             <button type="button" className="btn" onClick={onOpenMoon}>
               <MoonIcon />
-              월령 달력
+              달빛 달력
             </button>
           ) : null}
           {onOpenGuide ? (
@@ -125,7 +125,7 @@ export function NightCard({
         </div>
       ) : null}
       {runs.length > 1 ? (
-        <p className="calm small">맑은 시간이 여러 번 있어요: {runs.map((run) => windowText(run)).join(", ")}</p>
+        <p className="calm small">맑은 시간이 여러 번 있어요. {runs.map((run) => windowText(run)).join(", ")}</p>
       ) : null}
     </>
   )
@@ -254,10 +254,10 @@ export function NightCandidates({
           ) : null}
         </p>
       ) : null}
-      {missing > 0 ? <p className="calm small">{missing}곳은 예보를 받지 못해 빠졌어요.</p> : null}
+      {missing > 0 ? <p className="calm small">{missing}곳은 예보를 불러오지 못해 빠졌어요.</p> : null}
       {!hasOrigin && onOpenOrigin ? (
         <p className="calm small">
-          출발 위치를 정하면 이동 시간도 함께 볼 수 있어요.{" "}
+          출발 위치를 정하면 이동 시간도 함께 보여요.{" "}
           <button type="button" className="linkish" onClick={onOpenOrigin}>
             출발 위치 정하기
           </button>
@@ -308,7 +308,7 @@ function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDat
       <>
         <p className="calm">
           <b>{nightName(next.date, tonightDate)}</b>에는 {next.place.name}에서{" "}
-          {next.place.bestWindow ? `${windowText(next.place.bestWindow)}에 ` : ""}맑을 예정이에요.
+          {next.place.bestWindow ? `${windowText(next.place.bestWindow)}에 ` : ""}맑겠어요.
         </p>
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => onSelectDate(next.date)}>
@@ -318,7 +318,7 @@ function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDat
       </>
     )
   } else if (next.status === "none") {
-    body = <p className="calm">앞으로 며칠은 맑은 밤이 보이지 않아요.</p>
+    body = <p className="calm">앞으로 며칠은 맑은 밤이 없어요.</p>
   }
 
   if (compact) {

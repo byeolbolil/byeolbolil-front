@@ -44,7 +44,7 @@ export function FacilityList({ origin }: FacilityListProps) {
       {open && status === "ready" ? (
         <>
           <p className="calm small">
-            {origin ? "가까운 순서예요. " : ""}오늘 밤 날씨는 평가하지 않았어요. 가기 전에 운영 여부를 확인하세요.
+            {origin ? "가까운 순서예요. " : ""}오늘 밤 날씨는 따지지 않았어요. 가기 전에 운영 여부를 확인하세요.
           </p>
           <div className="rows">
             {shown.map((facility) => (

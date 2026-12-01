@@ -18,8 +18,7 @@ export function Header() {
   const handleLogout = async () => {
     await authApi.logout()
     toast({
-      title: "로그아웃 완료",
-      description: "정상적으로 로그아웃되었습니다.",
+      title: "로그아웃했어요",
       icon: <CheckCircle2 className="w-5 h-5 text-green-500" />,
     })
     router.push("/")

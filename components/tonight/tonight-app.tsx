@@ -303,7 +303,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     } else {
       toast({
         title: "탈퇴하지 못했어요",
-        description: "가입할 때 쓴 계정으로 다시 해 주세요.",
+        description: "가입할 때 쓴 계정으로 다시 시도해 주세요.",
         variant: "destructive",
       })
     }
@@ -901,7 +901,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         return true
       }
       setSavingKey(null)
-      toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+      toast({ title: "북마크하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
       return false
     }
   }
@@ -965,7 +965,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         toast(
           isConflict(error)
             ? { title: "이미 북마크한 곳이에요", description: after.name }
-            : { title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" },
+            : { title: "북마크하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" },
         )
       }
     }
@@ -1110,7 +1110,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         reloadNights()
         return true
       }
-      toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+      toast({ title: "북마크하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
       return false
     }
   }
@@ -1170,7 +1170,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const openSources = useCallback(() => showSheet("sources"), [showSheet])
   const openGuide = useCallback(() => showSheet("guide"), [showSheet])
   const openFirstGuide = useCallback(() => showSheet("firstGuide"), [showSheet])
-  // 월령 달력을 열 때 먼저 고를 밤. 목록 화면의 현상 안내에서 예보가 닿지 않는 밤을 누르면 그 날짜로 연다
+  // 달빛 달력을 열 때 먼저 고를 밤. 목록 화면의 현상 안내에서 예보가 닿지 않는 밤을 누르면 그 날짜로 연다
   const [moonDate, setMoonDate] = useState<string | null>(null)
   const openMoon = useCallback(() => {
     setMoonDate(null)
@@ -1379,7 +1379,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (addressPath === null || window.location.pathname === addressPath) return
     window.history.replaceState(window.history.state, "", `${addressPath}${window.location.search}${window.location.hash}`)
   }, [addressPath])
-  // 월령 달력의 시각은 지금 보는 장소에서 계산한다. 가볼 만한 곳이 없는 밤처럼 장소가 없으면 출발지(1km로 줄여서),
+  // 달빛 달력의 시각은 지금 보는 장소에서 계산한다. 가볼 만한 곳이 없는 밤처럼 장소가 없으면 출발지(1km로 줄여서),
   // 그것도 없으면 남한의 가운데쯤이다. 국내에서는 어디서 계산해도 그믐이 드는 날은 같고, 시각만 수십 분 안에서 달라진다
   const moonBasis = shownPlace
     ? { position: { lat: shownPlace.latitude, lon: shownPlace.longitude }, name: shownPlace.name }
@@ -1394,7 +1394,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   )
   const notice = tonightDate ? nextNotice(upcoming, tonightDate) : null
   const openEvent = (item: UpcomingEvent) => {
-    // 예보가 닿는 밤이면 그 밤의 후보를, 아니면 월령 달력의 그 날짜를 연다
+    // 예보가 닿는 밤이면 그 밤의 후보를, 아니면 달빛 달력의 그 날짜를 연다
     if (item.withinForecast && dates.includes(item.night)) openNight(item.night)
     else openMoonAt(item.night)
   }

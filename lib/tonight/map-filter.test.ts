@@ -7,7 +7,7 @@ import {
   EMPTY_FILTER,
   filterPlaces,
   gradeChip,
-  gradeShort,
+  rankShort,
   loadFilter,
   matchesFilter,
   parseFilter,
@@ -98,11 +98,17 @@ describe("걸러 보기", () => {
 })
 
 describe("이름", () => {
-  it("단계의 짧은 이름과 태그 이름", () => {
-    expect(gradeShort("DARKEST")).toBe("어두운 하늘 상위 20%")
-    expect(gradeShort("OTHER")).toBe("")
+  it("목록 줄은 단계의 경계가 아니라 장소의 실제 순위를 적는다", () => {
+    expect(rankShort({ skyGrade: "DARKEST", skyRank: 7 })).toBe("어두운 하늘 상위 7%")
+    expect(rankShort({ skyGrade: "DARKER", skyRank: 29 })).toBe("어두운 하늘 상위 29%")
+    expect(rankShort({ skyGrade: "OTHER", skyRank: 55 })).toBe("")
+    expect(rankShort({ skyGrade: "DARKER", skyRank: undefined })).toBe("")
+    expect(rankShort({ skyGrade: undefined, skyRank: 12 })).toBe("")
+  })
+
+  it("단계의 걸러 보기 이름과 태그 이름", () => {
     expect(gradeChip("DARKER")).toBe("상위 20~40%")
-    expect(gradeShort(undefined)).toBe("")
+    expect(tagNames(["SEA", "EASY_ACCESS"])).toEqual(["바다", "수도권 근처"])
     expect(tagNames(["SEA", "DATE"])).toEqual(["데이트", "바다"])
     expect(tagNames(undefined)).toEqual([])
   })

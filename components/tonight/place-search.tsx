@@ -88,7 +88,7 @@ export function PlaceSearch({ label, placeholder, onSelect, onSelectPoint, recen
 
   let note: string | null = null
   if (showRecent || point) note = null
-  else if (search.status === "error") note = "지금은 검색할 수 없어요. 잠시 뒤에 다시 해 주세요."
+  else if (search.status === "error") note = "지금은 검색할 수 없어요. 잠시 뒤에 다시 시도해 주세요."
   else if (search.status === "loading" && places.length === 0) note = "찾는 중이에요"
   else if (search.status === "done" && places.length === 0) note = `찾은 곳이 없어요.${emptyHint ? ` ${emptyHint}` : ""}`
 

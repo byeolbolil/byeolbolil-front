@@ -24,7 +24,7 @@ export function ForecastCredit({ places }: { places: readonly NightPlace[] }) {
           <a href={SOURCE_URL[credit.source]} target="_blank" rel="noopener noreferrer">
             {forecastSourceName(credit.source)}
           </a>
-          {credit.issuedAt ? ` (${issuedAtText(credit.issuedAt)} 생성)` : ""}
+          {credit.issuedAt ? ` (${issuedAtText(credit.issuedAt)} 발표)` : ""}
         </span>
       ))}
       , CC BY 4.0

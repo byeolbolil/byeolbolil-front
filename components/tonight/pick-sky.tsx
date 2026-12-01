@@ -26,7 +26,7 @@ export function PickSky({ state }: { state: SkyAtState | null }) {
         {skyClass ? `${skyHint(skyClass)}. ` : ""}
         {skyBrightnessText(skyBrightness)}
       </p>
-      {litSurroundings ? <p className="warn">둘레에 가로등이나 건물 불빛이 많은 곳이에요</p> : null}
+      {litSurroundings ? <p className="warn">주변에 가로등이나 건물 불빛이 많은 곳이에요</p> : null}
     </div>
   )
 }

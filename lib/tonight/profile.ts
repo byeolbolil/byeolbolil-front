@@ -7,7 +7,7 @@ import type { SpotReport } from "./reports"
 export type MoonStage = "NEW" | "CRESCENT" | "HALF" | "GIBBOUS" | "FULL"
 
 /**
- * 단계마다 그리는 모양. 월령 달력과 같은 방식(`moonLitPath`)으로 밝은 면의 비율만 정한다.
+ * 단계마다 그리는 모양. 달빛 달력과 같은 방식(`moonLitPath`)으로 밝은 면의 비율만 정한다.
  * 비율은 단계가 한눈에 갈리도록 고른 그림의 값이고 천문 값이 아니다.
  */
 export const MOON_SHAPES: Record<MoonStage, { fraction: number }> = {

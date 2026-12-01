@@ -617,6 +617,21 @@
       background: var(--night-3);
     }
   }
+  /* 누르면 할 일 한 줄이 펼쳐지는 칸(이슬, 아래쪽 불빛). 꺾쇠가 아래를 보고, 펼치면 위를 본다. 펼친 칸은 한 줄을 다 쓴다 */
+  .quick li.tap.more b svg {
+    transform: none;
+  }
+  .quick li.tap.more[data-open="true"] {
+    grid-column: 1 / -1;
+  }
+  .quick li.tap.more[data-open="true"] b svg {
+    transform: rotate(180deg);
+  }
+  .quick .fact-tip {
+    flex-basis: 100%;
+    margin-top: 4px;
+    color: var(--ink-2);
+  }
   /* 칸 제목 줄 오른쪽 끝의 작은 링크 버튼 */
   .sec-title h2 {
     min-width: 0;
@@ -3662,7 +3677,7 @@
   color: var(--ink-3);
 }
 
-/* 월령 달력 시트. 칸마다 달 모양과, 달 없이 어두운 때를 푸른빛으로 칠한 띠 */
+/* 달빛 달력 시트. 칸마다 달 모양과, 달 없이 어두운 때를 푸른빛으로 칠한 띠 */
 .bb .moon-cal {
   display: flex;
   flex-direction: column;

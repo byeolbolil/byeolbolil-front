@@ -198,26 +198,26 @@ export function MapPanel({
           "아직 지도에 남은 후기가 없어요"
         )
       ) : reportMap.status === "failed" ? (
-        "후기를 받지 못했어요"
+        "후기를 불러오지 못했어요"
       ) : (
-        "후기를 받는 중이에요"
+        "후기를 불러오는 중이에요"
       )
     ) : layer === "cloud" ? (
       <>
         {cloudFrame
           ? `${nightLabel}의 구름이에요. 하얗게 덮인 곳이 구름이고, 재생을 누르면 밤사이 움직임이 보여요`
           : clouds.status === "loading"
-            ? "구름 예보를 받는 중이에요"
+            ? "구름 예보를 불러오는 중이에요"
             : clouds.status === "error"
-              ? "구름 예보를 받지 못했어요. 표식의 색으로만 보여드려요"
-              : "이 시각의 구름 예보가 없어요. 표식의 색으로만 보여드려요"}
+              ? "구름 예보를 불러오지 못했어요. 표식의 색으로만 보여 드려요"
+              : "이 시각의 구름 예보가 없어요. 표식의 색으로만 보여 드려요"}
         <div className="ramp cloud" />
         <div className="rl">
           <span>구름 0%</span>
           <span>100%</span>
         </div>
         <div className="credit">
-          표식의 색은 그 장소의 구름량이에요. 구름 그림은 약 40km 간격의 예보를 이은 것이라 큰 흐름만 보여줘요
+          표식의 색은 그 장소의 구름량이에요. 구름 그림은 약 40km 간격의 예보를 이은 것이라 큰 흐름만 보여 줘요
           {cloudFrame ? " · 구름 예보: Open-Meteo (ECMWF IFS), CC BY 4.0" : ""}
         </div>
       </>

@@ -133,7 +133,7 @@ describe("은하수 줄", () => {
   })
 
   it("뜨지 않는 철에는 다시 보이는 밤을 적는다", () => {
-    expect(milkyWayFact({ skyBrightness: 1 }, "2027-02-08")).toEqual({ title: "은하수는 안 떠요", detail: "2월 8일 밤부터 다시 보여요" })
+    expect(milkyWayFact({ skyBrightness: 1 }, "2027-02-08")).toEqual({ title: "은하수 철이 아니에요", detail: "2월 8일 밤부터 다시 떠요" })
     expect(milkyWayFact({}, null)?.detail).toBe("이 철에는 밤에 뜨지 않아요")
   })
 
@@ -144,14 +144,14 @@ describe("은하수 줄", () => {
 })
 
 describe("현상 줄", () => {
-  it("유성우는 복사점이 뜨는 때와 달이 지는 때를 적는다", () => {
+  it("유성우는 유성이 나오는 쪽이 뜨는 때와 달이 지는 때를 적는다", () => {
     expect(eventFact(GEMINIDS)).toEqual({
       title: "쌍둥이자리 유성우",
-      detail: "복사점 저녁 7시 32분부터, 달 지는 밤 9시 52분부터 더 잘 보여요",
+      detail: "저녁 7시 32분부터 떠요, 달 지는 밤 9시 52분부터 더 잘 보여요",
     })
-    expect(eventFact({ ...GEMINIDS, moonless: GEMINIDS.visible }).detail).toBe("복사점 저녁 7시 32분부터")
-    expect(eventFact({ ...GEMINIDS, moonless: [] }).detail).toBe("복사점 저녁 7시 32분부터, 달과 함께")
-    expect(eventFact({ ...GEMINIDS, visible: [], moonless: [] }).detail).toBe("여기서는 복사점이 낮게 머물러요")
+    expect(eventFact({ ...GEMINIDS, moonless: GEMINIDS.visible }).detail).toBe("저녁 7시 32분부터 떠요")
+    expect(eventFact({ ...GEMINIDS, moonless: [] }).detail).toBe("저녁 7시 32분부터 떠요, 달과 함께")
+    expect(eventFact({ ...GEMINIDS, visible: [], moonless: [] }).detail).toBe("여기서는 유성이 나오는 쪽이 낮아요")
   })
 
   it("월식은 달이 떠 있는 동안을 적는다", () => {

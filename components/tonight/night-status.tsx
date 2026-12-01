@@ -117,7 +117,7 @@ export function NightSkeleton() {
         <span>
           오늘 밤 하늘을 살펴보는 중이에요.
           <br />
-          처음에는 몇 초 걸릴 수 있어요.
+          처음에는 몇 초 걸려요.
         </span>
       </div>
       <div className="tonight-body" aria-hidden="true">

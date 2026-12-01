@@ -36,28 +36,26 @@ const GRADE_CHIP: Record<SkyGrade, string> = {
   OTHER: "그 밖",
 }
 
-/** 목록 줄. 그 밖의 곳은 적을 것이 없어서 비운다 */
-const GRADE_SHORT: Record<SkyGrade, string> = {
-  DARKEST: "어두운 하늘 상위 20%",
-  DARKER: "어두운 하늘 상위 40%",
-  OTHER: "",
-}
-
 const TAG_NAME: Record<SpotTag, string> = {
   DATE: "데이트",
   PHOTO: "사진 명소",
   NIGHT_VIEW: "야경",
   CAMPING: "캠핑장",
   SEA: "바다",
-  EASY_ACCESS: "수도권 가까움",
+  EASY_ACCESS: "수도권 근처",
 }
 
 export function gradeName(grade: SkyGrade): string {
   return GRADE_NAME[grade]
 }
 
-export function gradeShort(grade: SkyGrade | undefined): string {
-  return grade ? GRADE_SHORT[grade] : ""
+/**
+ * 목록 줄의 국내 순위. 단계의 경계(20%, 40%)가 아니라 장소의 실제 순위를 적어서 장소 카드의 "국내 상위 N%의 어두운
+ * 하늘이에요"와 같은 숫자가 나온다. 상위 40% 밖이거나 순위가 없으면 적을 것이 없어서 비운다
+ */
+export function rankShort(place: Pick<NightPlace, "skyGrade" | "skyRank">): string {
+  if (place.skyGrade !== "DARKEST" && place.skyGrade !== "DARKER") return ""
+  return place.skyRank === undefined ? "" : `어두운 하늘 상위 ${place.skyRank}%`
 }
 
 export function gradeChip(grade: SkyGrade): string {

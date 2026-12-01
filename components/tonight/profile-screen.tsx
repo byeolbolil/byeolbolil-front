@@ -108,11 +108,11 @@ export function ProfileScreen({ memberId, tonight, opening = null, onOpenSpot, o
         </header>
         <div className="reviews-body">
           {state.status === "loading" ? (
-            <p className="calm">프로필을 받는 중이에요.</p>
+            <p className="calm">프로필을 불러오는 중이에요.</p>
           ) : state.status === "notFound" ? (
             <p className="calm">이 프로필은 볼 수 없어요.</p>
           ) : state.status === "failed" ? (
-            <p className="calm">프로필을 받지 못했어요.</p>
+            <p className="calm">프로필을 불러오지 못했어요.</p>
           ) : (
             <>
               <ul className="review-list">
@@ -129,7 +129,7 @@ export function ProfileScreen({ memberId, tonight, opening = null, onOpenSpot, o
               </ul>
               {state.profile.hasNext ? (
                 <button type="button" className="btn ghost profile-more" disabled={state.loadingMore} onClick={state.more}>
-                  {state.loadingMore ? "받는 중" : state.moreFailed ? "받지 못했어요. 다시 받기" : "더 보기"}
+                  {state.loadingMore ? "불러오는 중" : state.moreFailed ? "불러오지 못했어요. 다시 불러오기" : "더 보기"}
                 </button>
               ) : null}
             </>
