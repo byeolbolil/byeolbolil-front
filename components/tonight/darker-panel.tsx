@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { darkerDistanceText, darkerName, darkerSiteText, roadviewUrl, routeUrl } from "@/lib/tonight/darker"
+import { DARKER_RADII, darkerDistanceText, darkerName, darkerSiteText, roadviewUrl, routeUrl } from "@/lib/tonight/darker"
 import { joinParts } from "@/lib/tonight/place"
 import { skyName, skyRankText } from "@/lib/tonight/sky"
 import type { DarkerState } from "@/lib/tonight/use-darker"
@@ -11,6 +11,9 @@ interface DarkerPanelProps {
   state: DarkerState
   /** 기준 자리의 이름 */
   originName: string
+  /** 찾는 범위(km) */
+  radiusKm: number
+  onRadius: (radiusKm: number) => void
   /** 고른 곳이 몇 번째인지. 고르지 않았으면 null */
   selected: number | null
   onSelect: (index: number) => void
@@ -25,7 +28,7 @@ interface DarkerPanelProps {
  * 지도의 더 어두운 곳 찾기 모드에서 지도 위에 얹는 카드. 기준 자리보다 어두운 곳을 가까운 순서로 놓고, 아래로 갈수록 멀고 어둡다.
  * 줄의 번호는 지도의 표식과 같다. 줄을 누르면 지도가 그 자리로 가고, 그 줄에 로드뷰와 길찾기, 이번 주 보기가 펼쳐진다.
  */
-export function DarkerPanel({ state, originName, selected, onSelect, onRetry, onClose, actions }: DarkerPanelProps) {
+export function DarkerPanel({ state, originName, radiusKm, onRadius, selected, onSelect, onRetry, onClose, actions }: DarkerPanelProps) {
   return (
     <div className="peek pickcard finder" role="region" aria-label="더 어두운 곳">
       <div className="nm">
@@ -33,6 +36,13 @@ export function DarkerPanel({ state, originName, selected, onSelect, onRetry, on
         더 어두운 곳
       </div>
       <div className="sb">{originName}에서 가까운 순서</div>
+      <div className="darker-radius" role="group" aria-label="찾는 범위">
+        {DARKER_RADII.map((km) => (
+          <button key={km} type="button" aria-pressed={km === radiusKm} onClick={() => onRadius(km)}>
+            {km}km
+          </button>
+        ))}
+      </div>
       {state.status === "loading" ? (
         <p className="calm small" role="status">
           더 어두운 곳을 찾는 중이에요
@@ -45,7 +55,7 @@ export function DarkerPanel({ state, originName, selected, onSelect, onRetry, on
           </button>
         </div>
       ) : state.places.length === 0 ? (
-        <p className="calm small">차로 2시간 안에는 여기보다 뚜렷하게 어두운 곳이 없어요.</p>
+        <p className="calm small">{radiusKm}km 안에는 여기보다 뚜렷하게 어두운 곳이 없어요.</p>
       ) : (
         <>
           <ol className="darker-list">

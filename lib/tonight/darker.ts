@@ -11,6 +11,11 @@ import type { SkyClass } from "./types"
 
 const BASE_PATH = "/api/v1/recommendations"
 
+/** 찾기 모드에서 고를 수 있는 범위(km, 직선거리). 서버는 10~200을 받는다 */
+export const DARKER_RADII = [30, 50, 100, 200] as const
+/** 처음 찾을 때의 범위. 서버의 기본값과 같다 */
+export const DEFAULT_DARKER_RADIUS = 100
+
 export interface DarkerPlace extends Coordinates {
   /** 기준 좌표에서의 직선거리(km) */
   distanceKm: number
@@ -44,8 +49,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 
-export function darkerUrl(position: Coordinates): string {
-  return `${BASE_PATH}/darker?lat=${position.lat.toFixed(5)}&lon=${position.lon.toFixed(5)}`
+export function darkerUrl(position: Coordinates, radiusKm: number = DEFAULT_DARKER_RADIUS): string {
+  return `${BASE_PATH}/darker?lat=${position.lat.toFixed(5)}&lon=${position.lon.toFixed(5)}&radiusKm=${radiusKm}`
 }
 
 /** 공통 응답 봉투에서 찾은 곳을 꺼낸다. 좌표나 거리가 없는 항목은 버린다 */
@@ -74,10 +79,10 @@ export function unwrapDarker(body: unknown): DarkerPlace[] {
 }
 
 /** 한 좌표보다 어두운 가까운 곳을 받는다. 예보를 보지 않는 가벼운 요청이다 */
-export async function fetchDarker(position: Coordinates, signal?: AbortSignal): Promise<DarkerPlace[]> {
+export async function fetchDarker(position: Coordinates, radiusKm: number, signal?: AbortSignal): Promise<DarkerPlace[]> {
   let response: Response
   try {
-    response = await fetch(darkerUrl(position), { headers: { Accept: "application/json" }, signal, cache: "no-store" })
+    response = await fetch(darkerUrl(position, radiusKm), { headers: { Accept: "application/json" }, signal, cache: "no-store" })
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error
     throw new DarkerError(0, "서버에 연결하지 못했습니다.")

@@ -17,7 +17,8 @@ const place = {
 
 describe("더 어두운 가까운 곳", () => {
   it("좌표를 소수 다섯째 자리까지 보낸다", () => {
-    expect(darkerUrl({ lat: 37.5665, lon: 126.978 })).toBe("/api/v1/recommendations/darker?lat=37.56650&lon=126.97800")
+    expect(darkerUrl({ lat: 37.5665, lon: 126.978 })).toBe("/api/v1/recommendations/darker?lat=37.56650&lon=126.97800&radiusKm=100")
+    expect(darkerUrl({ lat: 37.5665, lon: 126.978 }, 30)).toBe("/api/v1/recommendations/darker?lat=37.56650&lon=126.97800&radiusKm=30")
   })
 
   it("찾은 곳을 순서대로 받는다", () => {
