@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { MediaFailed, mediaApi } from "@/lib/api/media"
 import { FLAG_REASONS, gearDetail, shotText, type FlagReason } from "@/lib/tonight/media"
 import type { GalleryItem } from "@/lib/tonight/photo-summary"
 import { reportDateText, reportWhenText } from "@/lib/tonight/reports"
 import { ArrowIcon } from "./icons"
 import { Sheet } from "./sheet"
+import { usePhotoZoom } from "./use-photo-zoom"
 import { useSwipe } from "./use-swipe"
 
 interface MediaSheetProps {
@@ -30,6 +31,7 @@ interface MediaSheetProps {
  * 후기 하나의 것만 넘길 수도, 장소의 사진 격자처럼 여러 후기의 사진을 이어 넘길 수도 있다. 글과 닉네임은 지금 칸의 후기 것이다.
  * 여럿이면 휴대폰에서는 좌우로 끌어, PC에서는 양옆 화살표나 키보드의 ←, →로 넘긴다. 처음과 끝에서는 멈춘다.
  * 이웃한 사진은 미리 받아 두고, 영상은 넘어가면 멈춘다.
+ * 사진은 더 확대해 볼 수 있다(`usePhotoZoom`). 확대한 동안은 끌어도 넘어가지 않고 사진 안에서 움직이며, 넘어가면 1배로 돌아간다.
  */
 export function MediaSheet({
   items,
@@ -55,13 +57,45 @@ export function MediaSheet({
   goRef.current = go
   const atRef = useRef(at)
   atRef.current = at
-  const { offset, handlers } = useSwipe(count, at, go)
-  // 키보드의 ←, →로도 넘긴다. 글을 쓰는 칸이나 영상 위에서는 그쪽의 키로 둔다
+  const current = items[at]
+  const isPhoto = current?.report.media[current.mediaIndex]?.kind === "PHOTO"
+  const zoom = usePhotoZoom(isPhoto, current ? `${current.report.reportId}/${current.mediaIndex}` : null)
+  const zoomKeyRef = useRef(zoom.key)
+  zoomKeyRef.current = zoom.key
+  const { offset, handlers: swipe } = useSwipe(count, at, go, zoom.zoomed || zoom.gesture === "pinch")
+  // 확대가 먼저 손가락을 본다. 둘째 손가락이 닿으면 넘기기는 스스로 멈추고, 확대한 동안은 넘기기가 시작하지 않는다
+  const handlers = {
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      zoom.handlers.onPointerDown(event)
+      swipe.onPointerDown(event)
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+      zoom.handlers.onPointerMove(event)
+      swipe.onPointerMove(event)
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>) => {
+      zoom.handlers.onPointerUp(event)
+      swipe.onPointerUp(event)
+    },
+    onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => {
+      zoom.handlers.onPointerCancel(event)
+      swipe.onPointerCancel(event)
+    },
+  }
+  // 키보드의 ←, →로도 넘기고, +, -, 0으로 확대하고 되돌린다. 글을 쓰는 칸이나 영상 위에서는 그쪽의 키로 둔다
   useEffect(() => {
+    const ZOOM_KEYS: Record<string, "in" | "out" | "reset"> = { "+": "in", "=": "in", "-": "out", _: "out", "0": "reset" }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      const zoomKey = ZOOM_KEYS[event.key]
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && !zoomKey) return
       const target = event.target as HTMLElement | null
       if (target?.closest?.("input, textarea, select, video, [contenteditable='true']")) return
+      if (zoomKey) {
+        // ctrl, cmd와 함께 누르면 브라우저의 페이지 확대다
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        if (zoomKeyRef.current(zoomKey)) event.preventDefault()
+        return
+      }
       event.preventDefault()
       goRef.current(atRef.current + (event.key === "ArrowRight" ? 1 : -1))
     }
@@ -100,6 +134,9 @@ export function MediaSheet({
           aria-roledescription="슬라이드"
           aria-label={count > 1 ? `${at + 1} / ${count}` : undefined}
           data-dragging={offset !== null ? "true" : undefined}
+          data-zoom={isPhoto ? (zoom.zoomed ? "in" : "out") : undefined}
+          data-gesture={zoom.gesture ?? undefined}
+          ref={zoom.stageRef}
           {...handlers}
         >
           <div className="media-track" style={{ transform: `translateX(calc(${-at * 100}% + ${offset ?? 0}px))` }}>
@@ -119,6 +156,12 @@ export function MediaSheet({
                     alt={i === at ? `${slide.report.nickname}님이 ${reportDateText(slide.report.nightDate, tonight)} 찍은 사진` : ""}
                     loading={Math.abs(i - at) <= 1 ? "eager" : "lazy"}
                     draggable={false}
+                    data-animate={i === at && zoom.animate ? "true" : undefined}
+                    style={
+                      i === at && zoom.zoomed
+                        ? { transform: `translate3d(${zoom.view.x}px, ${zoom.view.y}px, 0) scale(${zoom.view.scale})` }
+                        : undefined
+                    }
                   />
                 )}
               </div>
