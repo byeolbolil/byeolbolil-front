@@ -11,6 +11,8 @@ import { isUnsavedCustom, joinParts, nearbyCustomBookmark, placeKey, samePositio
 import { ORIGIN_NAME_MAX, originLabel, resolveOrigin, roundCoordinate, toNightQuery, type Coordinates } from "@/lib/tonight/settings"
 import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
 import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
+import { bellOn } from "@/lib/tonight/place-alerts"
+import { usePlaceAlerts } from "@/lib/tonight/use-place-alerts"
 import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
@@ -31,6 +33,7 @@ import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPla
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
 import {
+  BellIcon,
   BookmarkIcon,
   CalendarIcon,
   CameraIcon,
@@ -371,6 +374,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const myPlaces = mine.status === "ready" ? (mine.week?.places ?? []) : []
   /** 고른 위치에서 50m 안에 이미 북마크한 직접 고른 위치. 백엔드가 같은 기준으로 두 번째 저장을 막는다 */
   const savedNear = (position: Coordinates): WeekPlace | null => nearbyCustomBookmark(myPlaces, position)
+  /** 북마크한 곳마다 좋은 밤 알림을 받는지. 북마크를 더하거나 빼면 다시 받는다 */
+  const placeAlerts = usePlaceAlerts(isAuthenticated, String(myRevision))
+  /** 종을 눌러 바꾸는 중인 장소의 키 */
+  const [bellKey, setBellKey] = useState<string | null>(null)
 
   const tonightDate = knownTonight ?? (selectedDate === null && data ? data.date : null)
   useEffect(() => {
@@ -846,10 +853,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
    * 추천 명소를 내 장소로 저장하거나, 저장해 둔 곳을 뺀다. 저장하면 다음 추천부터 내 장소로 나오고
    * 내 장소 탭에서 이번 주를 한꺼번에 볼 수 있다.
    */
-  const toggleSaved = async (place: NightPlace) => {
+  const toggleSaved = async (place: NightPlace): Promise<boolean> => {
     if (!isAuthenticated) {
       if (place.spotId !== undefined) askLogin({ kind: "saveSpot", spotId: place.spotId, name: place.name })
-      return
+      return false
     }
     setSavingKey(placeKey(place))
     try {
@@ -874,15 +881,48 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         toast({ title: "북마크했어요", description: place.name })
       }
       reloadNights()
+      return true
     } catch (error) {
       if (isConflict(error)) {
         // 다른 기기에서 저장했거나 두 번 눌렀다. 이미 저장된 것이니 오류로 띄우지 않고 목록을 다시 받는다
         toast({ title: "이미 북마크한 곳이에요", description: place.name })
         reloadNights()
-        return
+        return true
       }
       setSavingKey(null)
       toast({ title: "저장하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+      return false
+    }
+  }
+  /**
+   * 장소 카드의 종. 북마크한 곳이면 그곳의 알림만 켜고 끄고, 북마크하지 않은 곳이면 북마크한다(북마크하면 알림이 켜진 채로
+   * 시작한다). 계정 알림이 꺼져 있으면 이어서 켠다. 켜지 못하면 그 사정을 보여 주는 설정 시트를 연다.
+   */
+  const pressBell = async (place: NightPlace) => {
+    const accountOn = alerts.phase === "on"
+    const turnAccountOn = async () => {
+      const on = await alerts.enable()
+      if (!on) showSheet("settings")
+      return on
+    }
+    setBellKey(placeKey(place))
+    try {
+      if (place.type !== "BOOKMARK") {
+        if ((await toggleSaved(place)) && !accountOn) await turnAccountOn()
+        return
+      }
+      const placeOn = placeAlerts.alerts.find((alert) => alert.id === place.id)?.enabled ?? true
+      if (!accountOn) {
+        if (!placeOn) await placeAlerts.change(place.id, true)
+        if (await turnAccountOn()) toast({ title: "좋은 밤에 알려 드릴게요", description: place.name })
+        return
+      }
+      await placeAlerts.change(place.id, !placeOn)
+      toast({ title: placeOn ? "이곳은 알리지 않을게요" : "좋은 밤에 알려 드릴게요", description: place.name })
+    } catch {
+      toast({ title: "알림을 바꾸지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+    } finally {
+      setBellKey(null)
     }
   }
   /** 북마크를 뺀 곳을 지도에 남기고, 다른 밤에도 그릴 수 있게 그곳의 이번 주를 받아 둔다 */
@@ -1142,9 +1182,26 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     const busy = savingKey === placeKey(place)
     // 북마크를 뺀 직접 고른 위치도 버튼을 남겨, 잘못 뺐으면 그 자리에서 다시 북마크한다
     const canSave = saved || place.spotId !== undefined || isUnsavedCustom(place)
+    const ringing = place.type === "BOOKMARK" && bellOn(alerts.phase === "on", placeAlerts.alerts, place.id)
+    // 종은 로그인했을 때만 둔다. 50m 안의 다른 북마크로 열리는 자리에는 그 북마크를 열어 거기서 바꾼다
+    const bell =
+      isAuthenticated && canSave && !existing ? (
+        <button
+          type="button"
+          className="bell-pill"
+          aria-pressed={ringing}
+          aria-label={ringing ? "좋은 밤 알림 켜짐. 누르면 이곳 알림을 꺼요" : "좋은 밤 알림"}
+          disabled={busy || bellKey === placeKey(place) || alerts.busy}
+          onClick={() => void pressBell(place)}
+        >
+          <BellIcon filled={ringing} />
+        </button>
+      ) : null
     return {
       // 저장 버튼은 하나만 둔다. 사진 바로 아래라 스크롤하지 않고 누를 수 있고 사진을 가리지 않는다
       save: canSave ? (
+        <div className="card-actions">
+        {bell}
         <button
           type="button"
           className="save-pill"
@@ -1156,6 +1213,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           <BookmarkIcon filled={saved} />
           {busy ? (saved ? "빼는 중" : "북마크하는 중") : "북마크"}
         </button>
+        </div>
       ) : null,
     }
   }
@@ -1673,6 +1731,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             if (isAuthenticated && alerts.phase === "on") void alerts.disable()
           }}
           onAlertLevel={(level) => void alerts.changeLevel(level)}
+          placeAlerts={placeAlerts.alerts}
+          onPlaceAlert={(bookmarkId, enabled) =>
+            void placeAlerts.change(bookmarkId, enabled).catch(() =>
+              toast({ title: "알림을 바꾸지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" }),
+            )
+          }
           onOpenOrigin={openOrigin}
           onOpenSources={openSources}
           onOpenFirstGuide={openFirstGuide}

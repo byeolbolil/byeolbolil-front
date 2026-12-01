@@ -674,7 +674,7 @@ function fakeCustomPlace({ spot, bookmarks, conflictWithin = null, hideFromMine 
     "access-control-allow-origin": BASE,
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "authorization, content-type",
-    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   }
   const ok = (route, data) =>
     route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
@@ -725,9 +725,17 @@ function fakeCustomPlace({ spot, bookmarks, conflictWithin = null, hideFromMine 
         if (near) {
           return route.fulfill({ status: 409, contentType: "application/json", headers: cors, body: JSON.stringify({ success: false, status: 409, message: "이미 해당 명소는 북마크 되어있습니다." }) })
         }
-        const saved = { bookmarkId: 501 + bookmarks.length, type: body.type, spotId: null, name: body.name, address: body.address, latitude: body.latitude, longitude: body.longitude, memo: null }
+        const saved = { bookmarkId: 501 + bookmarks.length, type: body.type, spotId: null, name: body.name, address: body.address, latitude: body.latitude, longitude: body.longitude, memo: null, alertEnabled: true }
         bookmarks.push(saved)
         return ok(route, saved)
+      }
+      // 그곳의 좋은 밤 알림을 켜고 끈다(PUT /api/v1/bookmarks/{id}/alert)
+      const alert = request.method() === "PUT" && new URL(request.url()).pathname.match(/\/bookmarks\/(\d+)\/alert$/)
+      if (alert) {
+        const bookmark = bookmarks.find((item) => item.bookmarkId === Number(alert[1]))
+        if (!bookmark) return route.fulfill({ status: 404, contentType: "application/json", headers: cors, body: JSON.stringify({ success: false, status: 404, message: "해당 ID의 북마크 데이터를 찾을 수 없습니다." }) })
+        bookmark.alertEnabled = request.postDataJSON().enabled
+        return ok(route, bookmark)
       }
       return ok(route, bookmarks)
     })
@@ -4997,6 +5005,57 @@ scenarios["장소 화면에 그 밤 몇 번째로 좋은 곳인지 적는다"] =
   await page.waitForFunction(() => document.querySelector(".bb .place-view .place-why")?.textContent?.startsWith("내일 밤"), null, { timeout: 15_000 }).catch(() => {})
   const tomorrow = (await why.innerText().catch(() => "")).trim()
   check(/^내일 밤 (별 보기 가장 좋은 곳|후보 가운데 1번째)$/.test(tomorrow) || (await why.count()) === 0, `내일 밤의 후보로 바꾸면 내일 밤으로 적는다 (${tomorrow})`)
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
+}
+
+/**
+ * 북마크한 곳마다 좋은 밤 알림을 켜고 끈다. 계정 알림이 꺼진 채로 장소 카드의 종을 누르면 계정 알림까지 켜지고 종이 켜진다.
+ * 다시 누르면 그곳만 꺼지고 계정 알림은 켜진 채다. 설정의 "알림 받을 곳"에도 같은 값이 보이고, 거기서 켜면 카드의 종도 켜진다.
+ */
+scenarios["북마크한 곳마다 알림을 켜고 끈다"] = async (browser, kind) => {
+  const spot = { name: "정천면망향의광장", address: "전북특별자치도 진안군 정천면 모정리", lat: 36.4336, lon: 126.356 }
+  const bookmarks = [
+    { bookmarkId: 501, type: "CUSTOM", spotId: null, name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon, memo: null, alertEnabled: true },
+  ]
+  const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+  const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+  const { context, page, errors } = await open(browser, kind, {
+    setup: async (context) => {
+      await members.setup(context)
+      await alerts.setup(context)
+      await fakeCustomPlace({ spot, bookmarks }).setup(context)
+    },
+  })
+  await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+  const row = page.locator(".bb .row:visible", { hasText: spot.name }).first()
+  await row.waitFor({ timeout: 15_000 })
+  await row.click()
+  await waitHero(page, spot.name)
+  const bell = page.locator(".bb .bell-pill:visible").first()
+  await bell.waitFor({ timeout: 10_000 })
+  check((await bell.getAttribute("aria-pressed")) === "false", "계정 알림이 꺼져 있으면 종이 꺼져 보인다")
+
+  await bell.click()
+  await page.waitForFunction(() => document.querySelector('.bb .bell-pill[aria-pressed="true"]'), null, { timeout: 10_000 }).catch(() => {})
+  check(alerts.server.settings.enabled === true && alerts.server.registers.length === 1, "종을 누르면 이 기기를 구독하고 계정 알림을 켠다")
+  check((await bell.getAttribute("aria-pressed")) === "true", "계정 알림이 켜지면 그곳의 종이 켜진다")
+
+  await bell.click()
+  await page.waitForFunction(() => document.querySelector('.bb .bell-pill[aria-pressed="false"]'), null, { timeout: 10_000 }).catch(() => {})
+  check(bookmarks[0].alertEnabled === false, "다시 누르면 그곳의 알림을 서버에서 끈다")
+  check(alerts.server.settings.enabled === true, "그곳만 끄고 계정 알림은 켜 둔다")
+
+  const sheet = await openSettings(page)
+  const places = sheet.getByRole("group", { name: "알림 받을 곳" })
+  const choice = places.getByRole("button", { name: spot.name })
+  check((await choice.getAttribute("aria-pressed").catch(() => null)) === "false", "설정의 알림 받을 곳에도 꺼진 곳으로 보인다")
+  await choice.click()
+  await settle(page, 600)
+  check(bookmarks[0].alertEnabled === true, "설정에서 다시 켜면 서버에서도 켠다")
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 5_000 }).catch(() => {})
+  check((await bell.getAttribute("aria-pressed")) === "true", "설정에서 켠 것이 장소 카드의 종에도 보인다")
   check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
   await context.close()
 }

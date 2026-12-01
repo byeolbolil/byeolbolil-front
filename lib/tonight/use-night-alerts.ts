@@ -16,7 +16,8 @@ export interface NightAlerts {
   minLevel: AlertLevel
   busy: boolean
   notice: AlertNotice | null
-  enable: () => Promise<void>
+  /** 켜졌으면 true. 켜지 못했으면 그 사정이 `notice`에 남는다 */
+  enable: () => Promise<boolean>
   disable: () => Promise<void>
   changeLevel: (level: AlertLevel) => Promise<void>
 }
@@ -80,32 +81,34 @@ export function useNightAlerts(
     return () => window.clearTimeout(timer)
   }, [phase, minLevel, settings.minClearHours, settings.preferBefore, settings])
 
-  const enable = useCallback(async () => {
+  const enable = useCallback(async (): Promise<boolean> => {
     setNotice(null)
     setBusy(true)
     try {
       const places = await bookmarksApi.getBookmarkList().catch(() => null)
       if (places && places.length === 0) {
         setNotice("no-places")
-        return
+        return false
       }
       const environment = pushEnvironment()
       if (environment !== "ready") {
         setNotice(environment)
-        return
+        return false
       }
       const key = await alertsApi.publicKey()
       const result = await subscribeThisDevice(key)
       if (result.kind !== "ok") {
         setNotice(result.kind)
-        return
+        return false
       }
       await alertsApi.register(result.subscription)
       const next = await alertsApi.save(alertSettingsBody(criteria.current, true, minLevel))
       saved.current = { minClearHours: next.minClearHours, preferBefore: next.preferBefore }
       setPhase("on")
+      return true
     } catch {
       setNotice("failed")
+      return false
     } finally {
       setBusy(false)
     }

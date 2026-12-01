@@ -99,6 +99,17 @@ export const bookmarksApi = {
   },
 
   /**
+   * 북마크한 곳의 좋은 밤 알림을 켜고 끈다(백엔드 저장소 docs/API.md 10장 "알림 켜고 끄기").
+   * 공통 HTTP 클라이언트는 401을 정상 응답으로 넘기므로 본문의 success로 가린다.
+   */
+  async changeAlert(bookmarkId: number, enabled: boolean): Promise<void> {
+    const response = await api.put(`/api/v1/bookmarks/${bookmarkId}/alert` as keyof paths, { enabled });
+    if ((response as { success?: boolean } | null)?.success === false) {
+      throw new Error((response as { message?: string }).message ?? 'changeAlert');
+    }
+  },
+
+  /**
    * 북마크 삭제
    * 북마크를 삭제합니다.
    * 인증이 필요합니다.

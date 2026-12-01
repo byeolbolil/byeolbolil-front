@@ -378,7 +378,8 @@
     flex: 1;
     min-width: 0;
   }
-  .save-pill {
+  .save-pill,
+  .bell-pill {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -396,18 +397,35 @@
     background: var(--night-2);
     box-shadow: inset 0 0 0 1.5px var(--sky-clear);
   }
-  .save-pill svg {
+  .save-pill svg,
+  .bell-pill svg {
     width: 16px;
     height: 16px;
   }
-  .save-pill[aria-pressed="true"] {
+  .save-pill[aria-pressed="true"],
+  .bell-pill[aria-pressed="true"] {
     background: var(--sky-clear);
     color: var(--night-0);
     box-shadow: none;
   }
-  .save-pill:disabled {
+  .save-pill:disabled,
+  .bell-pill:disabled {
     opacity: 0.6;
     cursor: default;
+  }
+  /* 저장 버튼 옆의 종. 글자 없이 그림만 둔다 */
+  .card-actions {
+    flex: none;
+    display: flex;
+    gap: 8px;
+  }
+  .bell-pill {
+    padding: 8px;
+    min-width: 44px;
+  }
+  .bell-pill svg {
+    width: 18px;
+    height: 18px;
   }
 
   .tonight-body {
@@ -1442,6 +1460,38 @@
   .seg.mini button {
     padding: 4px 12px;
     font-size: var(--t-12);
+  }
+  /* 설정의 알림 받을 곳. 북마크한 곳마다 종을 켜고 끈다 */
+  .place-alerts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .place-alerts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    border: 1px solid var(--hair);
+    background: none;
+    border-radius: var(--r-full);
+    padding: 8px 12px;
+    font-size: var(--t-13);
+    color: var(--ink-3);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .place-alerts button svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .place-alerts button[aria-pressed="true"] {
+    color: var(--sky-clear);
+    border-color: var(--sky-clear);
+    font-weight: 600;
   }
   details.adv {
     border-top: 1px solid var(--hair);
@@ -3887,6 +3937,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+/* 종과 북마크를 묶은 칸. 종은 제 폭만 쓰고 북마크가 나머지를 채운다 */
+.bb .place-actions > .card-actions {
+  gap: 8px;
+}
+.bb .place-actions .card-actions .save-pill {
+  flex: 1;
+  min-height: 46px;
 }
 .bb .place-actions .btn svg {
   width: 16px;
