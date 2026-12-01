@@ -2529,7 +2529,7 @@ const scenarios = {
 
   /**
    * 내 후기가 있는 밤에 찍은 사진을 다른 밤의 시트에 붙이면, 고른 답을 지우지 않도록 밤을 저절로 옮기지 않고 묻는다.
-   * 옮긴 밤의 사진과 합쳐 세 개를 넘으면 빼라고 하고 남기지 않는다.
+   * 옮긴 밤의 사진과 합쳐 20개를 넘으면 빼라고 하고 남기지 않는다. 한 번에 20개보다 많이 고르면 넘는 것은 담지 않고 알린다.
    */
   async reportShotNight(browser, kind) {
     const tonight = tapeTonight()
@@ -2547,19 +2547,28 @@ const scenarios = {
     const dateInput = sheet.getByLabel("다른 날 고르기")
     const picker = sheet.getByLabel("사진이나 영상 고르기")
 
-    // 열흘 전 밤에 사진 세 장과 함께 후기를 남겨 둔다
+    // 열흘 전 밤에 사진 20장과 함께 후기를 남겨 둔다. 22장을 고르면 20장만 담고 두 장은 담지 못했다고 알린다
     const shotNight = addDays(tonight, -10)
     await screen.getByRole("button", { name: "후기 남기기" }).click()
     await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
     await dateInput.fill(shotNight)
     await sheet.getByRole("button", { name: "잘 보였어요" }).click()
-    await picker.setInputFiles([1, 2, 3].map((n) => ({ name: `DSC0${n}.JPG`, mimeType: "image/jpeg", buffer: STAR_PHOTO })))
+    await picker.setInputFiles(
+      Array.from({ length: 22 }, (_, n) => ({ name: `DSC${String(n + 1).padStart(3, "0")}.JPG`, mimeType: "image/jpeg", buffer: STAR_PHOTO })),
+    )
     const save = sheet.getByRole("button", { name: "남기기", exact: true })
-    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .media-pick img").length >= 3, null, { timeout: 20_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .media-pick img").length >= 20, null, { timeout: 60_000 }).catch(() => {})
     await settle(page, 300)
+    check((await sheet.locator(".media-pick li").count()) === 20, `20장만 담는다 (${await sheet.locator(".media-pick li").count()})`)
+    const droppedText = (await sheet.locator(".media-dropped").textContent({ timeout: 3_000 }).catch(() => "")) ?? ""
+    check(droppedText.includes("20개까지") && droppedText.includes("2개는 담지 못했어요"), `넘게 고른 두 장은 담지 못했다고 알린다 (${droppedText})`)
+    check(await sheet.getByRole("button", { name: "사진이나 영상 고르기" }).isDisabled().catch(() => false), "칸이 다 차면 더 고를 수 없다")
     await save.click()
-    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 30_000 }).catch(() => {})
-    check(reports.server.completes.length === 3, `먼저 남긴 후기에 사진 세 장이 붙었다 (${reports.server.completes.length})`)
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 90_000 }).catch(() => {})
+    check(reports.server.completes.length === 20, `먼저 남긴 후기에 사진 20장이 붙었다 (${reports.server.completes.length})`)
+    const row = screen.locator(".report-media").first()
+    const rowFits = await row.evaluate((node) => ({ scrolls: node.scrollWidth > node.clientWidth, thumb: node.firstElementChild?.getBoundingClientRect().width ?? 0 })).catch(() => null)
+    check(rowFits !== null && rowFits.scrolls && rowFits.thumb >= 88, `사진이 많은 후기는 작은 사진이 찌그러지지 않고 옆으로 넘어간다 (${JSON.stringify(rowFits)})`)
 
     // 기본 밤에서 답을 고른 뒤 그 밤에 찍은 사진을 붙인다
     await screen.getByRole("button", { name: "후기 남기기" }).click()
@@ -2578,9 +2587,9 @@ const scenarios = {
     check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) === shotNight, "누르면 사진을 찍은 밤으로 옮긴다")
     await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="별이 보였나요?"] [aria-pressed="true"]')?.textContent === "잘 보였어요", null, { timeout: 3_000 }).catch(() => {})
     check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "옮긴 밤의 내 후기로 채운다")
-    check(await sheet.locator(".media-over").isVisible().catch(() => false), "그 밤의 사진과 합쳐 세 개를 넘으면 빼라고 한다")
-    check(await sheet.getByRole("button", { name: "수정하기" }).isDisabled().catch(() => false), "세 개를 넘으면 남길 수 없다")
-    check(reports.server.creates.length === 3, "넘는 사진을 올리지 않는다")
+    check(await sheet.locator(".media-over").isVisible().catch(() => false), "그 밤의 사진과 합쳐 20개를 넘으면 빼라고 한다")
+    check(await sheet.getByRole("button", { name: "수정하기" }).isDisabled().catch(() => false), "20개를 넘으면 남길 수 없다")
+    check(reports.server.creates.length === 20, "넘는 사진을 올리지 않는다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

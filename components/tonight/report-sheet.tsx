@@ -189,6 +189,11 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
    */
   const [saved, setSaved] = useState<{ target: MediaTarget; removeFailed: number } | null>(null)
   const [picked, setPicked] = useState<PickedMedia[]>([])
+  /** 남은 칸보다 많이 골라서 담지 못한 수. 다음에 고르면 다시 센다 */
+  const [dropped, setDropped] = useState(0)
+  /** 고른 파일은 하나씩 차례로 줄인다. 큰 사진 여러 장을 한꺼번에 풀면 휴대폰의 메모리가 모자란다 */
+  const prepareQueue = useRef<Promise<void>>(Promise.resolve())
+  const removedKeys = useRef(new Set<string>())
   const [removed, setRemoved] = useState<number[]>([])
   const [gearSets, setGearSets] = useState<GearSet[]>([])
   const [gearId, setGearId] = useState<number | null>(null)
@@ -293,6 +298,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
 
   const pick = (files: File[]) => {
     const accepted = files.slice(0, Math.max(0, room))
+    setDropped(files.length - accepted.length)
     const items: PickedMedia[] = accepted.map((file) => ({
       key: `p${++pickSeq}`,
       name: file.name,
@@ -307,30 +313,35 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
         update(item.key, { status: "problem", problem: "사진이나 영상만 붙일 수 있어요." })
         return
       }
-      const prepare = kind === "PHOTO" ? preparePhoto(file, { readLocation: spotId === null }) : prepareVideo(file)
-      prepare
-        .then((prepared) =>
+      prepareQueue.current = prepareQueue.current.then(async () => {
+        // 차례를 기다리는 동안 뺀 파일은 풀지 않는다
+        if (removedKeys.current.has(item.key)) return
+        try {
+          const prepared = await (kind === "PHOTO" ? preparePhoto(file, { readLocation: spotId === null }) : prepareVideo(file))
           update(item.key, {
             status: "ready",
             prepared,
             shot: prepared.shot,
             previewUrl: URL.createObjectURL(prepared.thumb),
-          }),
-        )
-        .catch((error) =>
+          })
+        } catch (error) {
           update(item.key, {
             status: "problem",
             problem: error instanceof MediaProblem ? error.message : "이 파일을 열지 못했어요.",
-          }),
-        )
+          })
+        }
+      })
     })
   }
-  const removePicked = (key: string) =>
+  const removePicked = (key: string) => {
+    removedKeys.current.add(key)
+    setDropped(0)
     setPicked((current) => {
       const item = current.find((entry) => entry.key === key)
       if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl)
       return current.filter((entry) => entry.key !== key)
     })
+  }
 
   const createSuggested = async () => {
     if (!suggestion || gearBusy) return
@@ -604,6 +615,9 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
         onRemoveAttached={(mediaId) => setRemoved((current) => [...current, mediaId])}
         onRemovePicked={removePicked}
       />
+      {dropped > 0 ? (
+        <p className="hint media-dropped" role="status">{`사진과 영상은 ${MAX_MEDIA_PER_REPORT}개까지예요. ${dropped}개는 담지 못했어요.`}</p>
+      ) : null}
       {askMove ? (
         <p className="hint photo-place">
           {`사진을 찍은 자리가 ${distanceText(photoKm)} 떨어져 있어요`}
