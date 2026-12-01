@@ -23,8 +23,8 @@ import type { AxiosError } from 'axios'
 
 // 로그인 폼 스키마
 const loginSchema = z.object({
-  email: z.string().email('올바른 이메일 주소를 입력해주세요'),
-  password: z.string().min(1, '비밀번호를 입력해주세요'),
+  email: z.string().email('이메일 주소를 확인해 주세요'),
+  password: z.string().min(1, '비밀번호를 입력해 주세요'),
 })
 
 type LoginFormData = z.infer<typeof loginSchema>
@@ -64,8 +64,8 @@ export default function LoginPage() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('error') !== 'oauth') return
     toast({
-      title: '소셜 로그인에 실패했습니다',
-      description: '잠시 뒤 다시 시도해 주세요.',
+      title: '소셜 로그인을 하지 못했어요',
+      description: '잠시 뒤에 다시 시도해 주세요.',
       variant: 'destructive',
     })
   }, [toast])
@@ -80,21 +80,20 @@ export default function LoginPage() {
       await membersApi.getMe()
       
       toast({
-        title: '로그인 성공',
-        description: '환영합니다!',
+        title: '로그인했어요',
         icon: <CheckCircle2 className="h-5 w-5 text-green-500" />,
       })
       
       router.push('/')
     } catch (error) {
-      let errorMessage = '로그인에 실패했습니다.'
+      let errorMessage = '잠시 뒤에 다시 시도해 주세요.'
       
       if ((error as AxiosError).response) {
         const axiosError = error as AxiosError
         const errorData = axiosError.response?.data as any
         
         if (axiosError.response?.status === 401) {
-          errorMessage = '이메일 또는 비밀번호가 올바르지 않습니다.'
+          errorMessage = '이메일이나 비밀번호가 맞지 않아요.'
         } else if (errorData?.message) {
           errorMessage = errorData.message
         } else if (errorData?.error?.message) {
@@ -103,7 +102,7 @@ export default function LoginPage() {
       }
       
       toast({
-        title: '로그인 실패',
+        title: '로그인하지 못했어요',
         description: errorMessage,
         variant: 'destructive',
       })
@@ -172,7 +171,7 @@ export default function LoginPage() {
                         id="login-password"
                         type="password"
                         autoComplete="current-password"
-                        placeholder="비밀번호를 입력하세요"
+                        placeholder="비밀번호"
                         className="pl-9"
                         {...loginForm.register('password')}
                       />
@@ -193,7 +192,7 @@ export default function LoginPage() {
                     {isLoading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        로그인 중...
+                        로그인하는 중
                       </>
                     ) : (
                       '로그인'
@@ -256,7 +255,7 @@ export default function LoginPage() {
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
                       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
                     </svg>
-                    Google로 로그인
+                    구글로 로그인
                   </Button>
                 </div>
               </TabsContent>
@@ -326,7 +325,7 @@ export default function LoginPage() {
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
                       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
                     </svg>
-                    Google로 회원가입
+                    구글로 회원가입
                   </Button>
                 </div>
               </TabsContent>

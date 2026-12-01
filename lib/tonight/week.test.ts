@@ -110,7 +110,7 @@ describe("weekSummary", () => {
 
   it("좋은 밤이 없거나 예보가 없으면 그렇게 적는다", () => {
     expect(weekSummary([night("2026-11-25", "MAYBE", 2)], "2026-11-25")).toBe("이번 주는 별 보기 좋은 밤이 없어요")
-    expect(weekSummary([], "2026-11-25")).toBe("예보를 받지 못했어요")
+    expect(weekSummary([], "2026-11-25")).toBe("예보를 불러오지 못했어요")
   })
 })
 

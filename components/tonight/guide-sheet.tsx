@@ -9,7 +9,7 @@ type Phone = "galaxy" | "iphone"
 const PHONES: Record<Phone, { label: string; steps: string[]; settings: Array<[string, string]>; note: string }> = {
   galaxy: {
     label: "갤럭시",
-    steps: ["카메라 앱에서 더보기 → Expert RAW", "위쪽의 천체 사진을 켜요", "삼각대에 세우고 찍어요. 몇 분 동안 여러 장을 찍어 합쳐요"],
+    steps: ["카메라 앱의 더보기에서 Expert RAW를 열어요", "위쪽의 천체 사진을 켜요", "삼각대에 세우고 찍어요. 몇 분 동안 여러 장을 찍어 합쳐요"],
     settings: [
       ["ISO", "800 ~ 3200"],
       ["셔터", "10 ~ 20초"],
@@ -21,7 +21,7 @@ const PHONES: Record<Phone, { label: string; steps: string[]; settings: Array<[s
   },
   iphone: {
     label: "아이폰",
-    steps: ["어두운 곳에서 카메라를 켜면 야간 모드가 저절로 켜져요", "위쪽의 야간 모드 아이콘을 눌러 노출을 가장 길게", "삼각대에 세우고 찍어요. 손으로 들면 10초까지만 돼요"],
+    steps: ["어두운 곳에서 카메라를 켜면 야간 모드가 저절로 켜져요", "위쪽의 야간 모드 아이콘을 눌러 노출을 가장 길게 해요", "삼각대에 세우고 찍어요. 손으로 들면 10초까지만 돼요"],
     settings: [
       ["노출", "최대 30초 (삼각대)"],
       ["앱", "Halide, ProCamera, NightCap"],
@@ -42,8 +42,8 @@ export function GuideSheet({ onClose }: { onClose: () => void }) {
           <h3>챙길 것</h3>
           <ul className="guide-list">
             <li>삼각대. 없으면 바닥에 휴대폰을 세워 둬도 돼요</li>
-            <li>2~10초 타이머. 누르는 손이 흔들림을 만들어요</li>
-            <li>휴대폰 케이스는 빼요. 렌즈 가장자리를 가릴 수 있어요</li>
+            <li>2~10초 타이머. 누를 때 휴대폰이 흔들려요</li>
+            <li>휴대폰 케이스는 빼요. 렌즈 가장자리를 가리기도 해요</li>
           </ul>
         </section>
         <section>

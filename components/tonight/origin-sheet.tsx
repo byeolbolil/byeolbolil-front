@@ -27,7 +27,7 @@ function originHint(origin: OriginSetting, geoStatus: GeoStatus, gpsArea: string
   if (origin.kind === "none") return "출발 위치가 없으면 이동 시간 없이 추천해요."
   switch (geoStatus) {
     case "granted":
-      return `이 기기가 지금 있는 곳${gpsArea ? `(${gpsArea} 근처)` : ""}에서 출발한다고 보고 이동 시간을 어림해요.`
+      return `지금 있는 곳${gpsArea ? `(${gpsArea} 근처)` : ""}에서 출발한다고 보고 이동 시간을 어림해요.`
     case "denied":
       return "브라우저에서 위치 권한이 꺼져 있어요. 권한을 켜거나 출발 위치를 직접 정해 주세요."
     case "unavailable":

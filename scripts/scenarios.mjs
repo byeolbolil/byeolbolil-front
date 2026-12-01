@@ -1226,7 +1226,7 @@ const scenarios = {
     await context.close()
   },
 
-  /** 월령 달력은 장소 화면의 제목 옆과 카드의 달 칸에서, 장소가 없는 밤에는 그 밤의 안내 아래에서 열린다 */
+  /** 달빛 달력은 장소 화면의 제목 옆과 카드의 달 칸에서, 장소가 없는 밤에는 그 밤의 안내 아래에서 열린다 */
   async moon(browser, kind) {
     const { context, page, errors } = await open(browser, kind)
     await page.locator(".bb .sec-link").click()
@@ -1234,7 +1234,8 @@ const scenarios = {
     check((await page.locator(".bb .mc-grid .mc-strip").count()) >= 42, "제목 옆 버튼으로 6주 달력이 열리고 칸마다 띠가 있다")
     await page.keyboard.press("Escape")
     await settle(page, 400)
-    const tile = page.locator(".bb .quick li.tap button")
+    // 이슬과 불빛 칸도 누르는 칸(li.tap.more)이라 달 칸만 고른다
+    const tile = page.locator(".bb .quick li.tap:not(.more) button")
     if (await tile.count()) {
       await tile.first().click()
       await page.waitForSelector(".bb .mc-grid")
@@ -1284,7 +1285,7 @@ const scenarios = {
     await context.close()
   },
 
-  /** 가볼 만한 곳이 없는 밤(장소 화면이 없다)에도 월령 달력과 촬영 안내를 열 수 있다 */
+  /** 가볼 만한 곳이 없는 밤(장소 화면이 없다)에도 달빛 달력과 촬영 안내를 열 수 있다 */
   async emptyNight(browser, kind) {
     const setup = (context) =>
       context.route("**/api/v1/recommendations/tonight**", async (route) => {
@@ -1294,10 +1295,10 @@ const scenarios = {
       })
     const { context, page, errors } = await open(browser, kind, { setup, ready: ".bb main .tonight" })
     check((await page.locator(".bb .place-view").count()) === 0, "장소 화면이 없는 밤이다")
-    await page.getByRole("button", { name: "월령 달력" }).first().click()
+    await page.getByRole("button", { name: "달빛 달력" }).first().click()
     await page.waitForSelector(".bb .mc-grid")
     const basis = await page.locator(".bb .mc-basis").innerText()
-    check((await page.locator(".bb .mc-grid .mc-strip").count()) >= 42, `장소가 없어도 월령 달력이 열린다 (${basis})`)
+    check((await page.locator(".bb .mc-grid .mc-strip").count()) >= 42, `장소가 없어도 달빛 달력이 열린다 (${basis})`)
     await page.keyboard.press("Escape")
     await settle(page, 400)
     await page.getByRole("button", { name: "별 사진 찍는 법" }).first().click()
@@ -1312,7 +1313,7 @@ const scenarios = {
 
   /**
    * 두 주 안의 유성우는 목록 위에 한 줄로 알리고, 누르면 그 밤을 연다. 예보가 닿는 밤이면 후보 목록이 그 밤으로 바뀌고,
-   * 닿지 않으면 월령 달력이 그 날짜를 고른 채 열린다. 녹화한 날에는 두 주 안의 현상이 없을 수 있어서 현상 응답을 만들어 준다.
+   * 닿지 않으면 달빛 달력이 그 날짜를 고른 채 열린다. 녹화한 날에는 두 주 안의 현상이 없을 수 있어서 현상 응답을 만들어 준다.
    * 장소 카드에는 은하수 줄이 늘 있다(뜨지 않는 철에는 언제부터 다시 보이는지 적는다).
    */
   async skyEvents(browser, kind) {
@@ -1352,12 +1353,12 @@ const scenarios = {
       check(text.includes("쌍둥이자리 유성우") && text.includes("이상적인 하늘에서 시간당 150개"), `목록 위에 다가오는 유성우를 알린다: ${text.replace(/\n/g, " ")}`)
       check((await page.locator(`${LIST} button`).nth(2).getAttribute("data-event")) !== null, "그 밤의 날짜 칸에 현상 표시가 있다")
       // 하늘 등급 칸("은하수가 보이는 하늘")과 헷갈리지 않게 은하수 줄의 문구로 찾는다. 뜨지 않는 철이면 다시 보이는 날을 기다린다
-      const milkyWay = page.locator(".bb .place-view .quick li", { hasText: /^은하수(는 안 떠요| 보여요)/ })
+      const milkyWay = page.locator(".bb .place-view .quick li", { hasText: /^은하수( 철이 아니에요| 보여요)/ })
       await page
-        .waitForFunction(() => /다시 보여요|보여요\n/.test(document.querySelector(".bb .place-view .quick")?.textContent ?? ""), null, { timeout: 10_000 })
+        .waitForFunction(() => /다시 떠요|보여요\n/.test(document.querySelector(".bb .place-view .quick")?.textContent ?? ""), null, { timeout: 10_000 })
         .catch(() => {})
       const milkyWayText = (await milkyWay.count()) > 0 ? (await milkyWay.first().innerText()).replace(/\n/g, " ") : ""
-      check(/^은하수 보여요 |^은하수는 안 떠요 .*다시 보여요$/.test(milkyWayText), `장소 카드에 은하수 줄이 있다: ${milkyWayText}`)
+      check(/^은하수 보여요 |^은하수 철이 아니에요 .*다시 떠요$/.test(milkyWayText), `장소 카드에 은하수 줄이 있다: ${milkyWayText}`)
       const expected = await nightAt(page, LIST, 2)
       await notice.click()
       await settle(page, 2500)
@@ -1378,7 +1379,7 @@ const scenarios = {
       await page.waitForSelector(".bb .mc-grid")
       const [, m, d] = far.split("-").map(Number)
       const pressed = await page.locator(".bb .mc-grid button[aria-pressed=\"true\"]").getAttribute("aria-label")
-      check(pressed?.startsWith(`${m}월 ${d}일`) === true, `예보가 닿지 않는 밤은 월령 달력이 그 날짜를 고른 채 열린다: ${pressed}`)
+      check(pressed?.startsWith(`${m}월 ${d}일`) === true, `예보가 닿지 않는 밤은 달빛 달력이 그 날짜를 고른 채 열린다: ${pressed}`)
       await page.goBack()
       await settle(page, 600)
       check((await sheetCount(page)) === 0, "뒤로 가기로 달력이 닫힌다")
@@ -1414,7 +1415,7 @@ const scenarios = {
     await save.click()
     await settle(page, 300)
     check(server.patches.length === 0, "규칙에 어긋난 닉네임은 서버로 보내지 않는다")
-    check((await page.locator(".bb .sheet .field-note").innerText()).includes("바뀔 수 있어요"), "부적절한 닉네임은 바뀔 수 있다고 알린다")
+    check((await page.locator(".bb .sheet .field-note").innerText()).includes("예고 없이 바꿀 수 있어요"), "부적절한 닉네임은 예고 없이 바꿀 수 있다고 알린다")
 
     await input.fill("은하수")
     await waitFieldError(page, "이미 다른 분")
@@ -1644,7 +1645,7 @@ const scenarios = {
   async loginErrorToast(browser, kind) {
     const { context, page, errors } = await open(browser, kind)
     await page.goto(`${BASE}/login?error=oauth`, { waitUntil: "domcontentloaded" })
-    const shown = await page.getByText("소셜 로그인에 실패했습니다").first().waitFor({ timeout: 30_000 }).then(() => true, () => false)
+    const shown = await page.getByText("소셜 로그인을 하지 못했어요").first().waitFor({ timeout: 30_000 }).then(() => true, () => false)
     check(shown, "소셜 로그인 실패를 알린다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
@@ -1727,7 +1728,7 @@ const scenarios = {
     // 틀린 코드에 서버가 답한 400은 일부러 낸 것이라 콘솔 오류에서 뺀다
     errors.length = 0
     await codeInput.fill("123456")
-    check((await page.locator(".bb .sheet .field-note").innerText()).includes("바뀔 수 있어요"), "가입할 때도 부적절한 닉네임은 바뀔 수 있다고 알린다")
+    check((await page.locator(".bb .sheet .field-note").innerText()).includes("예고 없이 바꿀 수 있어요"), "가입할 때도 부적절한 닉네임은 예고 없이 바꿀 수 있다고 알린다")
 
     await nickname.fill("별지기⭐")
     check((await fieldError(page)).includes("한글, 영문"), "쓸 수 없는 글자는 적는 대로 알린다")
@@ -1746,7 +1747,7 @@ const scenarios = {
     await agree.uncheck()
     await submit.click()
     await settle(page, 300)
-    check((await loginError()).includes("약관에 동의해"), "약관에 동의하지 않으면 그렇다고 알린다")
+    check((await loginError()).includes("약관 동의 칸을 눌러 주세요"), "약관에 동의하지 않으면 동의 칸을 누르라고 알린다")
     check(server.registers.length === 0, "약관에 동의하지 않으면 가입을 보내지 않는다")
     await agree.check()
     await submit.click()
@@ -1864,7 +1865,7 @@ const scenarios = {
     await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
     await page.waitForFunction(() => document.querySelector(".bb .sheet-head h2")?.textContent?.includes("다녀온 밤"), null, { timeout: 10_000 }).catch(() => {})
     check((await sheet.innerText()).includes("언제 다녀왔나요?"), "로그인하면 후기 시트가 이어서 열린다")
-    check((await sheet.innerText()).includes("해당하는 게 있었나요? (선택)"), "현장 사정은 골라도 되고 안 골라도 된다고 적는다")
+    check((await sheet.innerText()).includes("이런 일도 있었나요? (선택)"), "현장 사정은 골라도 되고 안 골라도 된다고 적는다")
 
     // 저장하기 전에는 고른 것이 없어 남길 수 없다
     await sheet.getByRole("button", { name: "어젯밤" }).click()
@@ -2021,7 +2022,7 @@ const scenarios = {
     await section.getByRole("button", { name: "후기 남기기" }).click()
     const sheet = page.locator(".bb .sheet")
     await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
-    check((await sheet.getByLabel("사진에 대해 적기").count()) === 0, "사진을 고르기 전에는 글 칸이 없다")
+    check((await sheet.getByLabel("사진 설명 적기").count()) === 0, "사진을 고르기 전에는 글 칸이 없다")
     await sheet.getByRole("button", { name: "어젯밤" }).click()
     await sheet.getByRole("button", { name: "잘 보였어요" }).click()
     await sheet.getByLabel("사진이나 영상 고르기").setInputFiles({ name: "DSC01234.JPG", mimeType: "image/jpeg", buffer: STAR_PHOTO })
@@ -2038,7 +2039,7 @@ const scenarios = {
     const gear = reports.server.gears[0]
     check(gear?.body === "SONY ILCE-7M4" && gear?.lens === "FE 14mm F1.8 GM", `제안한 장비는 기종과 렌즈로 만든다 ${JSON.stringify(gear)}`)
     check((await pressedGear(sheet)) === gear?.name, "만든 장비가 바로 골라진다")
-    const textBox = sheet.getByLabel("사진에 대해 적기")
+    const textBox = sheet.getByLabel("사진 설명 적기")
     check(await textBox.isVisible().catch(() => false), "사진을 고르면 글 칸이 열린다")
     const longText = "주차장 왼쪽 끝이 가장 어두웠어요.\n은하수가 머리 위로 지나갔어요.\n바람이 세서 삼각대가 흔들렸어요.\n장갑을 꼭 챙기세요."
     await textBox.fill(longText).catch(() => {})
@@ -2100,7 +2101,7 @@ const scenarios = {
     await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 })
     await settle(page, 400)
     check((await sheet.locator(".media-pick li").count()) === 1, "다시 열면 붙은 사진이 보인다")
-    check((await sheet.getByLabel("사진에 대해 적기").inputValue().catch(() => "")) === longText, "적은 글도 그대로다")
+    check((await sheet.getByLabel("사진 설명 적기").inputValue().catch(() => "")) === longText, "적은 글도 그대로다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
@@ -2162,7 +2163,7 @@ const scenarios = {
         (await sheet.locator('.media-pick li[data-status="problem"]').count()) === 1,
       "재생되는 영상은 첫 화면이 보이고, 재생되지 않는 것만 까닭이 붙는다",
     )
-    check(await sheet.getByLabel("사진에 대해 적기").isVisible().catch(() => false), "영상을 골라도 글 칸이 열린다")
+    check(await sheet.getByLabel("사진 설명 적기").isVisible().catch(() => false), "영상을 골라도 글 칸이 열린다")
     await sheet.getByRole("button", { name: "남기기", exact: true }).click()
     await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 20_000 }).catch(() => {})
 
@@ -2520,7 +2521,7 @@ const scenarios = {
       const opened = await open(browser, kind, {
         setup: async (context) => {
           await reports.setup(context)
-          // 목록 밖 명소를 연 장소 화면이 좌표로 묻는 이번 주와 월령은 녹화본에 없다. 같은 모양의 응답을 준다
+          // 목록 밖 명소를 연 장소 화면이 좌표로 묻는 이번 주와 달빛 달력은 녹화본에 없다. 같은 모양의 응답을 준다
           const cors = { "access-control-allow-origin": BASE }
           await context.route(/\/api\/v1\/recommendations\/week\?lat=/, (route) => {
             if (route.request().method() === "OPTIONS") return route.fallback()
@@ -3774,10 +3775,10 @@ const scenarios = {
     const mineBefore = strict.stats.mine
     await bookmarkFromCard(page, card)
     // 알림은 몇 초 뒤 사라지므로, 어느 쪽이든 뜨는 대로 본다
-    await page.getByText(/이미 북마크한 곳이에요|저장하지 못했어요/).first().waitFor({ timeout: 10_000 }).catch(() => {})
+    await page.getByText(/이미 북마크한 곳이에요|북마크하지 못했어요/).first().waitFor({ timeout: 10_000 }).catch(() => {})
     check(strict.stats.posts === 1, `저장을 한 번 보냈다 (${strict.stats.posts})`)
     check(await page.getByText("이미 북마크한 곳이에요").first().isVisible().catch(() => false), "409면 이미 북마크한 곳이라고 알린다")
-    check((await page.getByText("저장하지 못했어요").count()) === 0, "409를 오류로 띄우지 않는다")
+    check((await page.getByText("북마크하지 못했어요").count()) === 0, "409를 오류로 띄우지 않는다")
     check((await page.locator(".bb .sheet").count()) === 0, "저장 시트가 닫힌다")
     await settle(page, 1500)
     check(strict.stats.mine > mineBefore, `내 장소를 다시 받는다 (${mineBefore} -> ${strict.stats.mine})`)
@@ -4547,11 +4548,12 @@ const scenarios = {
   /**
    * 지도에서 명소를 하늘의 세 단계(국내 순위)와 태그로 걸러 본다. 단계와 태그는 녹화본에 없어서 밤 추천 응답에 넣어 준다(세 곳마다
    * 상위 20%·사진·바다, 상위 20~40%·바다·데이트, 그 밖·태그 없음). 고른 것은 새로 열어도 남는다.
-   * 목록 줄에는 단계가, 장소 화면에는 태그가 보인다
+   * 목록 줄에는 그 장소의 국내 순위가, 장소 화면에는 태그가 보인다
    */
   async mapFilter(browser, kind) {
     const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
     const GRADES = ["DARKEST", "DARKER", "OTHER"]
+    const RANKS = [7, 29, 63]
     const TAGS = [["PHOTO", "SEA"], ["SEA", "DATE"], undefined]
     let counts = null
     const setup = (context) =>
@@ -4560,6 +4562,7 @@ const scenarios = {
         const places = body?.data?.places ?? []
         places.forEach((place, index) => {
           place.skyGrade = GRADES[index % 3]
+          place.skyRank = RANKS[index % 3]
           // 셋째 곳은 태그를 주지 않는 예전 서버처럼 필드를 뺀다
           if (TAGS[index % 3]) place.tags = TAGS[index % 3]
           else delete place.tags
@@ -4572,7 +4575,7 @@ const scenarios = {
     const { context, page, errors } = await open(browser, kind, { setup })
     await page.waitForFunction(() => document.querySelectorAll(".bb .side .rows .row").length > 2, null, { timeout: 15_000 }).catch(() => {})
     const firstRow = await page.locator(".bb .side .rows .row .row-sub").first().innerText().catch(() => "")
-    check(firstRow.includes("어두운 하늘 상위 20%"), `목록 줄에 하늘 단계가 보인다: ${firstRow.replace(/\s+/g, " ")}`)
+    check(firstRow.includes("어두운 하늘 상위 7%"), `목록 줄에 그 장소의 국내 순위가 보인다: ${firstRow.replace(/\s+/g, " ")}`)
     const heroSub = await page.locator(".bb .tonight .sky-text .sub").first().innerText().catch(() => "")
     check(heroSub.includes("사진 명소") && heroSub.includes("바다"), `장소 화면에 명소의 태그가 보인다: ${heroSub}`)
 
@@ -4611,6 +4614,98 @@ const scenarios = {
     await chip("바다").click()
     await settle(page, 800)
     check((await pins()) === counts.all && (await toggle.getAttribute("data-active")) === null, "모두 풀면 모든 명소가 다시 보인다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 목록 줄의 국내 순위는 단계의 경계(20%, 40%)가 아니라 장소의 실제 순위다. 그 줄을 눌러 띄운 장소 카드의 하늘 칸과 같은
+   * 숫자가 나와야 한다. 녹화본에는 순위가 없어서 밤 추천 응답에 넣고, 하늘 칸이 순위를 말하도록 달과 불빛 주의는 뺀다.
+   * 상위 40% 밖의 곳은 줄에 순위를 적지 않는다
+   */
+  async rowRank(browser, kind) {
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const GRADES = ["DARKEST", "DARKER", "OTHER"]
+    const RANKS = [3, 29, 57]
+    let ranked = null
+    const setup = (context) =>
+      context.route(/\/api\/v1\/recommendations\/(tonight|nights\/\d{4}-\d{2}-\d{2})/, async (route) => {
+        const body = await tape.json(route)
+        const places = body?.data?.places ?? []
+        places.forEach((place, index) => {
+          place.skyGrade = GRADES[index % 3]
+          place.skyRank = RANKS[index % 3]
+          place.notes = (place.notes ?? []).filter((note) => note !== "BRIGHT_MOON" && note !== "LIGHTS_IN_VIEW")
+        })
+        if (new URL(route.request().url()).pathname.endsWith("/tonight")) ranked = places.slice(0, 3).map((place) => place.name)
+        await route.fulfill({ json: body, headers: cors })
+      })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    await page.waitForFunction(() => document.querySelectorAll(".bb .side .rows .row").length > 2, null, { timeout: 15_000 }).catch(() => {})
+    check(ranked !== null && ranked.length === 3, "밤 추천에 순위를 넣었다")
+    const row = (name) => page.locator(".bb .side .rows .row", { has: page.locator(".row-name", { hasText: name }) }).first()
+
+    const darker = ranked[1]
+    const sub = await row(darker).locator(".row-sub").innerText().catch(() => "")
+    check(sub.includes("어두운 하늘 상위 29%"), `목록 줄은 구간 이름이 아니라 그 장소의 순위를 적는다: ${sub.replace(/\s+/g, " ")}`)
+    const other = await row(ranked[2]).locator(".row-sub").innerText().catch(() => "")
+    check(!other.includes("어두운 하늘 상위"), `상위 40% 밖의 곳은 순위를 적지 않는다: ${other.replace(/\s+/g, " ")}`)
+
+    await row(darker).click()
+    await waitHero(page, darker)
+    const skyCell = page.locator(".bb .tonight .quick li", { hasText: "국내 상위" }).first()
+    await skyCell.waitFor({ timeout: 10_000 }).catch(() => {})
+    const cardText = (await skyCell.innerText().catch(() => "")).replace(/\s+/g, " ")
+    const rowNumber = sub.match(/상위 (\d+)%/)?.[1]
+    const cardNumber = cardText.match(/국내 상위 (\d+)%/)?.[1]
+    check(rowNumber !== undefined && rowNumber === cardNumber, `목록 줄과 장소 카드가 같은 순위를 말한다 (줄 ${rowNumber}, 카드 ${cardNumber})`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 장소 카드의 이슬 주의 칸과, 아래쪽 불빛이 직접 보인다고 말하는 하늘 칸은 누르면 할 일 한 줄을 펼치고 다시 누르면 접는다.
+   * 녹화본의 첫 장소에 이슬과 불빛 주의를 넣고(하늘 칸이 불빛을 말하도록 달 주의는 뺀다) 펼친 칸이 카드 밖으로 넘치지 않는지도 본다
+   */
+  async factTips(browser, kind) {
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const setup = (context) =>
+      context.route(/\/api\/v1\/recommendations\/(tonight|nights\/\d{4}-\d{2}-\d{2})/, async (route) => {
+        const body = await tape.json(route)
+        const first = body?.data?.places?.[0]
+        if (first) {
+          const kept = (first.notes ?? []).filter((note) => note !== "BRIGHT_MOON" && note !== "DEW" && note !== "LIGHTS_IN_VIEW")
+          first.notes = [...kept, "DEW", "LIGHTS_IN_VIEW"]
+        }
+        await route.fulfill({ json: body, headers: cors })
+      })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    const quick = page.locator(".bb .tonight .quick").first()
+    await quick.waitFor({ timeout: 10_000 })
+    const cases = [
+      { name: "이슬 주의", tip: "렌즈와 안경에 이슬이 맺혀요. 닦을 천을 챙기세요." },
+      { name: "불빛이 직접 보여요", tip: "불빛이 보이는 쪽을 등지고 보세요." },
+    ]
+    for (const { name, tip } of cases) {
+      const cell = quick.locator("li.tap.more", { hasText: name }).first()
+      const button = cell.locator("button")
+      check((await button.count()) === 1, `${name} 칸은 누르는 칸이다`)
+      check((await button.getAttribute("aria-expanded").catch(() => null)) === "false", `${name} 칸은 처음에 접혀 있다`)
+      check(!(await cell.innerText().catch(() => "")).includes(tip), `${name} 칸의 할 일은 처음에 보이지 않는다`)
+      await button.click()
+      await settle(page, 300)
+      check((await button.getAttribute("aria-expanded").catch(() => null)) === "true", `${name} 칸을 누르면 펼쳐진다`)
+      check((await cell.innerText().catch(() => "")).includes(tip), `${name} 칸을 누르면 할 일 한 줄이 보인다: ${tip}`)
+      const overflow = await cell.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        const card = node.closest(".quick").getBoundingClientRect()
+        return box.right - card.right > 1 || node.scrollWidth > node.clientWidth + 1
+      })
+      check(!overflow, `펼친 ${name} 칸이 카드 밖으로 넘치지 않는다`)
+      await button.click()
+      await settle(page, 300)
+      check((await button.getAttribute("aria-expanded").catch(() => null)) === "false" && !(await cell.innerText()).includes(tip), `${name} 칸을 다시 누르면 접힌다`)
+    }
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

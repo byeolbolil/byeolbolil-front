@@ -128,7 +128,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
         {onOpenMoon ? (
           <button type="button" className="sec-link" onClick={onOpenMoon}>
             <MoonIcon />
-            월령 달력
+            달빛 달력
           </button>
         ) : null}
       </div>
@@ -160,9 +160,9 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
       ) : (
         <p className="calm">
           {week.status === "error"
-            ? "이 밤의 예보를 받지 못했어요."
+            ? "이 밤의 예보를 불러오지 못했어요."
             : week.status === "ready"
-              ? "이 밤은 예보가 아직 닿지 않아요."
+              ? "이 밤은 아직 예보가 없어요."
               : "이 밤의 하늘을 살펴보는 중이에요."}
         </p>
       )}

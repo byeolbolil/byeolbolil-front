@@ -58,7 +58,7 @@ export function MoonSheet({ position, placeName, forecastDates, initialDate = nu
   }, [lat, lon])
 
   return (
-    <Sheet title="월령 달력" onClose={onClose} wide>
+    <Sheet title="달빛 달력" onClose={onClose} wide>
       {state.status === "ready" && state.calendar.nights.length > 0 ? (
         <Calendar
           calendar={state.calendar}
@@ -71,7 +71,7 @@ export function MoonSheet({ position, placeName, forecastDates, initialDate = nu
           onOpenNight={onOpenNight}
         />
       ) : (
-        <p className="calm">{state.status === "error" ? "달력을 받지 못했어요." : "달을 살펴보는 중이에요."}</p>
+        <p className="calm">{state.status === "error" ? "달력을 불러오지 못했어요." : "달을 살펴보는 중이에요."}</p>
       )}
     </Sheet>
   )

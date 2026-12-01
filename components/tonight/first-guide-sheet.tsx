@@ -203,7 +203,7 @@ const THERE: Tip[] = [
   },
   {
     art: <EyeArt />,
-    title: "눈이 어둠에 적응할 때까지 기다리세요",
+    title: "눈이 어둠에 익을 때까지 기다리세요",
     body: "처음엔 별이 몇 개 안 보여도, 불빛을 안 보고 있으면 점점 많이 보여요. 휴대폰을 한 번 보면 다시 기다려야 해요.",
   },
   {
@@ -270,7 +270,7 @@ export function FirstGuideSheet({ redScreen, onRedScreen, onClose }: FirstGuideS
             </span>
             <span className="fg-text">
               <b>휴대폰 밝기는 최대한 낮추세요</b>
-              <span>화면 불빛도 옆 사람에게는 눈부셔요. 이 사이트는 화면을 붉게 바꿀 수 있어요.</span>
+              <span>화면 불빛도 옆 사람에게는 눈부셔요. 여기서 화면을 붉게 바꿔 두세요.</span>
               <button type="button" className="btn" aria-pressed={redScreen} onClick={() => onRedScreen(!redScreen)}>
                 {redScreen ? "적색 화면 끄기" : "적색 화면 켜기"}
               </button>

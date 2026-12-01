@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
-import { cloudFact, levelReason, moonFact, skyFact } from "@/lib/tonight/facts"
+import { cloudFact, dewFact, levelReason, moonFact, skyFact, type QuickFact } from "@/lib/tonight/facts"
 import type { PhotoSummary } from "@/lib/tonight/photo-summary"
 import { tagNames } from "@/lib/tonight/map-filter"
 import { directionsUrl, joinParts, regionOf, travelText } from "@/lib/tonight/place"
@@ -27,7 +27,7 @@ interface HeroCardProps {
   save?: ReactNode
   /** 첫 탭의 이름. 보고 있는 밤의 이름("오늘 밤", "내일 밤")이다 */
   nightLabel?: string
-  /** 달 칸을 누르면 월령 달력을 연다. 달이 걸리는 밤에 달 없는 밤이 언제인지 찾아가게 한다 */
+  /** 달 칸을 누르면 달빛 달력을 연다. 달이 걸리는 밤에 달 없는 밤이 언제인지 찾아가게 한다 */
   onOpenMoon?: () => void
   /** 추천 시간 옆의 물음표. 이 시간을 왜 골랐는지 하룻밤을 훑어 보여 주는 도움말을 연다 */
   onOpenWhy?: (place: NightPlace) => void
@@ -213,7 +213,7 @@ export function HeroCard({
               {moon ? (
                 <li className={onOpenMoon ? "tap" : undefined}>
                   {onOpenMoon ? (
-                    <button type="button" aria-label={`${moon.title}. 월령 달력 보기`} onClick={onOpenMoon}>
+                    <button type="button" aria-label={`${moon.title}. 달빛 달력 보기`} onClick={onOpenMoon}>
                       <MoonFactBody place={place} moonUp={moonUp} title={moon.title} detail={moon.detail} link />
                     </button>
                   ) : (
@@ -221,13 +221,7 @@ export function HeroCard({
                   )}
                 </li>
               ) : null}
-              <li>
-                <SkyIcon />
-                <div>
-                  <b>{sky.title}</b>
-                  <span>{sky.detail}</span>
-                </div>
-              </li>
+              <FactCell key={`sky-${place.type}-${place.id}`} icon={<SkyIcon />} fact={sky} />
               {milkyWay ? (
                 <li>
                   <MilkyWayIcon />
@@ -247,13 +241,7 @@ export function HeroCard({
                 </li>
               ))}
               {place.notes.includes("DEW") ? (
-                <li>
-                  <HumidityDrop humidity={humidity} />
-                  <div>
-                    <b>이슬 주의</b>
-                    <span>{humidity === null ? "습도가 높아요" : `습도 ${humidity}%`}</span>
-                  </div>
-                </li>
+                <FactCell key={`dew-${place.type}-${place.id}`} icon={<HumidityDrop humidity={humidity} />} fact={dewFact(humidity)} />
               ) : null}
             </ul>
             <div className="actions">
@@ -285,6 +273,40 @@ export function HeroCard({
         ) : null}
       </div>
     </article>
+  )
+}
+
+/**
+ * 장소 카드의 짧은 설명 칸. 할 일(`fact.tip`)이 있으면 칸 전체가 버튼이 되어 누를 때마다 그 한 줄을 펼치고 접는다.
+ * 펼친 칸은 한 줄을 다 써서 할 일이 좁은 칸에서 여러 줄로 꺾이지 않게 한다
+ */
+function FactCell({ icon, fact }: { icon: ReactNode; fact: QuickFact }) {
+  const [open, setOpen] = useState(false)
+  if (!fact.tip) {
+    return (
+      <li>
+        {icon}
+        <div>
+          <b>{fact.title}</b>
+          <span>{fact.detail}</span>
+        </div>
+      </li>
+    )
+  }
+  return (
+    <li className="tap more" data-open={open ? "true" : undefined}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {icon}
+        <div>
+          <b>
+            {fact.title}
+            <ChevronIcon />
+          </b>
+          <span>{fact.detail}</span>
+          {open ? <span className="fact-tip">{fact.tip}</span> : null}
+        </div>
+      </button>
+    </li>
   )
 }
 

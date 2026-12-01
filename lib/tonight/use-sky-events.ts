@@ -13,7 +13,7 @@ const keptNext = new Map<string, { at: number; date: string | null }>()
 const keptEvents = new Map<string, { at: number; events: UpcomingEvent[] }>()
 
 /**
- * 그 자리에서 은하수 중심이 다시 보이기 시작하는 밤. 월령 달력 응답의 `milkyWayNextDate`다.
+ * 그 자리에서 은하수 중심이 다시 보이기 시작하는 밤. 달빛 달력 응답의 `milkyWayNextDate`다.
  * `position`이 없으면 받지 않는다. 장소 카드가 은하수가 뜨지 않는 밤에만 묻는다.
  */
 export function useMilkyWayNext(position: { lat: number; lon: number } | null): string | null {

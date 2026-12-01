@@ -63,7 +63,7 @@ export function AccountButton({ pending, onLogin, onEditNickname, onChangePasswo
   const logout = async () => {
     setOpen(false)
     await authApi.logout()
-    toast({ title: "로그아웃했어요", description: "북마크는 다시 로그인하면 볼 수 있어요." })
+    toast({ title: "로그아웃했어요", description: "북마크는 다시 로그인하면 보여요." })
   }
 
   return (
@@ -73,7 +73,7 @@ export function AccountButton({ pending, onLogin, onEditNickname, onChangePasswo
         className="acct on"
         aria-haspopup="menu"
         aria-expanded={open}
-        title="로그인되어 있어요"
+        title="로그인했어요"
         onClick={() => setOpen((value) => !value)}
       >
         <PersonIcon />
@@ -81,7 +81,7 @@ export function AccountButton({ pending, onLogin, onEditNickname, onChangePasswo
       </button>
       {open ? (
         <div className="acct-menu" role="menu">
-          <p>{nickname ? `${nickname}님으로 로그인되어 있어요` : "로그인되어 있어요"}</p>
+          <p>{nickname ? `${nickname}님으로 로그인했어요` : "로그인했어요"}</p>
           <button
             type="button"
             role="menuitem"

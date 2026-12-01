@@ -47,7 +47,7 @@ export function WithdrawSheet({ provider, onClose, onDone }: WithdrawSheetProps)
     event.preventDefault()
     if (busy) return
     if (!password) {
-      setFailure("비밀번호를 넣어 주세요.")
+      setFailure("비밀번호를 입력해 주세요.")
       return
     }
     setBusy(true)
@@ -121,8 +121,8 @@ export function WithdrawSheet({ provider, onClose, onDone }: WithdrawSheetProps)
 /** 서버의 상태 코드로 사유를 고른다. message 문자열에는 조건을 걸지 않는다(백엔드 저장소 docs/API.md "오류를 구분하는 법") */
 function messageOf(error: unknown): string {
   const status = error instanceof AuthRejected ? error.status : (error as AxiosError).response?.status
-  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요."
+  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
   if (status === 401) return "로그인이 풀렸어요. 다시 로그인한 뒤에 해 주세요."
   if (status === 400) return "비밀번호가 맞지 않아요."
-  return "잠시 뒤에 다시 해 주세요."
+  return "잠시 뒤에 다시 시도해 주세요."
 }

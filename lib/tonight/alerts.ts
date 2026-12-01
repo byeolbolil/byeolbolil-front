@@ -90,8 +90,8 @@ export type AlertNotice = "install" | "unsupported" | "denied" | "no-places" | "
 
 export const ALERT_NOTICE_TEXT: Record<AlertNotice, string> = {
   install: "아이폰과 아이패드는 홈 화면에 추가한 앱에서 알림을 받아요. 사파리의 공유 버튼에서 '홈 화면에 추가'를 누른 뒤 그 앱에서 켜 주세요.",
-  unsupported: "이 브라우저는 알림을 받을 수 없어요.",
-  denied: "알림이 차단되어 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.",
+  unsupported: "이 브라우저에서는 알림이 안 돼요.",
+  denied: "알림이 막혀 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.",
   "no-places": "먼저 장소를 북마크해 주세요. 북마크한 곳에 좋은 밤이 오면 알려 드려요.",
   failed: "알림을 켜지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
 }

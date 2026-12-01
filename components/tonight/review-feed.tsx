@@ -29,7 +29,7 @@ interface ReviewFeedProps {
 /** 받는 동안의 자리. 사진이 붙은 후기 하나만큼의 높이다 */
 function FeedSkeleton() {
   return (
-    <div className="feed-skel" role="status" aria-label="후기를 받는 중">
+    <div className="feed-skel" role="status" aria-label="후기를 불러오는 중">
       {[0, 1].map((key) => (
         <div key={key} className="feed-skel-item" aria-hidden="true">
           <i style={{ width: "40%" }} />
@@ -100,7 +100,7 @@ export function ReviewFeed({
         <FeedSkeleton />
       ) : state.status === "failed" ? (
         <div className="feed-failed">
-          <p className="calm">후기를 받지 못했어요.</p>
+          <p className="calm">후기를 불러오지 못했어요.</p>
           <button type="button" className="btn" onClick={onReload}>
             다시 불러오기
           </button>

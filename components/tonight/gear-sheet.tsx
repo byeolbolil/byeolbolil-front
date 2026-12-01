@@ -52,7 +52,7 @@ export function GearSheet({ onClose }: GearSheetProps) {
       }
       setEditing(null)
     } catch (error) {
-      setFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.")
+      setFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요.")
     } finally {
       setBusy(false)
     }
@@ -65,7 +65,7 @@ export function GearSheet({ onClose }: GearSheetProps) {
       setSets((current) => (current ?? []).filter((set) => set.gearSetId !== gearSetId))
       if (editing === gearSetId) setEditing(null)
     } catch {
-      setFailure("삭제하지 못했어요. 잠시 뒤에 다시 해 주세요.")
+      setFailure("삭제하지 못했어요. 잠시 뒤에 다시 시도해 주세요.")
     } finally {
       setBusy(false)
     }

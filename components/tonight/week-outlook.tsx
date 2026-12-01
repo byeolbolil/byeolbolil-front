@@ -28,7 +28,7 @@ export function WeekBody({ place, dates, tonight, nightActions }: WeekBodyProps)
   const [selected, setSelected] = useState<string | null>(initial)
   const night = place.nights.find((item) => item.date === selected) ?? null
   if (place.nights.length === 0) {
-    return <p className="calm small">이곳의 예보를 받지 못했어요. 잠시 뒤에 다시 열어 보세요.</p>
+    return <p className="calm small">이곳의 예보를 불러오지 못했어요. 잠시 뒤에 다시 열어 보세요.</p>
   }
   return (
     <div className="week-body">
@@ -73,9 +73,9 @@ export function WeekOutlook({ position, criteria, nightActions }: WeekOutlookPro
   if (status === "error") {
     return (
       <p className="calm small">
-        이번 주 예보를 받지 못했어요.{" "}
+        이번 주 예보를 불러오지 못했어요.{" "}
         <button type="button" className="linkish" onClick={reload}>
-          다시 받기
+          다시 불러오기
         </button>
       </p>
     )
@@ -83,7 +83,7 @@ export function WeekOutlook({ position, criteria, nightActions }: WeekOutlookPro
   const place = week?.places[0]
   if (status !== "ready" || !week || !place) {
     return (
-      <div className="week-skeleton" aria-busy="true" aria-label="이번 주 예보를 받는 중">
+      <div className="week-skeleton" aria-busy="true" aria-label="이번 주 예보를 불러오는 중">
         {Array.from({ length: 7 }, (_, index) => (
           <i key={index} />
         ))}

@@ -170,8 +170,8 @@ export function milkyWayFact(
   const milkyWay = place.milkyWay
   if (!milkyWay) {
     return {
-      title: "은하수는 안 떠요",
-      detail: nextDate ? `${eventNightName(nextDate)}부터 다시 보여요` : "이 철에는 밤에 뜨지 않아요",
+      title: "은하수 철이 아니에요",
+      detail: nextDate ? `${eventNightName(nextDate)}부터 다시 떠요` : "이 철에는 밤에 뜨지 않아요",
     }
   }
   const visible = milkyWay.visible
@@ -193,8 +193,8 @@ export function eventFact(event: SkyEvent): Fact {
       detail: visible.length > 0 ? `${spanText(visible[0])} 보여요` : "여기서는 달이 진 뒤라 안 보여요",
     }
   }
-  if (visible.length === 0) return { title: event.name, detail: "여기서는 복사점이 낮게 머물러요" }
-  const radiant = `복사점 ${koreanTime(visible[0].start)}부터`
+  if (visible.length === 0) return { title: event.name, detail: "여기서는 유성이 나오는 쪽이 낮아요" }
+  const radiant = `${koreanTime(visible[0].start)}부터 떠요`
   const moonless = event.moonless ?? []
   if (moonless.length === 0) return { title: event.name, detail: `${radiant}, 달과 함께` }
   if (moonless[0].start === visible[0].start) return { title: event.name, detail: radiant }

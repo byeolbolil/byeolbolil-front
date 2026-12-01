@@ -17,7 +17,7 @@ const notoSansKr = Noto_Sans_KR({
 
 export const metadata: Metadata = {
   title: "별볼일",
-  description: "오늘 밤 별 보기 좋은 곳과 시간을 알려드려요",
+  description: "오늘 밤 별 보기 좋은 곳과 시간을 알려 드려요",
   applicationName: "별볼일",
   icons: {
     icon: [

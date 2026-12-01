@@ -1,5 +1,5 @@
 import { average, windowHours } from "@/lib/tonight/hours"
-import { gradeShort } from "@/lib/tonight/map-filter"
+import { rankShort } from "@/lib/tonight/map-filter"
 import { joinParts, travelText } from "@/lib/tonight/place"
 import { windowText } from "@/lib/tonight/time"
 import type { NightHour, NightPlace } from "@/lib/tonight/types"
@@ -55,7 +55,7 @@ export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProp
   const sub = joinParts([
     place.bestWindow ? windowText(place.bestWindow) : patternText(place.pattern),
     travelText(place.travel),
-    gradeShort(place.skyGrade),
+    rankShort(place),
   ])
   const note = place.notes[0]
   const score = average(windowHours(place.hours, place.bestWindow), (hour) => hour.score)

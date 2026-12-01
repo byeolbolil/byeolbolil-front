@@ -106,7 +106,7 @@ export function NightBand({ place, showScore, onScrub }: NightBandProps) {
         className="band"
         role="slider"
         tabIndex={0}
-        aria-label="시간대별 하늘 상태. 좌우 화살표로 시간을 옮깁니다"
+        aria-label="시간대별 하늘 상태. 좌우 화살표로 시간을 옮겨요"
         aria-valuemin={0}
         aria-valuemax={count - 1}
         aria-valuenow={active ?? 0}

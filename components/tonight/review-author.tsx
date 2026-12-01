@@ -7,7 +7,7 @@ import { reportWhen, type SpotReport } from "@/lib/tonight/reports"
 const RADIUS = 9
 
 /**
- * 다녀온 밤이 쌓인 만큼 차오르는 달. 월령 달력과 같은 방식으로 밝은 면을 그린다. 글자 칭호는 붙이지 않고,
+ * 다녀온 밤이 쌓인 만큼 차오르는 달. 달빛 달력과 같은 방식으로 밝은 면을 그린다. 글자 칭호는 붙이지 않고,
  * 몇 밤인지는 툴팁과 읽어 주는 말로만 한다. 몇 밤인지 알면(프로필) `nights`를 준다.
  */
 export function MoonBadge({ stage, nights, size = 16 }: { stage: MoonStage; nights?: number; size?: number }) {

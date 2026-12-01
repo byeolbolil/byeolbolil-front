@@ -12,6 +12,19 @@ import { cloudHeadline, isWorthGoing, patternText } from "./wording"
 export interface QuickFact {
   title: string
   detail: string
+  /** 칸을 누르면 펼쳐지는 할 일 한 줄. 없으면 누르는 칸이 아니다 */
+  tip?: string
+}
+
+/** 이슬 주의 칸을 누르면 보이는 할 일 */
+export const DEW_TIP = "렌즈와 안경에 이슬이 맺혀요. 닦을 천을 챙기세요."
+
+/** 하늘 칸이 아래쪽 불빛을 말할 때 누르면 보이는 할 일 */
+export const LIGHTS_TIP = "불빛이 보이는 쪽을 등지고 보세요."
+
+/** 습도가 높아 이슬이 맺히기 쉬운 밤의 칸. `humidity`는 추천 시간의 평균 습도이고 모르면 `null`이다 */
+export function dewFact(humidity: number | null): QuickFact {
+  return { title: "이슬 주의", detail: humidity === null ? "습도가 높아요" : `습도 ${humidity}%`, tip: DEW_TIP }
 }
 
 /** 추천 시간의 평균 구름량(%). 추천 시간이 없으면 `null`. */
@@ -37,7 +50,7 @@ function moonHeadline(place: NightPlace): QuickFact | null {
   if (!moon) return null
   switch (moon.kind) {
     case "NO_MOON":
-      return { title: "달 없는 밤", detail: "어두운 하늘을 즐기기 좋아요" }
+      return { title: "달 없는 밤", detail: "달빛 없이 밤새 어두워요" }
     case "BRIGHT":
       return { title: "달이 밝아요", detail: "희미한 별은 잘 안 보여요" }
     case "SETS_EARLY":
@@ -51,13 +64,12 @@ function moonHeadline(place: NightPlace): QuickFact | null {
 
 /** 하늘이 얼마나 어두운 곳인지. 오늘 밤 그 하늘을 더 가리는 것이 있으면 그쪽을 먼저 말한다 */
 export function skyFact(place: Pick<NightPlace, "notes" | "skyBrightness" | "skyClass" | "skyRank">): QuickFact {
-  return { title: skyName(place.skyClass), detail: skyDetail(place) }
-}
-
-function skyDetail(place: Pick<NightPlace, "notes" | "skyBrightness" | "skyRank">): string {
-  if (place.notes.includes("BRIGHT_MOON")) return "달빛 때문에 오늘은 별이 줄어요"
-  if (place.notes.includes("LIGHTS_IN_VIEW")) return "아래쪽 마을이나 도시의 불빛이 직접 보여요"
-  return place.skyRank ? skyRankText(place.skyRank) : skyBrightnessText(place.skyBrightness)
+  const title = skyName(place.skyClass)
+  if (place.notes.includes("BRIGHT_MOON")) return { title, detail: "오늘은 달빛에 별이 덜 보여요" }
+  if (place.notes.includes("LIGHTS_IN_VIEW")) {
+    return { title, detail: "아래쪽 마을이나 도시의 불빛이 직접 보여요", tip: LIGHTS_TIP }
+  }
+  return { title, detail: place.skyRank ? skyRankText(place.skyRank) : skyBrightnessText(place.skyBrightness) }
 }
 
 /**
@@ -157,7 +169,7 @@ export function emptyMessage(kind: EmptyKind, maxTravelHours: number | null): { 
     case "ALL_EXCLUDED":
       return { title: "가까운 후보가 없어요", detail: `${reach}이 없어요. 설정에서 이동 시간을 늘려 보세요` }
     case "NO_FORECAST":
-      return { title: "예보를 받지 못했어요", detail: "잠시 뒤에 다시 시도해 주세요" }
+      return { title: "예보를 불러오지 못했어요", detail: "잠시 뒤에 다시 시도해 주세요" }
   }
 }
 

@@ -36,7 +36,7 @@ const SKY_HINT: Record<SkyClass, string> = {
   DARK: "지평선 몇 군데에만 불빛이 비쳐요",
   RURAL: "머리 위에서는 보이지만 흐리고, 지평선 쪽은 불빛에 묻혀요",
   SUBURBAN: "밝은 별과 별자리는 보여요",
-  URBAN: "눈이 어둠에 적응하지 못할 만큼 밝아요",
+  URBAN: "눈이 어둠에 익지 못할 만큼 밝아요",
 }
 
 export function skyName(skyClass: SkyClass | undefined): string {

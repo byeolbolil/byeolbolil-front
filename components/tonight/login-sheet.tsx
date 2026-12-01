@@ -94,7 +94,7 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
     if (!EMAIL.test(email.trim())) return "이메일 주소를 확인해 주세요."
     if (mode === "login") return password ? null : "비밀번호를 입력해 주세요."
     if (!codeSent) return mode === "reset" ? "이메일로 재설정 코드를 받아 주세요." : "이메일로 인증 코드를 받아 주세요."
-    if (!/^\d{6}$/.test(code.trim())) return "메일로 받은 인증 코드 여섯 자리를 적어 주세요."
+    if (!/^\d{6}$/.test(code.trim())) return "메일로 받은 인증 코드 여섯 자리를 입력해 주세요."
     if (!PASSWORD.test(password)) return "비밀번호는 8자 이상, 영문자와 숫자, 특수문자(!@#$%^&*)를 섞어 주세요."
     return null
   }
@@ -137,7 +137,7 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
       return
     }
     if (mode === "register" && !agreed) {
-      setError("만 14세 이상이고 약관에 동의해 주세요.")
+      setError("약관 동의 칸을 눌러 주세요.")
       return
     }
     setBusy(true)
@@ -299,7 +299,7 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
 /** 서버의 상태 코드로 사유를 고른다. message 문자열에는 조건을 걸지 않는다(백엔드 저장소 docs/API.md "오류를 구분하는 법") */
 function messageOf(error: unknown, mode: Mode): string {
   const status = error instanceof AuthRejected ? error.status : (error as AxiosError).response?.status
-  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요."
+  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
   if (mode === "login" && status === 401) return "이메일이나 비밀번호가 맞지 않아요."
   if (mode === "login" && status === 429) return "여러 번 틀려서 15분 동안 로그인할 수 없어요. 비밀번호를 잊었다면 찾아 주세요."
   if (mode === "reset" && status === 400) return "재설정 코드가 맞지 않거나 시간이 지났어요. 다시 확인하거나 새로 받아 주세요."
@@ -307,15 +307,15 @@ function messageOf(error: unknown, mode: Mode): string {
   // 닉네임과 비밀번호는 보내기 전에 걸러 두므로 가입의 400은 대개 인증 코드다
   if (mode === "register" && status === 400) return "인증 코드가 맞지 않거나 시간이 지났어요. 다시 확인하거나 새로 받아 주세요."
   if (status === 400) return "입력한 내용을 확인해 주세요."
-  return "잠시 뒤에 다시 해 주세요."
+  return "잠시 뒤에 다시 시도해 주세요."
 }
 
 /** 인증 코드를 보내지 못한 까닭. 상태 코드로만 가린다 */
 function codeMessageOf(error: unknown): string {
   const status = error instanceof AuthRejected ? error.status : (error as AxiosError).response?.status
-  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요."
+  if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
   if (status === 409) return "이미 가입한 이메일이에요."
   if (status === 429) return "인증 코드를 너무 자주 받았어요. 잠시 뒤에 다시 받아 주세요."
   if (status === 400) return "이메일 주소를 확인해 주세요."
-  return "인증 메일을 보내지 못했어요. 잠시 뒤에 다시 해 주세요."
+  return "인증 메일을 보내지 못했어요. 잠시 뒤에 다시 시도해 주세요."
 }

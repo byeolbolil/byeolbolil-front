@@ -353,7 +353,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
       gearTouched.current = true
       setGearId(created.gearSetId)
     } catch (error) {
-      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.")
+      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요.")
     } finally {
       setGearBusy(false)
     }
@@ -380,7 +380,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
       gearTouched.current = true
       setGearEditing(null)
     } catch (error) {
-      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 해 주세요.")
+      setGearFailure(error instanceof MediaFailed && error.message ? error.message : "저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요.")
     } finally {
       setGearBusy(false)
     }
@@ -569,8 +569,8 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
         </div>
       </div>
       <div className="q">
-        <div className="ql">해당하는 게 있었나요? (선택)</div>
-        <div className="chips" role="group" aria-label="해당하는 게 있었나요?">
+        <div className="ql">이런 일도 있었나요? (선택)</div>
+        <div className="chips" role="group" aria-label="이런 일도 있었나요?">
           {CONDITIONS.map((item) => (
             <button
               key={item.value}
@@ -697,7 +697,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
       {hasMedia ? (
         <div className="q">
           <label className="ql" htmlFor="report-text">
-            사진에 대해 적기
+            사진 설명 적기
           </label>
           <textarea
             id="report-text"

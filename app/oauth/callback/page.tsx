@@ -43,8 +43,7 @@ export default function OAuthCallback() {
         
         // 성공 토스트 표시
         toast({
-          title: '로그인 성공',
-          description: '정상적으로 로그인되었습니다.',
+          title: '로그인했어요',
           icon: <CheckCircle2 className="w-5 h-5 text-green-500" />,
         })
         
@@ -66,7 +65,7 @@ export default function OAuthCallback() {
     <div className="flex items-center justify-center min-h-screen">
       <div className="text-center space-y-4">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-        <p className="text-muted-foreground">로그인 처리 중...</p>
+        <p className="text-muted-foreground">로그인하는 중이에요</p>
       </div>
     </div>
   )
