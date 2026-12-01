@@ -3428,6 +3428,57 @@ const scenarios = {
   },
 
   /**
+   * 추천을 처음 받는 동안 별 궤적 그림이 보이고, 넓은 화면에서는 빈 목록 칸 없이 오른쪽 두 칸을 다 쓴다.
+   * 추천이 오면 그림이 사라지고 카드와 목록 두 칸으로 돌아온다. 추천 응답은 그림을 본 뒤에 풀어 준다.
+   */
+  async loadingSky(browser, kind) {
+    let release = () => {}
+    const gate = new Promise((resolve) => (release = resolve))
+    const hold = (context) =>
+      context.route(/\/api\/v1\/recommendations\//, async (route) => {
+        await gate
+        await route.fallback()
+      })
+    const { context, page, errors } = await open(browser, kind, { setup: hold, ready: ".bb .skeleton canvas" })
+    await settle(page, 1500)
+    const layout = () =>
+      page.evaluate(() => {
+        const panel = document.querySelector(".bb .panel")
+        const skeleton = document.querySelector(".bb .skeleton")
+        return {
+          cols: panel?.dataset.cols ?? null,
+          aside: Boolean(panel?.querySelector(":scope > aside")),
+          panel: panel?.getBoundingClientRect().width ?? 0,
+          skeleton: skeleton?.getBoundingClientRect().width ?? 0,
+        }
+      })
+    // 하늘 바탕보다 밝은 점(궤적)이 그려졌는지 본다
+    const lit = await page.evaluate(() => {
+      const canvas = document.querySelector(".bb .skeleton canvas")
+      const ctx = canvas?.getContext("2d")
+      if (!canvas || !ctx || canvas.width === 0) return 0
+      const { data } = ctx.getImageData(0, 0, canvas.width, Math.floor(canvas.height * 0.6))
+      let count = 0
+      for (let index = 0; index < data.length; index += 4) if (data[index] + data[index + 1] + data[index + 2] > 240) count++
+      return count
+    })
+    check(lit > 50, `기다리는 동안 별 궤적을 그린다 (밝은 점 ${lit}개)`)
+    const waiting = await layout()
+    check(!waiting.aside, "받는 동안에는 빈 목록 칸을 두지 않는다")
+    if (kind === "desktop") {
+      check(waiting.skeleton >= waiting.panel - 24, `넓은 화면에서 그림이 두 칸을 다 쓴다 (${Math.round(waiting.skeleton)}/${Math.round(waiting.panel)}px)`)
+    }
+    release()
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 60_000 })
+    const loaded = await layout()
+    check((await page.locator(".bb .skeleton").count()) === 0, "추천이 오면 그림이 사라진다")
+    check(loaded.aside, "추천이 오면 후보 목록 칸이 생긴다")
+    if (kind === "desktop") check(loaded.cols === "2", "넓은 화면에서 카드와 목록 두 칸으로 돌아온다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 근처와 전국 목록의 후기에도 닉네임 옆에 그 사람의 달이 붙고, 닉네임을 누르면 후기 화면 위에 프로필이 열린다.
    * 이 장소의 후기에서만 프로필이 열리고 근처·전국 목록의 닉네임은 눌리지 않던 것을 다시 밟지 않는다.
    */

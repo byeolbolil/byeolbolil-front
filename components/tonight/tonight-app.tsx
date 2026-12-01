@@ -1489,6 +1489,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   let content: ReactNode
   /** 후보 목록. 오늘 밤 탭에만 있고, 넓은 화면에서는 카드 옆의 칸에, 그보다 좁으면 카드 아래에 놓인다 */
   let candidates: ReactNode = null
+  /** 추천을 처음 받는 중이라 기다리는 그림을 보여 주고 있다 */
+  let waiting = false
   const refreshing = night.loading ? " refreshing" : ""
   if (tab === "feed" && tonightDate) {
     content = (
@@ -1580,6 +1582,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     )
   } else {
     content = <NightSkeleton />
+    waiting = true
   }
   // 장소 화면은 좁은 화면에서 목록을 덮는 한 화면이다. 넓은 화면에서는 목록이 옆 칸에 그대로 있다
   if (data && tonightDate && !night.error && tab === "tonight") {
@@ -1719,12 +1722,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             </MapPanel>
           ) : null}
         </section>
-        {/* 오늘 밤 탭은 카드와 목록 두 칸이다. 받는 중에도 목록의 칸을 비워 두어서 카드의 너비가 바뀌지 않는다 */}
-        <div className="panel" ref={panelRef} data-cols={tab === "tonight" ? "2" : "1"}>
+        {/* 오늘 밤 탭은 카드와 목록 두 칸이다. 처음 받는 동안에는 목록이 없으니 기다리는 그림이 두 칸을 다 쓴다 */}
+        <div className="panel" ref={panelRef} data-cols={tab === "tonight" && !waiting ? "2" : "1"}>
           <main className="view" ref={cardRef}>
             {content}
           </main>
-          {tab === "tonight" ? (
+          {tab === "tonight" && !waiting ? (
             <aside className={`view side${refreshing}`} aria-label={`${shownNightName} 후보`}>
               {candidates}
             </aside>
