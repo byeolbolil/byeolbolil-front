@@ -1873,11 +1873,10 @@
     color: var(--sky-clear);
     font-variant-numeric: tabular-nums;
   }
-  .pin.sel .pl,
-  .pin.top .pl,
+  /* 이름표를 붙일지는 지도가 멈출 때마다 night-map.tsx의 layoutLabels가 겹침을 보고 고른다 */
+  .pin.lbl .pl,
   .pin:hover .pl,
-  .pin:focus-visible .pl,
-  .mapcanvas.near .pin .pl {
+  .pin:focus-visible .pl {
     display: inline-block;
   }
   .pin:hover {

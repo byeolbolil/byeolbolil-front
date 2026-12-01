@@ -1116,6 +1116,72 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 지도에서 고른 것을 다시 누르면 고르기를 푼다. 명소 표식은 PC에서는 그 밤의 1위로, 좁은 화면에서는 미리보기를 닫고,
+   * 빈 곳을 눌러 고른 자리는 그 자리를 다시 누르면 카드가 닫힌다. 멀리서 볼 때 이름표가 다른 표식이나 이름표를
+   * 덮지 않는지도 본다
+   */
+  async mapReselect(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { setup: fakePickApis })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await settle(page, 2500)
+    await page.mouse.move(0, 0)
+
+    const labelClashes = () =>
+      page.evaluate(() => {
+        const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        const pins = [...document.querySelectorAll(".bb .pin")]
+        const shown = pins.filter((pin) => getComputedStyle(pin.querySelector(".pl")).display !== "none")
+        const clashes = []
+        for (const pin of shown) {
+          if (pin.classList.contains("sel")) continue
+          const label = pin.querySelector(".pl").getBoundingClientRect()
+          for (const other of pins) {
+            if (other === pin) continue
+            const hitsMark = overlap(label, other.querySelector(".mk").getBoundingClientRect())
+            const hitsLabel = shown.includes(other) && overlap(label, other.querySelector(".pl").getBoundingClientRect())
+            if (hitsMark || hitsLabel) clashes.push(`${pin.getAttribute("aria-label")} → ${other.getAttribute("aria-label")}`)
+          }
+        }
+        return { shown: shown.length, clashes }
+      })
+    const far = await labelClashes()
+    check(far.clashes.length === 0, `멀리서 볼 때 이름표가 다른 표식이나 이름표를 덮지 않는다 (${far.clashes.slice(0, 3).join(", ")})`)
+
+    // 명소 표식을 두 번 누른다. 1위가 아닌 등급 있는 곳을 고른다
+    const target = page.locator('.bb .pin:not(.top):not(.closed)[data-level="GOOD"], .bb .pin:not(.top):not(.closed)[data-level="STRONG"]').first()
+    const name = (await target.getAttribute("aria-label")) ?? ""
+    await target.dispatchEvent("click")
+    await settle(page, 800)
+    check(((await page.locator(".bb .pin.sel").getAttribute("aria-label").catch(() => null)) ?? "") === name, `표식을 누르면 그곳을 고른다 (${name})`)
+    if (kind === "mobile") check((await page.locator(".bb .peek").count()) === 1, "좁은 화면은 미리보기가 뜬다")
+    await target.dispatchEvent("click")
+    await settle(page, 800)
+    if (kind === "mobile") {
+      check((await page.locator(".bb .peek").count()) === 0, "같은 표식을 다시 누르면 미리보기를 닫는다")
+      check((await page.locator(".bb .pin.sel").count()) === 0, "고른 표식도 풀린다")
+    } else {
+      const selected = page.locator(".bb .pin.sel")
+      check((await selected.count()) === 1 && (await selected.evaluate((node) => node.classList.contains("top"))), "같은 표식을 다시 누르면 그 밤의 1위로 돌아간다")
+    }
+
+    // 빈 곳을 골랐다가 같은 자리를 다시 누른다. 좁은 화면은 고른 자리의 카드가 지도를 거의 다 덮어서 넓은 화면에서만 본다.
+    // 넓은 화면도 카드가 지도 왼쪽을 덮으므로 카드 오른쪽의 빈 띠를 고른다
+    if (kind === "desktop") {
+      const box = await page.locator(".bb .maplibregl-canvas").boundingBox()
+      await page.mouse.click(box.x + box.width * 0.96, box.y + box.height * 0.5)
+      await settle(page, 1500)
+      check((await page.locator(".bb .pickcard").count()) === 1, "빈 곳을 누르면 그 자리를 고른다")
+      const dot = await page.locator(".bb .pick").boundingBox()
+      if (dot) await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2)
+      await settle(page, 800)
+      check((await page.locator(".bb .pickcard").count()) === 0 && (await page.locator(".bb .pick").count()) === 0, "고른 자리를 다시 누르면 고르기를 푼다")
+    }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 구름 시간 막대의 날짜와 시각은 자정을 넘어서도 차례로 간다 */
   async cloudTimes(browser, kind) {
     const { context, page, errors } = await open(browser, kind)
