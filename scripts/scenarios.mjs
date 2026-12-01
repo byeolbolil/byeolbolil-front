@@ -4186,19 +4186,19 @@ const scenarios = {
       check((await by.innerText().catch(() => "")) === "은하수 사냥꾼", "PC는 화살표로 넘긴다")
     }
 
-    // 목록 줄의 작은 사진. 요약은 보이는 명소를 모아 한 번에 묻는다
+    // 목록 줄의 사진 표시. 요약은 보이는 명소를 모아 한 번에 묻는다. 사진 자체는 목록에 넣지 않는다
     const rows = page.locator(".bb .side .rows .row")
     const thumbRow = rows.filter({ hasText: "강릉 안반데기" }).first()
-    await thumbRow.locator(".row-thumb img").waitFor({ timeout: 10_000 }).catch(() => {})
-    check((await thumbRow.locator(".row-thumb img").count()) === 1, "사진이 있는 명소의 줄 왼쪽에 작은 사진이 있다")
-    check((await thumbRow.locator(".row-thumb span").innerText().catch(() => "")).trim().length > 0, "작은 사진 구석에 순위가 남는다")
+    await thumbRow.locator(".photo-mark").waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await thumbRow.locator(".photo-mark").innerText().catch(() => "")).trim() === "3", "사진이 있는 명소는 이름 옆에 사진 수를 작게 적는다")
+    check((await thumbRow.locator("img").count()) === 0, "목록 줄에는 사진을 넣지 않는다")
+    check((await thumbRow.locator(".row-rank.row-slot").innerText().catch(() => "")).trim().length > 0, "사진이 있는 줄도 왼쪽은 순위 번호다")
     const plainRow = rows.filter({ hasText: "고성 미시령 옛길" }).first()
-    check((await plainRow.locator(".row-thumb").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 순위 번호다")
-    check((await plainRow.locator(".row-rank.row-slot").count()) === 1, "사진이 없는 줄도 같은 크기의 칸에 순위를 둔다")
+    check((await plainRow.locator(".photo-mark").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 표시 없이 순위 번호다")
     const nameX = async (row) => row.locator(".row-name").evaluate((node) => Math.round(node.getBoundingClientRect().left))
     const selectedRow = page.locator('.bb .side .rows .row[aria-current="true"]').first()
     const [xThumb, xPlain, xSelected] = await Promise.all([nameX(thumbRow), nameX(plainRow), nameX(selectedRow)])
-    check(xThumb === xPlain && xPlain === xSelected, `사진이 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
+    check(xThumb === xPlain && xPlain === xSelected, `사진 표시가 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
     // 고른 줄은 왼쪽 막대 하나로 표시한다. 칸에 테두리를 또 두르면 막대와 붙어 겹쳐 보인다
     const slotLook = await selectedRow.evaluate((row) => {
       const slot = row.querySelector(".row-slot")
@@ -4208,7 +4208,7 @@ const scenarios = {
     check(slotLook.gap >= 8, `고른 줄의 막대와 칸 사이가 떨어져 있다 (${slotLook.gap}px)`)
     // 둘 다 주의 사항이 없는 줄이다
     const [thumbH, plainH] = await Promise.all([thumbRow, plainRow].map((row) => row.evaluate((node) => node.getBoundingClientRect().height)))
-    check(thumbH <= plainH + 4, `작은 사진이 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
+    check(thumbH <= plainH + 4, `사진 표시가 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
     const firstQuery = reports.server.summaryQueries[0] ?? []
     check(firstQuery.length > 3 && firstQuery.includes(1) && firstQuery.includes(2), `보이는 명소를 모아 한 번에 묻는다 (${reports.server.summaryQueries.length}번, 첫 번에 ${firstQuery.length}곳)`)
 
@@ -4391,7 +4391,7 @@ const scenarios = {
     check(failing.server.summaryQueries.length > 0, "요약을 물었다")
     const hero = page.locator(".bb .place-view .tonight .sky")
     check((await hero.locator(".hero-photos").count()) === 0 && (await hero.locator(".photo").count()) === 1, "요약을 받지 못하면 맨 위는 지금의 그림이나 사진 그대로다")
-    check((await page.locator(".bb .side .rows .row-thumb").count()) === 0 && (await page.locator(".bb .side .rows .row-rank").count()) > 2, "목록은 순위 번호 그대로다")
+    check((await page.locator(".bb .side .rows .photo-mark").count()) === 0 && (await page.locator(".bb .side .rows .row-rank").count()) > 2, "목록은 순위 번호 그대로다")
     const tab = page.locator(".bb .place-view .card-tabs [role=tab]", { hasText: "사진·후기" })
     await tab.click({ timeout: 5_000 }).catch(() => {})
     const empty = page.locator(".bb .place-view .place-photos")
