@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { alertCriteriaDiffer, alertSettingsBody, unwrapAlertSettings } from "./alerts"
+import { alertCriteriaDiffer, alertLevelText, alertSettingsBody, unwrapAlertSettings } from "./alerts"
 import { base64UrlToBytes, pushEnvironmentOf, toDeviceSubscription } from "./push"
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
@@ -88,5 +88,22 @@ describe("toDeviceSubscription", () => {
       keys: { p256dh: "p", auth: "a" },
     })
     expect(toDeviceSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "p" } })).toBeNull()
+  })
+})
+
+describe("alertLevelText", () => {
+  it("몇 시간 맑으면 알리는지로 적는다", () => {
+    expect(alertLevelText("GOOD", 3)).toBe("2시간 이상 맑으면")
+    expect(alertLevelText("STRONG", 3)).toBe("3시간 이상 맑은 밤만")
+  })
+
+  it("아주 좋은 밤의 기준은 설정의 맑은 시간을 따른다", () => {
+    expect(alertLevelText("STRONG", 5)).toBe("5시간 이상 맑은 밤만")
+    expect(alertLevelText("GOOD", 5)).toBe("2시간 이상 맑으면")
+  })
+
+  it("설정이 2시간보다 짧으면 좋은 밤도 그만큼만 맑으면 된다", () => {
+    expect(alertLevelText("GOOD", 1)).toBe("1시간 이상 맑으면")
+    expect(alertLevelText("GOOD", 2)).toBe("2시간 이상 맑으면")
   })
 })

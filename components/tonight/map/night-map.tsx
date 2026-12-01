@@ -20,7 +20,7 @@ import {
   type FieldSampler,
 } from "@/lib/tonight/cloud-field"
 import { hourAt } from "@/lib/tonight/hours"
-import { createLongPress } from "@/lib/tonight/long-press"
+import { createLongPress, LONG_PRESS_SLOP_PX } from "@/lib/tonight/long-press"
 import {
   KOREA_BOUNDS,
   LIGHT_MAP,
@@ -52,8 +52,54 @@ const CLOUD_ID = "cloud-field"
 const CLOUD_WIDTH = 288
 /** 시각이 바뀔 때 앞 시각의 구름에서 다음 시각의 구름으로 넘어가는 시간 */
 const CLOUD_TWEEN_MS = 650
-/** 이 줌부터는 모든 표식에 이름을 붙인다. 그보다 멀면 고른 곳과 가장 좋은 곳만 붙인다. */
+/** 이 줌부터는 모든 표식이 이름을 붙일 후보가 된다. 그보다 멀면 고른 곳과 가장 좋은 곳만 후보다. */
 const LABEL_ZOOM = 8.5
+/** 고른 위치의 표식에서 이만큼(px) 안을 다시 누르면 고르기를 푼다. 표식(14px)보다 조금 넉넉하게 둔다 */
+const PICK_HIT_PX = 14
+/** 이보다 짧게 손가락을 대었다 떼면 짧게 누른 것이다. 꾹 누르기(`long-press.ts`)보다 짧아야 한다 */
+const TAP_MS = 300
+
+/** 이름을 붙일 차례. 작을수록 먼저 자리를 잡는다 */
+function labelRank(element: HTMLElement): number {
+  if (element.classList.contains("top")) return 0
+  if (element.dataset.mine === "1") return 1
+  const order: Record<string, number> = { STRONG: 2, GOOD: 3, MAYBE: 4, NO: 5, CLOSED: 6 }
+  return order[element.dataset.level ?? ""] ?? 4
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+/**
+ * 표식의 이름표를 서로, 그리고 다른 표식과 겹치지 않게 고른다. 고른 곳의 이름표는 늘 붙이고, 나머지는 가장 좋은 곳,
+ * 내 장소, 등급 순으로 자리가 남을 때만 붙인다. 멀리서 볼 때 이름표가 다른 표식을 덮어 가리던 것을 막는다.
+ */
+function layoutLabels(container: HTMLElement, zoom: number) {
+  const pins = [...container.querySelectorAll<HTMLElement>(".pin")]
+  const candidates = pins.filter((pin) => pin.classList.contains("sel") || pin.classList.contains("top") || zoom >= LABEL_ZOOM)
+  // 크기를 재려고 후보의 이름표를 모두 켠 뒤, 자리를 못 잡은 것을 끈다
+  for (const pin of pins) pin.classList.toggle("lbl", candidates.includes(pin))
+  const marks = new Map(pins.map((pin) => [pin, pin.querySelector(".mk")?.getBoundingClientRect() ?? null]))
+  const taken: DOMRect[] = []
+  const ordered = [...candidates].sort((a, b) => Number(b.classList.contains("sel")) - Number(a.classList.contains("sel")) || labelRank(a) - labelRank(b))
+  for (const pin of ordered) {
+    const label = pin.querySelector(".pl")?.getBoundingClientRect()
+    if (!label) continue
+    const selected = pin.classList.contains("sel")
+    const blocked =
+      taken.some((rect) => overlaps(rect, label)) ||
+      pins.some((other) => {
+        const mark = other !== pin ? marks.get(other) : null
+        return mark ? overlaps(mark, label) : false
+      })
+    if (blocked && !selected) {
+      pin.classList.remove("lbl")
+      continue
+    }
+    taken.push(label)
+  }
+}
 /** 검색으로 고른 곳으로 옮길 때 적어도 이만큼은 당긴다. 군 하나가 화면에 들어오는 정도다 */
 const SEARCH_ZOOM = 9.5
 const FIT_PADDING = 28
@@ -77,6 +123,8 @@ interface NightMapProps {
   /** 지도의 빈 곳을 눌러 고른 위치 */
   pick?: Coordinates | null
   onPick?: (position: Coordinates) => void
+  /** 고른 위치의 표식을 다시 눌렀을 때. 고르기를 푼다 */
+  onClearPick?: () => void
   /** 이동 시간을 재는 출발 위치. 있으면 지도에 표시한다 */
   origin?: Coordinates | null
   /** 지도를 옮겨 보여 줄 곳. `at`이 바뀌면 같은 좌표라도 다시 옮긴다. `zoom`이 있으면 적어도 그만큼 당긴다 */
@@ -449,6 +497,7 @@ export default function NightMap({
   onSelect,
   pick = null,
   onPick,
+  onClearPick,
   origin = null,
   focus = null,
   reportSpots = null,
@@ -470,6 +519,10 @@ export default function NightMap({
   onSelectRef.current = onSelect
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
+  const onClearPickRef = useRef(onClearPick)
+  onClearPickRef.current = onClearPick
+  const pickRef = useRef(pick)
+  pickRef.current = pick
   const onOpenReportsRef = useRef(onOpenReports)
   onOpenReportsRef.current = onOpenReports
   const reportMarkersRef = useRef<Marker[]>([])
@@ -517,21 +570,36 @@ export default function NightMap({
     // 위치 고르기. 마우스는 누르면 고르고, 손가락은 꾹 눌러야 고른다. 손가락으로 한 번 누르는 것은 두 번 눌러 확대하기나
     // 지도 옮기기의 시작이기도 해서, 누르자마자 고르면 확대하려다 엉뚱한 곳을 고르게 된다
     let lastTouch = 0
+    /** 고른 위치의 표식 위를 눌렀는지. 같은 자리를 다시 누르면 고르기를 푼다 */
+    const hitsPick = (point: { x: number; y: number }) => {
+      const current = pickRef.current
+      if (!current) return false
+      const at = map.project([current.lon, current.lat])
+      return Math.hypot(at.x - point.x, at.y - point.y) <= PICK_HIT_PX
+    }
     const longPress = createLongPress((point: { x: number; y: number }) => {
+      if (hitsPick(point)) {
+        onClearPickRef.current?.()
+        return
+      }
       const lngLat = map.unproject([point.x, point.y])
       navigator.vibrate?.(15)
       onPickRef.current?.({ lat: lngLat.lat, lon: lngLat.lng })
     })
     const canvas = map.getCanvas()
+    /** 손가락으로 짧게 누른 자리. 고른 자리의 표식을 짧게 눌렀으면 고르기를 푼다 */
+    let tap: { x: number; y: number; at: number } | null = null
     const onTouchStart = (event: TouchEvent) => {
       lastTouch = Date.now()
       const touch = event.touches[0]
       // 지도 위의 표식, 검색창, 카드를 누른 것은 세지 않는다
       if (!touch || event.target !== canvas) {
         longPress.cancel()
+        tap = null
         return
       }
       const rect = canvas.getBoundingClientRect()
+      tap = event.touches.length === 1 ? { x: touch.clientX - rect.left, y: touch.clientY - rect.top, at: lastTouch } : null
       longPress.start(touch.clientX, touch.clientY, event.touches.length, {
         x: touch.clientX - rect.left,
         y: touch.clientY - rect.top,
@@ -541,10 +609,14 @@ export default function NightMap({
       lastTouch = Date.now()
       const touch = event.touches[0]
       if (touch) longPress.move(touch.clientX, touch.clientY)
+      // 손가락이 조금 떨리는 것은 누른 것으로 두고, 꾹 누르기와 같은 거리보다 멀리 움직이면 지도를 끈 것이다
+      if (tap && (!touch || event.touches.length > 1 || Math.hypot(touch.clientX - canvas.getBoundingClientRect().left - tap.x, touch.clientY - canvas.getBoundingClientRect().top - tap.y) > LONG_PRESS_SLOP_PX)) tap = null
     }
     const onTouchEnd = () => {
       lastTouch = Date.now()
       longPress.cancel()
+      if (tap && lastTouch - tap.at < TAP_MS && hitsPick(tap)) onClearPickRef.current?.()
+      tap = null
     }
     // Android는 길게 누르면 브라우저 메뉴를 띄우려 한다
     const onContextMenu = (event: Event) => {
@@ -557,12 +629,18 @@ export default function NightMap({
     container.addEventListener("contextmenu", onContextMenu)
     map.on("movestart", () => longPress.cancel())
     map.on("click", (event) => {
+      // 고른 자리를 다시 누르면 손가락이든 마우스든 고르기를 푼다
+      if (hitsPick(event.point)) {
+        onClearPickRef.current?.()
+        return
+      }
       // 손가락이 만든 누르기는 꾹 누르기가 맡는다
       if (Date.now() - lastTouch < 800) return
       onPickRef.current?.({ lat: event.lngLat.lat, lon: event.lngLat.lng })
     })
-    const onZoom = () => container.classList.toggle("near", map.getZoom() >= LABEL_ZOOM)
-    map.on("zoom", onZoom)
+    // 이름표는 지도가 멈췄을 때 겹치지 않게 다시 고른다
+    map.on("moveend", () => layoutLabels(container, map.getZoom()))
+    map.on("resize", () => layoutLabels(container, map.getZoom()))
     mapRef.current = map
     const markers = markersRef.current
 
@@ -704,6 +782,7 @@ export default function NightMap({
         markers.delete(key)
       }
     }
+    if (containerRef.current) layoutLabels(containerRef.current, map.getZoom())
   }, [places, selectedKey, topKey, layer, cloudTime, cloudGrid, cloudCover])
 
   // 길이 막힌 명소. 등급이 없으므로 구름과 후기 레이어에서는 그리지 않는다
@@ -734,6 +813,7 @@ export default function NightMap({
       // 표식의 가운데가 좌표에 오도록 너비(tonight.css의 20px)의 절반만큼 민다
       return new Marker({ element, anchor: "left", offset: [-10, 0] }).setLngLat([place.longitude, place.latitude]).addTo(map)
     })
+    if (containerRef.current) layoutLabels(containerRef.current, map.getZoom())
   }, [closed, showClosed])
 
   // 후기 표식. 줌이 바뀔 때마다 화면에서 가까운 것끼리 다시 묶는다

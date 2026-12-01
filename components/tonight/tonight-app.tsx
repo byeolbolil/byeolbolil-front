@@ -778,16 +778,26 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     // 다른 지역을 보고 있었어도 지도가 그 장소로 옮겨 간다
     setMapFocus({ lat: place.latitude, lon: place.longitude, at: Date.now() })
   }
-  /** PC의 지도에서 표식을 누르면 오른쪽의 카드에 그 장소를 띄우고, 지도 위에는 그 자리의 하늘 밝기를 띄운다 */
+  /**
+   * PC의 지도에서 표식을 누르면 오른쪽의 카드에 그 장소를 띄우고, 지도 위에는 그 자리의 하늘 밝기를 띄운다.
+   * 띄워 둔 표식을 다시 누르면 고르기를 풀고 그 밤의 1위로 돌아간다
+   */
   const openFromMap = (key: string) => {
+    if (!pick && (key === peekKey || key === detailKey)) {
+      closeDetail()
+      setPeekKey(null)
+      return
+    }
     selectPlace(key)
     setPeekKey(key)
     setPick(null)
   }
+  /** 좁은 화면의 지도에서 표식을 누르면 미리보기를 띄운다. 같은 표식을 다시 누르면 닫는다 */
   const peekOnMap = (key: string) => {
-    setPeekKey(key)
+    setPeekKey(key === peekKey && !pick ? null : key)
     setPick(null)
   }
+  const clearPick = () => setPick(null)
   const pickOnMap = (place: PickedPlace) => {
     if (finder) {
       // 찾기 모드에서는 지도의 빈 곳을 눌러도 자리를 바꾸지 않는다. 검색으로 다른 곳을 고르면 모드를 나간다
@@ -1414,6 +1424,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       <MapPanel
         places={places}
         selectedKey={peekKey}
+        onClearPick={clearPick}
         topKey={topKey}
         nightDate={viewNightDate}
         placesDate={data?.date ?? null}
@@ -1676,6 +1687,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               onSelect={openFromMap}
               pick={pick}
               onPick={pickOnMap}
+              onClearPick={clearPick}
               origin={origin}
               focusTo={reportFocus && (!mapFocus || reportFocus.at > mapFocus.at) ? reportFocus : mapFocus}
               onOpenReports={openReviews}
@@ -1960,5 +1972,13 @@ function EventNotice({ item, onOpen }: { item: UpcomingEvent; onOpen: () => void
 
 /** 길이 막힌 밤의 명소를 경고창에 띄울 모양으로. `closedOn`으로 막힌 것을 확인한 장소에만 쓴다 */
 function closureOf(place: WeekPlace, name: string): ClosureTarget {
-  return { name, closedFrom: place.closedFrom ?? "", closedUntil: place.closedUntil ?? "", notice: place.closureNotice }
+  return {
+    name,
+    closedFrom: place.closedFrom ?? "",
+    closedUntil: place.closedUntil ?? "",
+    notice: place.closureNotice,
+    spotId: place.spotId,
+    latitude: place.latitude,
+    longitude: place.longitude,
+  }
 }

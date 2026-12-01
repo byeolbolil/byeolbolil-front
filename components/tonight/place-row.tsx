@@ -6,7 +6,7 @@ import type { NightHour, NightPlace } from "@/lib/tonight/types"
 import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
 import type { ReactNode } from "react"
 import { noteText, patternText } from "@/lib/tonight/wording"
-import { BookmarkIcon } from "./icons"
+import { BookmarkIcon, CameraIcon } from "./icons"
 import { Rating } from "./rating"
 
 function stripColor(hour: NightHour): string | undefined {
@@ -25,29 +25,32 @@ interface PlaceRowProps {
 }
 
 /**
- * 목록 줄 왼쪽의 자리. 명소에 다녀온 사람이 올린 최근 사진이 있으면 그 사진을 작은 정사각형으로, 없으면 같은 크기의 옅은 칸을 둔다.
- * 사진이 있는 줄과 없는 줄의 이름이 같은 자리에서 시작한다. 순위가 있는 줄은 사진 구석이나 빈 칸 가운데에 순위를 적고,
- * 빈 칸에 넣을 것(`empty`)을 따로 줄 수도 있다
+ * 목록 줄 왼쪽의 자리. 순위가 있는 줄은 옅은 칸 가운데에 순위를 적고, 빈 칸에 넣을 것(`empty`)을 따로 줄 수도 있다.
+ * 예전에는 다녀온 사람의 사진을 이 칸에 넣었는데, 사진이 있는 줄과 없는 줄이 섞이면 목록이 어지러워서 사진은
+ * 이름 옆의 작은 표시(`PhotoMark`)로만 알린다
  */
-export function RowSlot({ spotId, rank, empty }: { spotId: number | undefined; rank?: number; empty?: ReactNode }) {
-  const summary = usePhotoSummary(spotId)
-  const photo = summary?.latest[0]
-  if (!photo) {
-    return (
-      <span className="row-rank row-slot" aria-label={rank === undefined ? undefined : `${rank}번째`}>
-        {rank ?? empty}
-      </span>
-    )
-  }
+export function RowSlot({ rank, empty }: { rank?: number; empty?: ReactNode }) {
   return (
-    <span className="row-thumb row-slot">
-      <img src={photo.thumbUrl} alt="" loading="lazy" />
-      {rank === undefined ? null : <span aria-label={`${rank}번째`}>{rank}</span>}
+    <span className="row-rank row-slot" aria-label={rank === undefined ? undefined : `${rank}번째`}>
+      {rank ?? empty}
     </span>
   )
 }
 
-/** 목록의 한 줄. 누르면 그 장소를 카드에 띄운다. 왼쪽 자리에 명소의 사진이나 순위를 둔다 */
+/** 다녀온 사람이 올린 사진이 있는 명소면 이름 옆에 사진기와 장 수를 작게 적는다 */
+export function PhotoMark({ spotId }: { spotId: number | undefined }) {
+  const summary = usePhotoSummary(spotId)
+  const count = summary?.photoCount ?? 0
+  if (count <= 0) return null
+  return (
+    <span className="photo-mark" aria-label={`후기 사진 ${count}장`}>
+      <CameraIcon />
+      {count}
+    </span>
+  )
+}
+
+/** 목록의 한 줄. 누르면 그 장소를 카드에 띄운다. 왼쪽 자리에 순위를 둔다 */
 export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProps) {
   const sub = joinParts([
     place.bestWindow ? windowText(place.bestWindow) : patternText(place.pattern),
@@ -64,7 +67,7 @@ export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProp
       aria-current={selected ? "true" : undefined}
       onClick={() => onOpen(place)}
     >
-      <RowSlot spotId={place.spotId} rank={rank} />
+      <RowSlot rank={rank} />
       <div>
         <div className="row-name">
           {place.name}
@@ -73,6 +76,7 @@ export function PlaceRow({ place, selected = false, rank, onOpen }: PlaceRowProp
               <BookmarkIcon filled />북마크
             </span>
           ) : null}
+          <PhotoMark spotId={place.spotId} />
         </div>
         <div className="row-sub">
           {sub}

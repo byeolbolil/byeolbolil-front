@@ -47,6 +47,8 @@ interface MapPanelProps {
   /** 지도의 빈 곳을 누르거나 검색해서 고른 위치 */
   pick?: Coordinates | null
   onPick?: (place: PickedPlace) => void
+  /** 고른 위치를 다시 눌러 고르기를 풀 때 */
+  onClearPick?: () => void
   /** 이동 시간을 재는 출발 위치 */
   origin?: Coordinates | null
   /** 지도 위에 얹는 카드(모바일의 장소 미리보기) */
@@ -83,6 +85,7 @@ export function MapPanel({
   onSelect,
   pick,
   onPick,
+  onClearPick,
   origin,
   focusTo = null,
   onOpenReports,
@@ -233,6 +236,7 @@ export function MapPanel({
         onSelect={onSelect}
         pick={pick}
         onPick={onPick ? (position) => onPick({ source: "map", ...position }) : undefined}
+        onClearPick={onClearPick}
         origin={origin}
         focus={focusTo && (!focus || focusTo.at > focus.at) ? focusTo : focus}
         reportSpots={reportSpots}
