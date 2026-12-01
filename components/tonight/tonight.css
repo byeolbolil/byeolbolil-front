@@ -5318,7 +5318,7 @@ button.review-author {
   display: flex;
   justify-content: center;
   gap: 4px;
-  margin-top: -4px;
+  margin: -8px 0;
 }
 .bb .media-dots button {
   width: 28px;
@@ -5665,6 +5665,26 @@ button.review-author {
 }
 .bb .finder .sheet-note {
   font-size: var(--t-12);
+}
+.bb .darker-radius {
+  display: flex;
+  gap: 8px;
+}
+.bb .darker-radius button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 88px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  border: 1px solid var(--ink-3);
+  border-radius: var(--r-full);
+  background: var(--night-3);
+  color: var(--ink);
+  font-size: var(--t-13);
+}
+.bb .darker-radius button[aria-pressed="true"] {
+  border-color: var(--sky-clear);
+  color: var(--sky-clear);
 }
 .bb .darker-fail {
   display: flex;
