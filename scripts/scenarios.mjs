@@ -4256,8 +4256,9 @@ const scenarios = {
   },
 
   /**
-   * 후기 탭의 사진 줄이 칸 안에 다 들어온다. 넓은 화면에서 사진 줄이 칸 폭을 넘어 두 번째 사진이 잘려 보이던 것을 막는다.
+   * 후기 탭의 사진 줄. 넓은 화면에서 사진 줄이 칸 폭을 넘어 두 번째 사진이 잘려 보이던 것을 막는다.
    * 한 장은 칸 폭 하나, 두 장은 2열, 세 장은 3열이고, 어느 사진도 목록 칸의 오른쪽 끝을 넘지 않는다.
+   * 네 장부터는 줄을 바꾸지 않고 한 줄로 둔 채 옆으로 넘긴다. 마우스로 보는 화면에는 넘김 단추가 뜨고, 누르면 줄이 넘어간다.
    */
   async feedPhotoFit(browser, kind) {
     const tonight = tapeTonight()
@@ -4282,12 +4283,13 @@ const scenarios = {
         { nickname: "한 장", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9201)] },
         { nickname: "두 장", nightDate: addDays(tonight, -2), outcome: "CLEAR", spotId: 2, spotTitle: "평창 육백마지기", media: [photo(9202), photo(9203)] },
         { nickname: "세 장", nightDate: addDays(tonight, -3), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9204), photo(9205), photo(9206)] },
+        { nickname: "여섯 장", nightDate: addDays(tonight, -4), outcome: "CLEAR", spotId: 2, spotTitle: "평창 육백마지기", media: [9207, 9208, 9209, 9210, 9211, 9212].map(photo) },
       ],
     })
     const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
     await page.getByRole("tab", { name: "후기", exact: true }).click({ timeout: 15_000 })
     const feed = page.locator(".bb .feed")
-    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length >= 3, null, { timeout: 10_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length >= 4, null, { timeout: 10_000 }).catch(() => {})
     const measure = async (nickname) => {
       const item = feed.locator(".review", { hasText: nickname })
       await item.scrollIntoViewIfNeeded().catch(() => {})
@@ -4308,9 +4310,32 @@ const scenarios = {
         check(new Set(tiles.map((tile) => tile.top)).size === 1, `${nickname}: 사진이 한 줄에 놓인다`)
         if (count === 1) check(tiles[0].height <= 360, `${nickname}: 한 장은 너무 길어지지 않는다 (${tiles[0].height}px)`)
         if (count > 1) check(tiles.every((tile) => Math.abs(tile.width - tile.height) <= 1), `${nickname}: 두 장 이상은 정사각이다 (${tiles[0].width}x${tiles[0].height})`)
+        check((await feed.locator(".review", { hasText: nickname }).locator(".report-media-step").count()) === 0, `${nickname}: 다 보이는 줄에는 넘김 단추가 없다`)
       } else {
         check(tiles[0].left >= 0 && tiles[0].right <= 400, `${nickname}: 좁은 화면의 첫 사진은 화면 안에서 시작한다`)
       }
+    }
+
+    // 여섯 장은 줄을 바꾸지 않고 옆으로 넘긴다
+    const many = feed.locator(".review", { hasText: "여섯 장" })
+    const { tiles: manyTiles } = await measure("여섯 장")
+    check(manyTiles.length === 6 && new Set(manyTiles.map((tile) => tile.top)).size === 1, `여섯 장도 한 줄에 놓인다 (${JSON.stringify(manyTiles.map((tile) => tile.top))})`)
+    const row = many.locator(".report-media")
+    const overflow = await row.evaluate((node) => node.scrollWidth > node.clientWidth + 1)
+    check(overflow, "여섯 장은 칸을 넘쳐 옆으로 넘긴다")
+    if (kind === "desktop") {
+      const feedWidth = (await feed.boundingBox())?.width ?? 0
+      check(feedWidth > 600, `넓은 화면의 후기 칸은 넉넉하다 (${Math.round(feedWidth)}px)`)
+      const next = many.getByRole("button", { name: "다음 사진" })
+      const back = many.getByRole("button", { name: "이전 사진" })
+      check((await next.isVisible().catch(() => false)) && (await back.count()) === 0, "처음에는 다음 단추만 뜬다")
+      await next.click()
+      await page.waitForFunction((node) => node.scrollLeft > 0, await row.elementHandle(), { timeout: 3_000 }).catch(() => {})
+      check((await row.evaluate((node) => node.scrollLeft)) > 0, "다음 단추를 누르면 줄이 넘어간다")
+      await back.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {})
+      check(await back.isVisible().catch(() => false), "넘긴 뒤에는 이전 단추도 뜬다")
+    } else {
+      check((await many.locator(".report-media-step").first().isVisible().catch(() => false)) === false, "손가락으로 보는 화면에는 넘김 단추가 없다")
     }
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
