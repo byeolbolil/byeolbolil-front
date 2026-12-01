@@ -3917,7 +3917,7 @@ const scenarios = {
   },
 
   /**
-   * 크게 본 사진을 더 확대한다. 두 번 누르면 커지고 다시 두 번 누르면 돌아온다. 확대한 동안 옆으로 끌면 사진 안에서
+   * 크게 본 사진을 더 확대한다. PC는 한 번, 휴대폰은 두 번 누르면 커지고 다시 누르면 돌아온다. 확대한 동안 옆으로 끌면 사진 안에서
    * 움직일 뿐 다음 사진으로 넘어가지 않고, 1배일 때는 넘어간다. 화살표나 ←, →로 넘기면 1배로 돌아온다.
    * PC는 휠과 +, -, 0 키로, 휴대폰은 두 손가락으로 벌려서도 확대한다.
    */
@@ -3971,10 +3971,11 @@ const scenarios = {
     const cursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
     check(cursor === "zoom-in", `사진 위의 포인터는 확대 모양이다 (${cursor})`)
 
-    let doubleTap
+    let zoomTap
     let drag
     if (kind === "desktop") {
-      doubleTap = () => page.mouse.dblclick(cx, cy)
+      // PC는 확대 커서를 보고 한 번 누른다
+      zoomTap = () => page.mouse.click(cx, cy)
       drag = async (from, to) => {
         await page.mouse.move(from, cy)
         await page.mouse.down()
@@ -3987,7 +3988,7 @@ const scenarios = {
     } else {
       const cdp = await context.newCDPSession(page)
       const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points })
-      doubleTap = async () => {
+      zoomTap = async () => {
         for (let tap = 0; tap < 2; tap += 1) {
           await touch("touchStart", [{ x: cx, y: cy }])
           await touch("touchEnd", [])
@@ -4011,13 +4012,13 @@ const scenarios = {
       await touch("touchEnd", [])
       const pinched = await scale()
       check(pinched > 1.5, `두 손가락으로 벌리면 커진다 (${pinched}배)`)
-      await doubleTap()
-      check((await scale()) === 1, `확대한 뒤 두 번 누르면 1배로 돌아온다 (${await scale()})`)
+      await zoomTap()
+      check((await scale()) === 1, `확대한 뒤 누르면 1배로 돌아온다 (${await scale()})`)
     }
 
-    await doubleTap()
+    await zoomTap()
     const zoomed = await scale()
-    check(zoomed > 1.5, `두 번 누르면 사진이 커진다 (${zoomed}배)`)
+    check(zoomed > 1.5, `누르면(PC는 한 번, 휴대폰은 두 번) 사진이 커진다 (${zoomed}배)`)
     const zoomedCursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
     check(zoomedCursor === "grab", `확대한 사진 위의 포인터는 잡는 모양이다 (${zoomedCursor})`)
     const before = await sheet.locator(".media-slide[data-current] img").boundingBox()
@@ -4026,13 +4027,13 @@ const scenarios = {
     const after = await sheet.locator(".media-slide[data-current] img").boundingBox()
     check(before && after && after.x < before.x - 20, `대신 사진 안에서 움직인다 (${before?.x} → ${after?.x})`)
     check(after && after.x + after.width >= box.x + box.width - 1, `사진이 틀 밖으로 빠져나가지 않는다 (${after && after.x + after.width} / ${box.x + box.width})`)
-    await doubleTap()
-    check((await scale()) === 1, `다시 두 번 누르면 원래대로 돌아온다 (${await scale()})`)
+    await zoomTap()
+    check((await scale()) === 1, `다시 누르면 원래대로 돌아온다 (${await scale()})`)
     await drag(box.x + box.width * 0.8, box.x + box.width * 0.2)
     check((await shown()) === "2 / 3", `1배일 때는 끌어서 넘어간다 (${await count()})`)
 
-    await doubleTap()
-    check((await scale()) > 1.5, "넘어간 사진도 두 번 눌러 확대한다")
+    await zoomTap()
+    check((await scale()) > 1.5, "넘어간 사진도 눌러 확대한다")
     if (kind === "desktop") await sheet.getByRole("button", { name: "다음" }).click()
     else await page.keyboard.press("ArrowRight")
     check((await shown()) === "3 / 3", "확대한 동안에도 화살표로 넘긴다")

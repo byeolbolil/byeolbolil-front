@@ -34,7 +34,7 @@ interface Geometry {
 }
 
 /**
- * 큰 사진 보기에서 지금 사진을 확대하고 확대한 채로 옮긴다. 두 손가락으로 벌리기, 두 번 누르기, 휠(트랙패드의 핀치는
+ * 큰 사진 보기에서 지금 사진을 확대하고 확대한 채로 옮긴다. 두 손가락으로 벌리기, 두 번 누르기(마우스는 한 번 누르기), 휠(트랙패드의 핀치는
  * ctrl+휠로 온다), 키보드의 +, -, 0을 받는다. 계산은 `lib/tonight/zoom.ts`에 있다.
  *
  * `stageRef`는 사진 틀(.media-stage)에 다는 ref이고, 지금 사진은 그 안의 `.media-slide[data-current] img`다.
@@ -200,6 +200,13 @@ export function usePhotoZoom(enabled: boolean, resetKey: unknown) {
     if (down?.id !== event.pointerId) return
     const before = lastTap.current
     const now = { t: event.timeStamp, x: event.clientX, y: event.clientY }
+    // 마우스는 확대 커서를 보고 한 번 누르면 확대된다고 여긴다. 끌어서 옮긴 것은 위에서 누르기에서 빠진다
+    if (event.pointerType === "mouse") {
+      lastTap.current = null
+      const geo = geometry()
+      if (geo) apply(toggleZoom(viewRef.current, geo.tapScale, relative(geo, now), geo.painted, geo.frame, geo.max), true)
+      return
+    }
     if (before && now.t - before.t < DOUBLE_TAP_MS && Math.hypot(now.x - before.x, now.y - before.y) < DOUBLE_TAP_PX) {
       lastTap.current = null
       const geo = geometry()
