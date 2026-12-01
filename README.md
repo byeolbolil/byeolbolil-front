@@ -102,7 +102,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, staleTokenFeed)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을

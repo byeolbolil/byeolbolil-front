@@ -196,7 +196,7 @@ async function pickOnMap(page, context, kind) {
  * 회원 API를 흉내 낸다. `socialSignup`이면 소셜 로그인 버튼이 곧 가입이 되어, 서버가 로그인시키고
  * 콜백으로 welcome=1을 붙여 돌려보낸 것처럼 한다.
  */
-function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO", withdrawal = "ok", socialSignup = false }) {
+function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO", withdrawal = "ok", socialSignup = false, firstToken = null }) {
   const server = { nickname, loggedIn, patches: [], registers: [], codes: [], reissues: 0, rejected: 0, withdrawals: [], password: "password1!", failures: 0, resetCodes: [] }
   let rotating = false
   const cors = {
@@ -221,7 +221,8 @@ function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO"
       rotating = true
       await new Promise((resolve) => setTimeout(resolve, 400))
       rotating = false
-      return json(route, { accessToken: "scenarios-token" })
+      // `firstToken`을 주면 첫 재발급만 그 토큰으로 답한다. 이미 만료된 토큰을 든 사람을 만들 때 쓴다
+      return json(route, { accessToken: firstToken && server.reissues === 1 ? firstToken : "scenarios-token" })
     })
     // 인증 메일은 늘 123456을 보낸 것으로 친다
     await context.route("**/api/v1/auth/email-code", (route) => {
@@ -1536,6 +1537,33 @@ const scenarios = {
     check(!page.url().includes("/login"), "로그인 화면으로 튕기지 않는다")
     check((await page.locator(".bb .acct.on").count()) > 0, "새로 고치지 않아도 로그인한 상태다")
     check(server.rejected === 0, `겹친 재발급이 없다 (재발급 ${server.reissues}번, 거절 ${server.rejected}번)`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 액세스 토큰이 만료된 채로 후기 탭을 열어도 내 후기를 알아본다. 최근 후기는 로그인 없이도 볼 수 있어서 서버가 만료된 토큰에
+   * 401을 주지 않는다. 먼저 재발급하지 않으면 로그인하지 않은 사람의 목록이 와서 내 후기에 수정과 삭제가 보이지 않았다.
+   */
+  async staleTokenFeed(browser, kind) {
+    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url")
+    // 브라우저의 시계는 녹화한 날에 멈춰 있다. 어느 날에 돌려도 지난 시각이 되게 한참 옛날로 둔다
+    const expired = `${encode({ alg: "HS256" })}.${encode({ sub: "7", exp: 1_000_000_000 })}.scenarios`
+    const { server, setup } = fakeMembers({ nickname: "별지기4821", firstToken: expired })
+    const { context, page, errors } = await open(browser, kind, { setup })
+    await page.waitForSelector(".bb .acct.on", { timeout: 10_000 })
+    const sent = []
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/reports/recent") && request.method() === "GET") sent.push(request.headers()["authorization"] ?? null)
+    })
+    await page.getByRole("tab", { name: "후기", exact: true }).click({ timeout: 5_000 })
+    await page.waitForSelector(".bb .feed", { timeout: 10_000 })
+    await page.waitForFunction(() => document.querySelector(".bb .feed .feed-skeleton, .bb .feed [aria-busy=true]") === null, null, { timeout: 10_000 }).catch(() => {})
+    await page.waitForTimeout(1_000)
+    check(sent.length > 0, "최근 후기를 받는다")
+    check(sent.every((header) => header === "Bearer scenarios-token"), `만료된 토큰 대신 새로 받은 토큰으로 묻는다: ${sent.join(", ")}`)
+    check(server.rejected === 0, `재발급이 겹치지 않는다 (재발급 ${server.reissues}번, 거절 ${server.rejected}번)`)
+    check((await page.locator(".bb .acct.on").count()) > 0, "로그인은 그대로다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
