@@ -3845,7 +3845,7 @@ const scenarios = {
   /**
    * 후기의 다녀온 밤과 올린 날. 한참 지나 올린 후기는 닉네임 아래에 "2023년 8월 밤 · 11월 25일에 올림"처럼 둘을 나눠 적고,
    * 다녀온 다음 날까지 올린 후기는 다녀온 밤만 적는다. 장소 화면의 후기 카드에도 같은 줄이 있다.
-   * 내 후기의 수정, 삭제는 아이콘과 테두리가 있는 버튼이다.
+   * 내 후기의 수정, 삭제는 닉네임 줄 오른쪽 구석의 회색 글자이고 테두리와 아이콘이 없다.
    */
   async reviewWhen(browser, kind) {
     const tonight = tapeTonight()
@@ -3896,13 +3896,14 @@ const scenarios = {
     check((await edit.count()) === 1 && (await remove.count()) === 1, "내 후기에는 수정과 삭제가 있다")
     const look = await edit.evaluate((node) => {
       const style = getComputedStyle(node)
-      const hit = getComputedStyle(node, "::after")
-      return { border: parseFloat(style.borderTopWidth), height: node.getBoundingClientRect().height + parseFloat(hit.top) * -2, icon: node.querySelectorAll("svg").length }
+      const date = getComputedStyle(node.closest(".review").querySelector(".review-date"))
+      return { border: parseFloat(style.borderTopWidth), background: style.backgroundColor, height: node.getBoundingClientRect().height, icon: node.querySelectorAll("svg").length, gray: style.color === date.color }
     })
-    check(look.border >= 1 && look.icon === 1, `수정은 아이콘과 테두리가 있는 버튼이다 ${JSON.stringify(look)}`)
+    check(look.border === 0 && look.icon === 0 && look.background === "rgba(0, 0, 0, 0)", `수정은 테두리도 배경도 아이콘도 없는 글자다 ${JSON.stringify(look)}`)
+    check(look.gray, "수정은 날짜와 같은 흐린 회색 글자다")
     check(look.height >= 44, `누르는 자리가 44px 이상이다 (${look.height})`)
     const [editColor, removeColor] = await Promise.all([edit.evaluate((node) => getComputedStyle(node).color), remove.evaluate((node) => getComputedStyle(node).color)])
-    check(editColor !== removeColor && (await remove.locator("svg").count()) === 1, "삭제는 휴지통 아이콘이고 색이 다르다")
+    check(editColor === removeColor && (await remove.locator("svg").count()) === 0, "삭제도 같은 회색 글자이고 아이콘이 없다")
     await remove.click()
     check((await mine.locator(".review-confirm").innerText().catch(() => "")) === "삭제할까요?", "삭제는 한 번 더 묻는다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
@@ -4042,6 +4043,124 @@ const scenarios = {
     check((await selectedTab()).startsWith("사진·후기"), "밤을 바꿔도 고른 탭이 남는다")
     const again = reports.server.summaryQueries.slice(asked).flat()
     check(!again.includes(1) && !again.includes(2), `받은 명소의 요약은 다시 묻지 않는다 (${again.join(",")})`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 장소 화면의 사진·후기 탭에서도 내 후기를 고치고 지운다. 내 후기에만 수정과 삭제가 있고 남의 후기에는 없다.
+   * 수정은 그 후기의 밤으로 후기 시트를 열고, 삭제는 한 번 더 물은 뒤 지워 탭에서 빠진다.
+   */
+  async placeReviewActions(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      nickname: "별지기",
+      seed: [{ nickname: "지나가는 사람", nightDate: addDays(tonight, -2), outcome: "CLEAR" }],
+      own: [{ nightDate: addDays(tonight, -1), outcome: "PARTLY", text: "내 후기예요" }],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await page.locator(".bb .place-view .card-tabs [role=tab]", { hasText: "사진·후기" }).click({ timeout: 15_000 })
+    const list = page.locator(".bb .place-view .place-photos .review")
+    await list.first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await list.count()) === 2, `사진·후기 탭에 후기 두 개가 있다 (${await list.count()})`)
+    const mine = list.filter({ hasText: "내 후기예요" })
+    const corner = await mine.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const name = node.querySelector(".review-name").getBoundingClientRect()
+      const edit = [...node.querySelectorAll("button")].find((button) => button.textContent.trim() === "삭제").getBoundingClientRect()
+      return { top: edit.top - box.top, nameTop: name.top - box.top, rightGap: box.right - edit.right }
+    })
+    check(corner.top < 40 && Math.abs(corner.top - corner.nameTop) < 20 && corner.rightGap < 16, `수정과 삭제는 닉네임 줄의 오른쪽 구석에 있다 ${JSON.stringify(corner)}`)
+    const other = list.filter({ hasText: "지나가는 사람" })
+    check((await mine.getByRole("button", { name: "수정", exact: true }).count()) === 1, "내 후기에는 수정이 있다")
+    check((await mine.getByRole("button", { name: "삭제", exact: true }).count()) === 1, "내 후기에는 삭제가 있다")
+    check((await other.getByRole("button", { name: "수정", exact: true }).count()) === 0, "남의 후기에는 수정이 없다")
+    check((await other.getByRole("button", { name: "삭제", exact: true }).count()) === 0, "남의 후기에는 삭제가 없다")
+
+    await mine.getByRole("button", { name: "수정", exact: true }).click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await sheet.getByRole("button", { name: "수정하기" }).count()) === 1, "수정을 누르면 후기 시트가 수정하기로 열린다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "후기 시트는 뒤로 가기로 닫힌다")
+
+    await mine.getByRole("button", { name: "삭제", exact: true }).click()
+    check(reports.server.deletes.length === 0, "삭제를 한 번 누르면 아직 지우지 않는다")
+    await mine.getByRole("button", { name: "삭제", exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .place-photos .review").length === 1, null, { timeout: 5_000 }).catch(() => {})
+    check(reports.server.deletes.length === 1 && (await list.count()) === 1, "지우면 사진·후기 탭에서 빠진다")
+    check((await page.locator(".bb .place-view .place-photos").innerText()).includes("지나가는 사람"), "남의 후기는 그대로 남는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 후기 탭의 사진 줄이 칸 안에 다 들어온다. 넓은 화면에서 사진 줄이 칸 폭을 넘어 두 번째 사진이 잘려 보이던 것을 막는다.
+   * 한 장은 칸 폭 하나, 두 장은 2열, 세 장은 3열이고, 어느 사진도 목록 칸의 오른쪽 끝을 넘지 않는다.
+   */
+  async feedPhotoFit(browser, kind) {
+    const tonight = tapeTonight()
+    const photo = (mediaId) => ({
+      mediaId,
+      kind: "PHOTO",
+      url: `https://img.fake-r2.test/seed/${mediaId}.jpg`,
+      thumbUrl: `https://img.fake-r2.test/seed/${mediaId}-s.jpg`,
+      contentType: "image/jpeg",
+      width: 3000,
+      height: 2000,
+      durationSeconds: null,
+      shot: null,
+      gear: null,
+      hidden: false,
+    })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      seedImage: STAR_PHOTO,
+      placed: [
+        { nickname: "한 장", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9201)] },
+        { nickname: "두 장", nightDate: addDays(tonight, -2), outcome: "CLEAR", spotId: 2, spotTitle: "평창 육백마지기", media: [photo(9202), photo(9203)] },
+        { nickname: "세 장", nightDate: addDays(tonight, -3), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9204), photo(9205), photo(9206)] },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    await page.getByRole("tab", { name: "후기", exact: true }).click({ timeout: 15_000 })
+    const feed = page.locator(".bb .feed")
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length >= 3, null, { timeout: 10_000 }).catch(() => {})
+    const measure = async (nickname) => {
+      const item = feed.locator(".review", { hasText: nickname })
+      await item.scrollIntoViewIfNeeded().catch(() => {})
+      return item.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        const tiles = [...node.querySelectorAll(".report-thumb")].map((tile) => tile.getBoundingClientRect())
+        return {
+          right: box.right,
+          tiles: tiles.map((tile) => ({ left: Math.round(tile.left), right: Math.round(tile.right), top: Math.round(tile.top), width: Math.round(tile.width), height: Math.round(tile.height) })),
+        }
+      })
+    }
+    for (const [nickname, count] of [["한 장", 1], ["두 장", 2], ["세 장", 3]]) {
+      const { right, tiles } = await measure(nickname)
+      check(tiles.length === count, `${nickname}: 사진이 ${count}장이다`)
+      if (kind === "desktop") {
+        check(tiles.every((tile) => tile.right <= Math.ceil(right)), `${nickname}: 어느 사진도 칸의 오른쪽 끝을 넘지 않는다 (${JSON.stringify(tiles.map((tile) => tile.right))} / ${Math.round(right)})`)
+        check(new Set(tiles.map((tile) => tile.top)).size === 1, `${nickname}: 사진이 한 줄에 놓인다`)
+        if (count === 1) check(tiles[0].height <= 360, `${nickname}: 한 장은 너무 길어지지 않는다 (${tiles[0].height}px)`)
+        if (count > 1) check(tiles.every((tile) => Math.abs(tile.width - tile.height) <= 1), `${nickname}: 두 장 이상은 정사각이다 (${tiles[0].width}x${tiles[0].height})`)
+      } else {
+        check(tiles[0].left >= 0 && tiles[0].right <= 400, `${nickname}: 좁은 화면의 첫 사진은 화면 안에서 시작한다`)
+      }
+    }
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

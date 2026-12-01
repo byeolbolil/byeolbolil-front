@@ -16,7 +16,7 @@ import {
 } from "@/lib/tonight/reports"
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
-import { CameraIcon, ChevronIcon, PencilIcon, PinIcon, TrashIcon } from "./icons"
+import { CameraIcon, ChevronIcon, PinIcon } from "./icons"
 import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
 
@@ -48,7 +48,7 @@ interface ReviewsScreenProps {
 
 /**
  * 후기 하나. 첫 줄은 닉네임과 그 옆의 달, 그 아래는 다녀온 밤과 올린 날이다. 닉네임을 누르면 프로필이 열린다.
- * 내 후기의 수정과 삭제는 `onEdit`과 `onRemove`를 넘길 때만 둔다(장소 화면의 사진·후기 탭은 넘기지 않는다)
+ * 내 후기의 수정과 삭제는 `onEdit`과 `onRemove`를 넘길 때만 둔다
  */
 export function ReviewItem({
   report,
@@ -88,6 +88,31 @@ export function ReviewItem({
     <li className="review" data-outcome={report.outcome} data-mine={mine ? "true" : undefined}>
       <div className="review-who">
         <ReviewAuthor nickname={report.nickname} moon={report.moon} memberId={report.memberId} onOpenProfile={onOpenProfile} />
+        {mine && onEdit && onRemove ? (
+          // 일반 게시물처럼 닉네임 줄의 오른쪽 끝에 회색 글자로만 둔다
+          <div className="review-own">
+            {confirming ? (
+              <>
+                <span className="review-confirm">삭제할까요?</span>
+                <button type="button" className="review-act danger" disabled={removing} onClick={onRemove}>
+                  {removing ? "삭제하는 중" : "삭제"}
+                </button>
+                <button type="button" className="review-act" disabled={removing} onClick={() => setConfirming(false)}>
+                  취소
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="review-act" onClick={onEdit}>
+                  수정
+                </button>
+                <button type="button" className="review-act" onClick={() => setConfirming(true)}>
+                  삭제
+                </button>
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
       <ReviewWhen report={report} tonight={tonight} />
       {place && onOpenPlace ? (
@@ -103,34 +128,7 @@ export function ReviewItem({
       {conditions ? <span className="report-conditions">{conditions}</span> : null}
       {media.length > 0 ? <ReportMediaRow report={{ ...report, media }} onOpen={onOpenMedia} /> : null}
       {report.text ? <ReportText text={report.text} /> : null}
-      {mine && onEdit && onRemove ? (
-        // 다음 차례에 남의 후기에도 이 줄에 "위치 보기"가 붙는다
-        <div className="review-actions">
-          {confirming ? (
-            <>
-              <span className="review-confirm">삭제할까요?</span>
-              <button type="button" className="btn tool danger" disabled={removing} onClick={onRemove}>
-                <TrashIcon />
-                {removing ? "삭제하는 중" : "삭제"}
-              </button>
-              <button type="button" className="btn tool" disabled={removing} onClick={() => setConfirming(false)}>
-                취소
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn tool" onClick={onEdit}>
-                <PencilIcon />
-                수정
-              </button>
-              <button type="button" className="btn tool danger" onClick={() => setConfirming(true)}>
-                <TrashIcon />
-                삭제
-              </button>
-            </>
-          )}
-        </div>
-      ) : onShowOnMap ? (
+      {!(mine && onEdit && onRemove) && onShowOnMap ? (
         <div className="review-actions">
           <button type="button" className="btn tool" onClick={onShowOnMap}>
             위치 보기
