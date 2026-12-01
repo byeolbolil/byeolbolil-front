@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { distanceText, nearestFirst, SpotsError, straightKm, unwrapFacilities, type Facility } from "./spots"
+import { distanceText, nearestFirst, SpotsError, straightKm, unwrapFacilities, unwrapSpotAbout, type Facility } from "./spots"
 
 const BYEOLMARO = {
   id: 3,
@@ -102,5 +102,35 @@ describe("distanceText", () => {
 
   it("거리를 모르면 적지 않는다", () => {
     expect(distanceText(undefined)).toBe("")
+  })
+})
+
+describe("unwrapSpotAbout", () => {
+  const envelope = (data: unknown) => ({ success: true, status: 200, message: "ok", data })
+  const yukbaek = {
+    id: 2,
+    title: "평창 육백마지기",
+    kind: "OPEN_SITE",
+    description: "청옥산 정상부의 너른 초원이에요.",
+    guide: "주차장에서 바로 보여요.",
+    links: [{ title: "후기", url: "https://example.com/a" }],
+    points: [{ name: "주차장", access: "차를 대는 곳" }],
+    amenities: { restroom: "AVAILABLE" },
+  }
+
+  it("좌표 둘레의 목록에서 그 명소의 소개를 꺼낸다", () => {
+    const about = unwrapSpotAbout(envelope([{ id: 9, title: "다른 곳", kind: "OPEN_SITE" }, yukbaek]), 2)
+    expect(about?.description).toBe("청옥산 정상부의 너른 초원이에요.")
+    expect(about?.guide).toBe("주차장에서 바로 보여요.")
+    expect(about?.caution).toBeUndefined()
+    expect(about?.links).toEqual(yukbaek.links)
+    expect(about?.points).toEqual(yukbaek.points)
+    expect(about?.amenities).toEqual(yukbaek.amenities)
+  })
+
+  it("목록에 그 명소가 없거나 응답 모양이 다르면 null이다", () => {
+    expect(unwrapSpotAbout(envelope([yukbaek]), 3)).toBeNull()
+    expect(unwrapSpotAbout({ success: false }, 2)).toBeNull()
+    expect(unwrapSpotAbout(null, 2)).toBeNull()
   })
 })

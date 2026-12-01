@@ -7,10 +7,27 @@ import { PREFER_ALL_NIGHT, type Settings } from "./settings"
 /** 이 등급 이상인 밤만 알린다 */
 export type AlertLevel = "GOOD" | "STRONG"
 
-export const ALERT_LEVEL_OPTIONS: ReadonlyArray<{ value: AlertLevel; label: string }> = [
-  { value: "GOOD", label: "좋은 밤부터" },
-  { value: "STRONG", label: "아주 좋은 밤만" },
+/** 고르는 칸. 별 수는 목록과 지도의 등급 별(`wording.ts`의 LEVEL_STARS)과 같다 */
+export const ALERT_LEVEL_OPTIONS: ReadonlyArray<{ value: AlertLevel; stars: number }> = [
+  { value: "GOOD", stars: 2 },
+  { value: "STRONG", stars: 3 },
 ]
+
+/**
+ * "별 보기 좋아요"(GOOD)가 되는 맑은 시간. 백엔드 NightAssessmentEngine.GOOD_MIN_HOURS와 같은 값이고,
+ * 별볼일이 정한 정책값이다(백엔드 저장소 docs/SCORING.md).
+ */
+export const GOOD_MIN_CLEAR_HOURS = 2
+
+/**
+ * 알림 등급을 실제 기준으로 적는다. "좋은 밤", "아주 좋은 밤"은 차이가 읽히지 않는다는 의견이 있어서
+ * 몇 시간 맑으면 알리는지를 쓴다. 아주 좋은 밤의 기준은 설정의 맑은 시간을 따른다.
+ * 그 기준이 2시간보다 짧으면 좋은 밤도 그만큼만 맑으면 되므로 작은 쪽을 쓴다.
+ */
+export function alertLevelText(level: AlertLevel, minClearHours: number): string {
+  if (level === "STRONG") return `${minClearHours}시간 이상 맑은 밤만`
+  return `${Math.min(GOOD_MIN_CLEAR_HOURS, minClearHours)}시간 이상 맑으면`
+}
 
 export interface AlertSettings {
   enabled: boolean

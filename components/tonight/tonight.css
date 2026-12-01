@@ -1493,14 +1493,130 @@
     border-color: var(--sky-clear);
     font-weight: 600;
   }
+  /* 설정의 묶음(추천, 알림). 묶음 사이는 가는 선으로 나눈다 */
+  .set-group {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .set-group + .set-group {
+    border-top: 1px solid var(--hair);
+    padding-top: 24px;
+  }
+  .set-h {
+    /* 묶음 이름은 아래 질문에 붙여 둔다(묶음 안 간격 24에서 8을 뺀다) */
+    margin: 0 0 -8px;
+    font-size: var(--t-13);
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  /* 알림 등급. 목록의 등급 별을 앞에 붙여 어떤 밤인지 같은 그림으로 잇는다 */
+  .seg .level-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .level-stars {
+    display: inline-flex;
+  }
+  .level-stars svg {
+    width: 12px;
+    height: 12px;
+  }
+  /* 고른 칸은 밝은 바탕이라 금색 별이 묻힌다. 글자와 같은 색으로 칠한다 */
+  .seg .level-opt[aria-pressed="true"] .level-stars path {
+    fill: var(--night-0);
+  }
   details.adv {
     border-top: 1px solid var(--hair);
-    padding-top: 16px;
+    padding-top: 24px;
   }
   details.adv summary {
     cursor: pointer;
+    font-size: var(--t-13);
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  /* 안내 화면으로 가는 카드 */
+  .set-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .set-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 12px 16px;
+    border: 1px solid var(--hair);
+    border-radius: var(--r-12);
+    background: color-mix(in oklch, var(--night-2) 60%, transparent);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.12s ease;
+  }
+  .set-link-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-8);
+    background: color-mix(in oklch, var(--star) 14%, transparent);
+    color: var(--star);
+  }
+  .set-link-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .set-link-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .set-link-text strong {
     font-size: var(--t-15);
-    color: var(--ink-2);
+    font-weight: 600;
+  }
+  .set-link-text small {
+    font-size: var(--t-12);
+    color: var(--ink-3);
+  }
+  .set-link > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--ink-3);
+    transform: rotate(-90deg);
+  }
+  @media (hover: hover) {
+    .set-link:hover {
+      border-color: var(--star-dim);
+    }
+    .set-link:hover > svg {
+      color: var(--star);
+    }
+  }
+  /* 약관은 맨 아래에 작게 둔다 */
+  .set-legal {
+    display: flex;
+    gap: 16px;
+    font-size: var(--t-12);
+  }
+  .set-legal a {
+    color: var(--ink-3);
+    text-decoration: none;
+  }
+  @media (hover: hover) {
+    .set-legal a:hover {
+      color: var(--ink-2);
+      text-decoration: underline;
+    }
   }
   details.adv[open] summary {
     margin-bottom: 16px;
@@ -1873,11 +1989,10 @@
     color: var(--sky-clear);
     font-variant-numeric: tabular-nums;
   }
-  .pin.sel .pl,
-  .pin.top .pl,
+  /* 이름표를 붙일지는 지도가 멈출 때마다 night-map.tsx의 layoutLabels가 겹침을 보고 고른다 */
+  .pin.lbl .pl,
   .pin:hover .pl,
-  .pin:focus-visible .pl,
-  .mapcanvas.near .pin .pl {
+  .pin:focus-visible .pl {
     display: inline-block;
   }
   .pin:hover {
@@ -5458,7 +5573,6 @@ button.review-author {
 .bb .hero-dots i[data-on] {
   background: var(--on-media);
 }
-:root[data-red="1"] .bb .row-thumb img,
 :root[data-red="1"] .bb .photo-cell img {
   filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-40deg) brightness(0.6);
 }
@@ -5491,38 +5605,19 @@ button.review-author {
 .bb .row-rank.row-slot {
   background: color-mix(in oklch, var(--night-2) 70%, transparent);
 }
-.bb .row-thumb {
-  background: var(--night-2);
-}
-.bb .row-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.bb .row-thumb span {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  min-width: 16px;
-  padding: 0 4px;
-  border-top-right-radius: var(--r-4);
-  background: var(--scrim);
+/* 다녀온 사람의 사진이 있는 명소. 이름 옆에 사진기와 장 수만 작게 둔다 */
+.bb .photo-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-num);
   font-size: var(--t-12);
-  line-height: 16px;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--ink);
 }
-/* 고른 줄은 왼쪽 막대와 배경으로 표시한다. 칸에 테두리를 또 두르면 막대와 겹쳐 보여 숫자 색만 바꾼다 */
-.bb .row[aria-current="true"] .row-thumb span {
-  color: var(--star);
-  font-weight: 700;
-}
-.bb .row[aria-current="true"] .row-thumb span {
-  color: var(--star);
-  font-weight: 700;
+.bb .photo-mark svg {
+  width: 12px;
+  height: 12px;
 }
 .bb .my-row {
   grid-template-columns: 32px minmax(0, 1fr) auto;

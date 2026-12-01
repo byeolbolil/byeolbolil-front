@@ -41,6 +41,13 @@ const check = (condition, message) => {
 }
 
 /** 새 창에서 첫 화면을 연다. 뒤로 가기로 사이트를 떠나는지 알 수 있게 빈 페이지를 먼저 연다 */
+/** 좌표로 물은 명소 목록의 답. 경고창 아래의 소개로 쓰인다 */
+const SPOT_ABOUTS = [
+  { id: 2, title: "평창 육백마지기", kind: "OPEN_SITE", description: "청옥산 정상부의 너른 초원이에요.", guide: "주차장에서 바로 하늘이 트여요." },
+  { id: 68, title: "남원 정령치휴게소", kind: "OPEN_SITE", description: "지리산 정령치 고갯마루의 휴게소예요.", guide: "휴게소 주차장에 차를 대고 봐요." },
+  { id: 70, title: "무주 적상산 전망대", kind: "OPEN_SITE", description: "적상호 옆 해발 850m쯤의 전망대예요.", guide: "전망대 주차장에 차를 대요." },
+]
+
 async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
@@ -73,6 +80,13 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   await fakeReports({ now: tapeNow, origin: BASE }).setup(context)
   // 알림도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 알림을 켠 적 없는 사람으로 답한다
   await fakeAlerts({ origin: BASE }).setup(context)
+  // 길이 막힌 명소의 경고창은 좌표로 명소 목록을 물어 소개를 받는다. 녹화본에 없어서 몇 곳의 소개로 답한다
+  await context.route(/\/api\/v1\/spots\?.*lat=/, (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+      json: { success: true, status: 200, message: "scenarios", data: SPOT_ABOUTS },
+    }),
+  )
   // 녹화본에 없는 상황(가볼 만한 곳이 없는 밤 같은)은 응답을 고쳐서 만든다
   if (setup) await setup(context)
   const page = await context.newPage()
@@ -1116,6 +1130,72 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 지도에서 고른 것을 다시 누르면 고르기를 푼다. 명소 표식은 PC에서는 그 밤의 1위로, 좁은 화면에서는 미리보기를 닫고,
+   * 빈 곳을 눌러 고른 자리는 그 자리를 다시 누르면 카드가 닫힌다. 멀리서 볼 때 이름표가 다른 표식이나 이름표를
+   * 덮지 않는지도 본다
+   */
+  async mapReselect(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { setup: fakePickApis })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await settle(page, 2500)
+    await page.mouse.move(0, 0)
+
+    const labelClashes = () =>
+      page.evaluate(() => {
+        const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        const pins = [...document.querySelectorAll(".bb .pin")]
+        const shown = pins.filter((pin) => getComputedStyle(pin.querySelector(".pl")).display !== "none")
+        const clashes = []
+        for (const pin of shown) {
+          if (pin.classList.contains("sel")) continue
+          const label = pin.querySelector(".pl").getBoundingClientRect()
+          for (const other of pins) {
+            if (other === pin) continue
+            const hitsMark = overlap(label, other.querySelector(".mk").getBoundingClientRect())
+            const hitsLabel = shown.includes(other) && overlap(label, other.querySelector(".pl").getBoundingClientRect())
+            if (hitsMark || hitsLabel) clashes.push(`${pin.getAttribute("aria-label")} → ${other.getAttribute("aria-label")}`)
+          }
+        }
+        return { shown: shown.length, clashes }
+      })
+    const far = await labelClashes()
+    check(far.clashes.length === 0, `멀리서 볼 때 이름표가 다른 표식이나 이름표를 덮지 않는다 (${far.clashes.slice(0, 3).join(", ")})`)
+
+    // 명소 표식을 두 번 누른다. 1위가 아닌 등급 있는 곳을 고른다
+    const target = page.locator('.bb .pin:not(.top):not(.closed)[data-level="GOOD"], .bb .pin:not(.top):not(.closed)[data-level="STRONG"]').first()
+    const name = (await target.getAttribute("aria-label")) ?? ""
+    await target.dispatchEvent("click")
+    await settle(page, 800)
+    check(((await page.locator(".bb .pin.sel").getAttribute("aria-label").catch(() => null)) ?? "") === name, `표식을 누르면 그곳을 고른다 (${name})`)
+    if (kind === "mobile") check((await page.locator(".bb .peek").count()) === 1, "좁은 화면은 미리보기가 뜬다")
+    await target.dispatchEvent("click")
+    await settle(page, 800)
+    if (kind === "mobile") {
+      check((await page.locator(".bb .peek").count()) === 0, "같은 표식을 다시 누르면 미리보기를 닫는다")
+      check((await page.locator(".bb .pin.sel").count()) === 0, "고른 표식도 풀린다")
+    } else {
+      const selected = page.locator(".bb .pin.sel")
+      check((await selected.count()) === 1 && (await selected.evaluate((node) => node.classList.contains("top"))), "같은 표식을 다시 누르면 그 밤의 1위로 돌아간다")
+    }
+
+    // 빈 곳을 골랐다가 같은 자리를 다시 누른다. 좁은 화면은 고른 자리의 카드가 지도를 거의 다 덮어서 넓은 화면에서만 본다.
+    // 넓은 화면도 카드가 지도 왼쪽을 덮으므로 카드 오른쪽의 빈 띠를 고른다
+    if (kind === "desktop") {
+      const box = await page.locator(".bb .maplibregl-canvas").boundingBox()
+      await page.mouse.click(box.x + box.width * 0.96, box.y + box.height * 0.5)
+      await settle(page, 1500)
+      check((await page.locator(".bb .pickcard").count()) === 1, "빈 곳을 누르면 그 자리를 고른다")
+      const dot = await page.locator(".bb .pick").boundingBox()
+      if (dot) await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2)
+      await settle(page, 800)
+      check((await page.locator(".bb .pickcard").count()) === 0 && (await page.locator(".bb .pick").count()) === 0, "고른 자리를 다시 누르면 고르기를 푼다")
+    }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 구름 시간 막대의 날짜와 시각은 자정을 넘어서도 차례로 간다 */
   async cloudTimes(browser, kind) {
     const { context, page, errors } = await open(browser, kind)
@@ -1854,7 +1934,7 @@ const scenarios = {
     const first = alerts.server.puts.at(-1)
     check(first?.enabled === true && first.minLevel === "GOOD" && first.minClearHours === 3 && first.preferBefore === "02:00", `화면 설정의 기준을 함께 저장한다 ${JSON.stringify(first)}`)
 
-    await sheet.getByRole("button", { name: "아주 좋은 밤만" }).click()
+    await sheet.getByRole("button", { name: "3시간 이상 맑은 밤만" }).click()
     await settle(page, 400)
     check(alerts.server.puts.at(-1)?.minLevel === "STRONG", "기준 등급을 바꾸면 저장한다")
 
@@ -3851,7 +3931,7 @@ const scenarios = {
   },
 
   /**
-   * 크게 본 사진을 더 확대한다. 두 번 누르면 커지고 다시 두 번 누르면 돌아온다. 확대한 동안 옆으로 끌면 사진 안에서
+   * 크게 본 사진을 더 확대한다. PC는 한 번, 휴대폰은 두 번 누르면 커지고 다시 누르면 돌아온다. 확대한 동안 옆으로 끌면 사진 안에서
    * 움직일 뿐 다음 사진으로 넘어가지 않고, 1배일 때는 넘어간다. 화살표나 ←, →로 넘기면 1배로 돌아온다.
    * PC는 휠과 +, -, 0 키로, 휴대폰은 두 손가락으로 벌려서도 확대한다.
    */
@@ -3905,10 +3985,11 @@ const scenarios = {
     const cursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
     check(cursor === "zoom-in", `사진 위의 포인터는 확대 모양이다 (${cursor})`)
 
-    let doubleTap
+    let zoomTap
     let drag
     if (kind === "desktop") {
-      doubleTap = () => page.mouse.dblclick(cx, cy)
+      // PC는 확대 커서를 보고 한 번 누른다
+      zoomTap = () => page.mouse.click(cx, cy)
       drag = async (from, to) => {
         await page.mouse.move(from, cy)
         await page.mouse.down()
@@ -3921,7 +4002,7 @@ const scenarios = {
     } else {
       const cdp = await context.newCDPSession(page)
       const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points })
-      doubleTap = async () => {
+      zoomTap = async () => {
         for (let tap = 0; tap < 2; tap += 1) {
           await touch("touchStart", [{ x: cx, y: cy }])
           await touch("touchEnd", [])
@@ -3945,13 +4026,13 @@ const scenarios = {
       await touch("touchEnd", [])
       const pinched = await scale()
       check(pinched > 1.5, `두 손가락으로 벌리면 커진다 (${pinched}배)`)
-      await doubleTap()
-      check((await scale()) === 1, `확대한 뒤 두 번 누르면 1배로 돌아온다 (${await scale()})`)
+      await zoomTap()
+      check((await scale()) === 1, `확대한 뒤 누르면 1배로 돌아온다 (${await scale()})`)
     }
 
-    await doubleTap()
+    await zoomTap()
     const zoomed = await scale()
-    check(zoomed > 1.5, `두 번 누르면 사진이 커진다 (${zoomed}배)`)
+    check(zoomed > 1.5, `누르면(PC는 한 번, 휴대폰은 두 번) 사진이 커진다 (${zoomed}배)`)
     const zoomedCursor = await stage.evaluate((node) => getComputedStyle(node).cursor)
     check(zoomedCursor === "grab", `확대한 사진 위의 포인터는 잡는 모양이다 (${zoomedCursor})`)
     const before = await sheet.locator(".media-slide[data-current] img").boundingBox()
@@ -3960,13 +4041,13 @@ const scenarios = {
     const after = await sheet.locator(".media-slide[data-current] img").boundingBox()
     check(before && after && after.x < before.x - 20, `대신 사진 안에서 움직인다 (${before?.x} → ${after?.x})`)
     check(after && after.x + after.width >= box.x + box.width - 1, `사진이 틀 밖으로 빠져나가지 않는다 (${after && after.x + after.width} / ${box.x + box.width})`)
-    await doubleTap()
-    check((await scale()) === 1, `다시 두 번 누르면 원래대로 돌아온다 (${await scale()})`)
+    await zoomTap()
+    check((await scale()) === 1, `다시 누르면 원래대로 돌아온다 (${await scale()})`)
     await drag(box.x + box.width * 0.8, box.x + box.width * 0.2)
     check((await shown()) === "2 / 3", `1배일 때는 끌어서 넘어간다 (${await count()})`)
 
-    await doubleTap()
-    check((await scale()) > 1.5, "넘어간 사진도 두 번 눌러 확대한다")
+    await zoomTap()
+    check((await scale()) > 1.5, "넘어간 사진도 눌러 확대한다")
     if (kind === "desktop") await sheet.getByRole("button", { name: "다음" }).click()
     else await page.keyboard.press("ArrowRight")
     check((await shown()) === "3 / 3", "확대한 동안에도 화살표로 넘긴다")
@@ -4120,19 +4201,19 @@ const scenarios = {
       check((await by.innerText().catch(() => "")) === "은하수 사냥꾼", "PC는 화살표로 넘긴다")
     }
 
-    // 목록 줄의 작은 사진. 요약은 보이는 명소를 모아 한 번에 묻는다
+    // 목록 줄의 사진 표시. 요약은 보이는 명소를 모아 한 번에 묻는다. 사진 자체는 목록에 넣지 않는다
     const rows = page.locator(".bb .side .rows .row")
     const thumbRow = rows.filter({ hasText: "강릉 안반데기" }).first()
-    await thumbRow.locator(".row-thumb img").waitFor({ timeout: 10_000 }).catch(() => {})
-    check((await thumbRow.locator(".row-thumb img").count()) === 1, "사진이 있는 명소의 줄 왼쪽에 작은 사진이 있다")
-    check((await thumbRow.locator(".row-thumb span").innerText().catch(() => "")).trim().length > 0, "작은 사진 구석에 순위가 남는다")
+    await thumbRow.locator(".photo-mark").waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await thumbRow.locator(".photo-mark").innerText().catch(() => "")).trim() === "3", "사진이 있는 명소는 이름 옆에 사진 수를 작게 적는다")
+    check((await thumbRow.locator("img").count()) === 0, "목록 줄에는 사진을 넣지 않는다")
+    check((await thumbRow.locator(".row-rank.row-slot").innerText().catch(() => "")).trim().length > 0, "사진이 있는 줄도 왼쪽은 순위 번호다")
     const plainRow = rows.filter({ hasText: "고성 미시령 옛길" }).first()
-    check((await plainRow.locator(".row-thumb").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 순위 번호다")
-    check((await plainRow.locator(".row-rank.row-slot").count()) === 1, "사진이 없는 줄도 같은 크기의 칸에 순위를 둔다")
+    check((await plainRow.locator(".photo-mark").count()) === 0 && (await plainRow.locator(".row-rank").count()) === 1, "사진이 없는 곳은 표시 없이 순위 번호다")
     const nameX = async (row) => row.locator(".row-name").evaluate((node) => Math.round(node.getBoundingClientRect().left))
     const selectedRow = page.locator('.bb .side .rows .row[aria-current="true"]').first()
     const [xThumb, xPlain, xSelected] = await Promise.all([nameX(thumbRow), nameX(plainRow), nameX(selectedRow)])
-    check(xThumb === xPlain && xPlain === xSelected, `사진이 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
+    check(xThumb === xPlain && xPlain === xSelected, `사진 표시가 있든 없든, 고른 줄이든 이름이 같은 자리에서 시작한다 (${xThumb}, ${xPlain}, ${xSelected})`)
     // 고른 줄은 왼쪽 막대 하나로 표시한다. 칸에 테두리를 또 두르면 막대와 붙어 겹쳐 보인다
     const slotLook = await selectedRow.evaluate((row) => {
       const slot = row.querySelector(".row-slot")
@@ -4142,7 +4223,7 @@ const scenarios = {
     check(slotLook.gap >= 8, `고른 줄의 막대와 칸 사이가 떨어져 있다 (${slotLook.gap}px)`)
     // 둘 다 주의 사항이 없는 줄이다
     const [thumbH, plainH] = await Promise.all([thumbRow, plainRow].map((row) => row.evaluate((node) => node.getBoundingClientRect().height)))
-    check(thumbH <= plainH + 4, `작은 사진이 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
+    check(thumbH <= plainH + 4, `사진 표시가 줄 높이를 늘리지 않는다 (${thumbH} / ${plainH})`)
     const firstQuery = reports.server.summaryQueries[0] ?? []
     check(firstQuery.length > 3 && firstQuery.includes(1) && firstQuery.includes(2), `보이는 명소를 모아 한 번에 묻는다 (${reports.server.summaryQueries.length}번, 첫 번에 ${firstQuery.length}곳)`)
 
@@ -4325,7 +4406,7 @@ const scenarios = {
     check(failing.server.summaryQueries.length > 0, "요약을 물었다")
     const hero = page.locator(".bb .place-view .tonight .sky")
     check((await hero.locator(".hero-photos").count()) === 0 && (await hero.locator(".photo").count()) === 1, "요약을 받지 못하면 맨 위는 지금의 그림이나 사진 그대로다")
-    check((await page.locator(".bb .side .rows .row-thumb").count()) === 0 && (await page.locator(".bb .side .rows .row-rank").count()) > 2, "목록은 순위 번호 그대로다")
+    check((await page.locator(".bb .side .rows .photo-mark").count()) === 0 && (await page.locator(".bb .side .rows .row-rank").count()) > 2, "목록은 순위 번호 그대로다")
     const tab = page.locator(".bb .place-view .card-tabs [role=tab]", { hasText: "사진·후기" })
     await tab.click({ timeout: 5_000 }).catch(() => {})
     const empty = page.locator(".bb .place-view .place-photos")
@@ -4833,7 +4914,8 @@ const scenarios = {
 
   /**
    * 겨울 통제로 길이 막힌 명소. 녹화본에는 없어서 밤 추천 응답에 두 곳을 넣어 준다. 올겨울 공지가 있는 정령치는 표식을
-   * 누르면 경고 색 면의 경고창과 공지 버튼이 뜨고, 공지가 없는 적상산은 테두리만 있는 안내가 뜬다. 뒤로 가기로 닫히고,
+   * 누르면 경고 색 면의 경고창과 공지 버튼이 뜨고, 공지가 없는 적상산은 테두리만 있는 안내가 뜬다. 경고 아래에는 명소
+   * 소개가 있어서 길이 막혀도 어떤 곳인지 볼 수 있다. 뒤로 가기로 닫히고,
    * 등급이 없는 표식이라 구름 레이어에서는 사라진다
    */
   async closedSpots(browser, kind) {
@@ -4864,6 +4946,9 @@ const scenarios = {
     check((await alert.innerText()).includes("11월 19일부터 3월 31일까지"), "경고창에 통제 기간이 있다")
     const link = await strong.getByRole("link", { name: "통제 공지 보기" }).getAttribute("href").catch(() => null)
     check(link === NOTICE.url, `통제 공지로 가는 버튼이 있다: ${link}`)
+    // 길이 막혀도 어떤 곳인지는 볼 수 있다
+    await strong.locator(".about").waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await strong.innerText().catch(() => "")).includes("휴게소 주차장에 차를 대고 봐요."), "경고 아래에 명소 소개(가는 법)가 있다")
     await page.goBack()
     await settle(page, 400)
     check((await page.getByRole("dialog").count()) === 0, "뒤로 가기로 경고창이 닫힌다")

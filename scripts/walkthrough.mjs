@@ -362,7 +362,7 @@ async function walk(browser, kind) {
   check(stored?.includes('"preferBefore":"00:00"') && stored.includes('"maxTravelMinutes":60'), "설정이 localStorage에 남는다")
 
   // 7. 추천 기준과 출처
-  await sheet.getByRole("button", { name: "추천 기준과 출처 보기" }).click()
+  await sheet.getByRole("button", { name: "추천 기준과 출처" }).click()
   await page.waitForSelector(".bb .src")
   await page.waitForTimeout(300)
   console.log(`  기준과 출처 ${await page.locator(".bb .src li").count()}항목`)
