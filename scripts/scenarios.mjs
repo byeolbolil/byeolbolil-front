@@ -3794,7 +3794,7 @@ const scenarios = {
   /**
    * 후기의 다녀온 밤과 올린 날. 한참 지나 올린 후기는 닉네임 아래에 "2023년 8월 밤 · 11월 25일에 올림"처럼 둘을 나눠 적고,
    * 다녀온 다음 날까지 올린 후기는 다녀온 밤만 적는다. 장소 화면의 후기 카드에도 같은 줄이 있다.
-   * 내 후기의 수정, 삭제는 아이콘과 테두리가 있는 버튼이다.
+   * 내 후기의 수정, 삭제는 닉네임 줄 오른쪽 구석의 회색 글자이고 테두리와 아이콘이 없다.
    */
   async reviewWhen(browser, kind) {
     const tonight = tapeTonight()
@@ -3845,13 +3845,14 @@ const scenarios = {
     check((await edit.count()) === 1 && (await remove.count()) === 1, "내 후기에는 수정과 삭제가 있다")
     const look = await edit.evaluate((node) => {
       const style = getComputedStyle(node)
-      const hit = getComputedStyle(node, "::after")
-      return { border: parseFloat(style.borderTopWidth), height: node.getBoundingClientRect().height + parseFloat(hit.top) * -2, icon: node.querySelectorAll("svg").length }
+      const date = getComputedStyle(node.closest(".review").querySelector(".review-date"))
+      return { border: parseFloat(style.borderTopWidth), background: style.backgroundColor, height: node.getBoundingClientRect().height, icon: node.querySelectorAll("svg").length, gray: style.color === date.color }
     })
-    check(look.border >= 1 && look.icon === 1, `수정은 아이콘과 테두리가 있는 버튼이다 ${JSON.stringify(look)}`)
+    check(look.border === 0 && look.icon === 0 && look.background === "rgba(0, 0, 0, 0)", `수정은 테두리도 배경도 아이콘도 없는 글자다 ${JSON.stringify(look)}`)
+    check(look.gray, "수정은 날짜와 같은 흐린 회색 글자다")
     check(look.height >= 44, `누르는 자리가 44px 이상이다 (${look.height})`)
     const [editColor, removeColor] = await Promise.all([edit.evaluate((node) => getComputedStyle(node).color), remove.evaluate((node) => getComputedStyle(node).color)])
-    check(editColor !== removeColor && (await remove.locator("svg").count()) === 1, "삭제는 휴지통 아이콘이고 색이 다르다")
+    check(editColor === removeColor && (await remove.locator("svg").count()) === 0, "삭제도 같은 회색 글자이고 아이콘이 없다")
     await remove.click()
     check((await mine.locator(".review-confirm").innerText().catch(() => "")) === "삭제할까요?", "삭제는 한 번 더 묻는다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
@@ -4021,6 +4022,13 @@ const scenarios = {
     await list.first().waitFor({ timeout: 10_000 }).catch(() => {})
     check((await list.count()) === 2, `사진·후기 탭에 후기 두 개가 있다 (${await list.count()})`)
     const mine = list.filter({ hasText: "내 후기예요" })
+    const corner = await mine.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const name = node.querySelector(".review-name").getBoundingClientRect()
+      const edit = [...node.querySelectorAll("button")].find((button) => button.textContent.trim() === "삭제").getBoundingClientRect()
+      return { top: edit.top - box.top, nameTop: name.top - box.top, rightGap: box.right - edit.right }
+    })
+    check(corner.top < 40 && Math.abs(corner.top - corner.nameTop) < 20 && corner.rightGap < 16, `수정과 삭제는 닉네임 줄의 오른쪽 구석에 있다 ${JSON.stringify(corner)}`)
     const other = list.filter({ hasText: "지나가는 사람" })
     check((await mine.getByRole("button", { name: "수정", exact: true }).count()) === 1, "내 후기에는 수정이 있다")
     check((await mine.getByRole("button", { name: "삭제", exact: true }).count()) === 1, "내 후기에는 삭제가 있다")

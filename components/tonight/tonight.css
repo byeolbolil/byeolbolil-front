@@ -4152,7 +4152,35 @@
 }
 .bb .review-confirm {
   font-size: var(--t-13);
-  color: var(--ink-2);
+  color: var(--ink-3);
+}
+/* 내 후기의 수정과 삭제. 닉네임 줄의 오른쪽 끝에 회색 글자만 둔다. 패딩으로 누르는 자리를 넓히고 음수 여백으로 줄 높이는 지킨다 */
+.bb .review-own {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+  margin-block: -12px;
+  margin-right: -8px;
+}
+.bb .review-act {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--t-13);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.bb .review-act.danger {
+  color: var(--warn);
+}
+.bb .review-act:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 /* 다녀온 밤과 올린 날. 닉네임 아래 한 줄 */
 .bb .review-when {
