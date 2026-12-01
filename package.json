@@ -7,6 +7,7 @@
     "dev": "next dev",
     "lint": "eslint .",
     "lint:css": "stylelint \"components/**/*.css\"",
+    "lint:copy": "node scripts/lint-copy.mjs",
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

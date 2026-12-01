@@ -71,6 +71,7 @@ pnpm start        # 빌드한 것을 실행. 서비스 워커는 여기서만 �
 pnpm test         # 단위 테스트 (vitest)
 pnpm typecheck    # tsc --noEmit
 pnpm lint:css     # 화면 CSS가 디자인 토큰만 쓰는지 검사 (stylelint)
+pnpm lint:copy    # 화면 문구에 쓰지 않기로 한 말이 없는지 검사 (docs/DESIGN.md의 "문구")
 pnpm walkthrough  # 브라우저로 화면 흐름을 따라가며 점검 (개발 서버가 떠 있어야 한다)
 pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않는지 점검 (개발 서버가 떠 있어야 한다)
 ```
@@ -85,7 +86,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 요청 쿼리가 바뀌었는지, 지도 표식과 목록의 선택이 맞는지, 콘솔 오류가 없는지도 확인한다. 인증 API 호출은 브라우저 안에서 막는다.
 
 `pnpm scenarios`는 여러 화면을 오가는 흐름을 따라 한다. 시트와 뒤로 가기, 장소 화면과 후보 목록과 지도가 같은 밤을
-말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 월령 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
+말하는지, 좁은 화면의 지도 탭, 지도를 꾹 눌러 고르기, 구름 시간 막대의 날짜 순서, 달빛 달력과 촬영 안내의 입구(가볼 만한 곳이 없는 밤 포함), 유성우 안내에서 그 밤이나 달력의 그 날짜로 가는 흐름,
 닉네임 바꾸기와 소셜 첫 가입의 닉네임 시트, 이메일 가입의 닉네임 검사, 장소 화면의 후기 카드에서 후기 화면을 열어 관측 후기를
 남기고 고치고 지우기(로그인과 회원, 관측 후기 API는 브라우저 안에서 흉내 낸다, `scripts/fake-reports.mjs`), 지난 밤을 날짜로
 고르고 사진의 촬영 날짜로 밤을 채우기, 후기에 사진과 영상을 붙이고 촬영 정보와 장비 묶음을 고르고 시트 안에서 묶음을 만들고 고치기,
@@ -95,6 +96,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 영상은 그 자리에서 녹화한 MP4에 촬영 위치를 넣어 올린 파일에서 지워졌는지 본다),
 명소에 올라온 사진이 장소 화면 맨 위와 목록 줄에 보이고 사진·후기 탭의 격자에서 큰 사진을 넘겨 보는 흐름(사진 요약을 받지 못한 때 포함),
 지도에서 명소를 하늘 단계와 태그로 걸러 보고 새로 열어도 남는지(단계와 태그는 응답에 넣어 준다),
+목록 줄의 국내 순위가 장소 카드의 하늘 칸과 같은 숫자인지, 카드의 이슬 주의 칸과 불빛 칸을 눌러 할 일 한 줄을 펼치고 접기,
 지도 검색의 최근 기록(고르고 다시 열기, 하나씩과 모두 지우기)과 좌표 입력으로 그 자리 카드를 열기,
 고른 자리와 명소의 카드에서 지도의 더 어두운 곳 찾기 모드를 켜서 찾은 곳만 보고, 줄과 표식으로 고르고, 찾는 범위를 바꿔 다시 찾고, 닫거나 뒤로 가서 보던 카드로 돌아오기(찾지 못했을 때 다시 찾기 포함),
 겨울 통제로 길이 막힌 명소의 흐린 표식을 눌러 경고창 보기(올겨울 공지가 있는 곳과 없는 곳),
@@ -102,7 +104,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, staleTokenFeed, photoZoom, placeReviewActions, feedPhotoFit)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, share, shareFallback, nights, mapTab, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, feedPhotoFit)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -110,7 +112,7 @@ pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않
 가볼 만한 곳이 여럿인 밤에 `--record`를 붙여 실제 백엔드로 다시 녹화하고 녹화본을 함께 커밋한다. 백엔드의 응답 모양이
 바뀌었을 때도 다시 녹화한다. 녹화본은 주소가 같은 요청만 알아보므로, 응답 모양이 바뀐 것은 스스로 알아채지 못한다.
 
-화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm lint:css`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
+화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm lint:css`, `pnpm lint:copy`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
 글자 크기, 간격, 모서리, 그림자, 색은 [`docs/DESIGN.md`](docs/DESIGN.md)의 토큰으로만 쓴다.
 새 상호작용을 만들거나 화면 사이의 버그를 고치면, 그 흐름을 따라 하는 시나리오를 `scripts/scenarios.mjs`에 더한다.
 고친 버그의 시나리오는 고치기 전의 코드에서 실패하는지 한 번 확인한다.
@@ -160,6 +162,7 @@ scripts/
   render-icons.mjs          로고와 아이콘 만들기 (워드마크, 파비콘, 설치용 아이콘)
   walkthrough.mjs           브라우저 점검
   scenarios.mjs             쓰는 흐름 시나리오 점검
+  lint-copy.mjs             화면 문구 검사 (pnpm lint:copy)
   api-tape.mjs, fixtures/   두 점검이 트는 백엔드 응답 녹화본
 ```
 
