@@ -177,6 +177,18 @@ export function SettingsSheet({
           />
         </div>
         <div className="q">
+          <div className="ql">관측 점수</div>
+          <div className="hint">같은 등급 안에서 순서를 정하는 숫자예요.</div>
+          <div className="seg" role="group" aria-label="관측 점수">
+            <button type="button" aria-pressed={!settings.showScore} onClick={() => onChange({ showScore: false })}>
+              숨기기
+            </button>
+            <button type="button" aria-pressed={settings.showScore} onClick={() => onChange({ showScore: true })}>
+              보기
+            </button>
+          </div>
+        </div>
+        <div className="q">
           <div className="ql">적색 화면</div>
           <div className="hint">현장에서 어둠에 익은 눈을 지켜줘요.</div>
           <div className="seg" role="group" aria-label="적색 화면">

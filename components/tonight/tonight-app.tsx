@@ -1543,6 +1543,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             criteria={query}
             save={heroExtras(shownPlace).save}
             rank={rankOf(data, shownPlace)}
+            showScore={settings.showScore}
             onOpenMoon={openMoon}
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
@@ -1588,6 +1589,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onOpenMoon={openMoon}
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
+            showScore={settings.showScore}
           />
         )}
       </div>

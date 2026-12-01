@@ -1,6 +1,7 @@
 "use client"
 
 import { levelReason } from "@/lib/tonight/facts"
+import { forecastConfidence } from "@/lib/tonight/forecast-confidence"
 import { nightName, shortDate, windowText } from "@/lib/tonight/time"
 import type { NightHour } from "@/lib/tonight/types"
 import { dayLabel, type WeekNight } from "@/lib/tonight/week"
@@ -21,7 +22,8 @@ interface WeekStripProps {
 
 /**
  * 한 장소의 일주일을 요일 칸 일곱 개로 보여 준다. 칸마다 그 밤의 등급을 별의 수로, 별 보기 어려운 밤은 구름으로
- * 그린다. 칸을 누르면 그 밤을 아래에 펼친다. 예보가 닿지 않는 밤은 빈칸이다.
+ * 그린다. 칸을 누르면 그 밤을 아래에 펼친다. 예보가 닿지 않는 밤은 빈칸이다. 예보 신뢰도가 낮은 밤(나흘 뒤부터)은
+ * 별을 흐리게 그린다.
  */
 export function WeekStrip({ dates, nights, tonight, selected, onSelect }: WeekStripProps) {
   const byDate = new Map(nights.map((night) => [night.date, night]))
@@ -47,6 +49,7 @@ export function WeekStrip({ dates, nights, tonight, selected, onSelect }: WeekSt
             type="button"
             className="wk"
             data-level={night.level}
+            data-confidence={forecastConfidence(tonight, date)}
             data-event={names.length > 0 ? "" : undefined}
             aria-pressed={selected === date}
             aria-label={[nightName(date, tonight), levelText(night.level), ...names].join(", ")}

@@ -25,6 +25,7 @@ describe("저장된 설정 읽기", () => {
       maxTravelMinutes: null,
       minClearHours: 5,
       redScreen: true,
+      showScore: true,
       origin: { kind: "place", name: "양평군", lat: 37.4916, lon: 127.4875 },
     }
     expect(parseSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
@@ -53,6 +54,7 @@ describe("저장된 설정 읽기", () => {
       maxTravelMinutes: 90,
       minClearHours: 9,
       redScreen: "yes",
+      showScore: "yes",
       origin: { kind: "city", name: "평양" },
     })
     expect(parsed).toEqual(DEFAULT_SETTINGS)

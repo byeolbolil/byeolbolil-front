@@ -24,11 +24,12 @@ export const useSettings = create<SettingsState>()(
       name: "byeolbolil-settings",
       version: 1,
       skipHydration: true,
-      partialize: ({ preferBefore, maxTravelMinutes, minClearHours, redScreen, origin }): Settings => ({
+      partialize: ({ preferBefore, maxTravelMinutes, minClearHours, redScreen, showScore, origin }): Settings => ({
         preferBefore,
         maxTravelMinutes,
         minClearHours,
         redScreen,
+        showScore,
         origin,
       }),
       merge: (persisted, current) => ({ ...current, ...parseSettings(persisted) }),
@@ -41,6 +42,6 @@ export const useSettings = create<SettingsState>()(
 
 /** 설정 값만 골라낸다. */
 export function settingsOf(state: SettingsState): Settings {
-  const { preferBefore, maxTravelMinutes, minClearHours, redScreen, origin } = state
-  return { preferBefore, maxTravelMinutes, minClearHours, redScreen, origin }
+  const { preferBefore, maxTravelMinutes, minClearHours, redScreen, showScore, origin } = state
+  return { preferBefore, maxTravelMinutes, minClearHours, redScreen, showScore, origin }
 }
