@@ -2,7 +2,9 @@
 
 import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, type AlertLevel } from "@/lib/tonight/alerts"
 import { MAX_TRAVEL_OPTIONS, MIN_CLEAR_HOURS_RANGE, PREFER_BEFORE_OPTIONS, type Settings } from "@/lib/tonight/settings"
+import type { PlaceAlert } from "@/lib/tonight/place-alerts"
 import type { NightAlerts } from "@/lib/tonight/use-night-alerts"
+import { BellIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface SettingsSheetProps {
@@ -17,6 +19,9 @@ interface SettingsSheetProps {
   onAlertsOn: () => void
   onAlertsOff: () => void
   onAlertLevel: (level: AlertLevel) => void
+  /** 북마크한 곳마다 알림을 받는지. 알림을 켰을 때만 보여 준다 */
+  placeAlerts: PlaceAlert[]
+  onPlaceAlert: (bookmarkId: number, enabled: boolean) => void
   onOpenOrigin: () => void
   onOpenSources: () => void
   onOpenFirstGuide: () => void
@@ -36,6 +41,8 @@ export function SettingsSheet({
   onAlertsOn,
   onAlertsOff,
   onAlertLevel,
+  placeAlerts,
+  onPlaceAlert,
   onOpenOrigin,
   onOpenSources,
   onOpenFirstGuide,
@@ -103,6 +110,21 @@ export function SettingsSheet({
                 onClick={() => onAlertLevel(option.value)}
               >
                 {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {alerts.phase === "on" && placeAlerts.length > 0 ? (
+          <div className="place-alerts" role="group" aria-label="알림 받을 곳">
+            {placeAlerts.map((place) => (
+              <button
+                key={place.id}
+                type="button"
+                aria-pressed={place.enabled}
+                onClick={() => onPlaceAlert(place.id, !place.enabled)}
+              >
+                <BellIcon filled={place.enabled} />
+                {place.name}
               </button>
             ))}
           </div>

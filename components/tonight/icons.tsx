@@ -196,6 +196,16 @@ export function BookmarkIcon({ filled }: { filled: boolean }) {
   )
 }
 
+/** 종. 장소마다 좋은 밤 알림을 켜고 끄는 버튼에 쓴다 */
+export function BellIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg {...STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" fill={filled ? "currentColor" : "none"} />
+      <path d="M10 21a2.2 2.2 0 0 0 4 0" />
+    </svg>
+  )
+}
+
 /** 달력. 이번 주 보기에 쓴다 */
 export function CalendarIcon() {
   return (
