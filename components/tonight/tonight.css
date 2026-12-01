@@ -4697,6 +4697,27 @@
   width: 24px;
   height: 24px;
 }
+/* 넓은 화면에는 옆으로 넘길 손가락이 없다. 사진 줄이 칸 폭 안의 격자가 되어 어느 사진도 칸 끝에서 잘리지 않는다 */
+@media (min-width: 1080px) {
+  .bb .feed .report-media {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .bb .feed .report-media:has(.report-thumb:nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bb .feed .report-media:has(.report-thumb:only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bb .feed .report-thumb {
+    flex: none;
+    width: 100%;
+  }
+  .bb .feed .report-thumb:only-child {
+    max-height: 360px;
+  }
+}
 .bb .feed .report-text {
   font-size: var(--t-15);
   color: var(--ink);

@@ -4053,6 +4053,67 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 후기 탭의 사진 줄이 칸 안에 다 들어온다. 넓은 화면에서 사진 줄이 칸 폭을 넘어 두 번째 사진이 잘려 보이던 것을 막는다.
+   * 한 장은 칸 폭 하나, 두 장은 2열, 세 장은 3열이고, 어느 사진도 목록 칸의 오른쪽 끝을 넘지 않는다.
+   */
+  async feedPhotoFit(browser, kind) {
+    const tonight = tapeTonight()
+    const photo = (mediaId) => ({
+      mediaId,
+      kind: "PHOTO",
+      url: `https://img.fake-r2.test/seed/${mediaId}.jpg`,
+      thumbUrl: `https://img.fake-r2.test/seed/${mediaId}-s.jpg`,
+      contentType: "image/jpeg",
+      width: 3000,
+      height: 2000,
+      durationSeconds: null,
+      shot: null,
+      gear: null,
+      hidden: false,
+    })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      seedImage: STAR_PHOTO,
+      placed: [
+        { nickname: "한 장", nightDate: addDays(tonight, -1), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9201)] },
+        { nickname: "두 장", nightDate: addDays(tonight, -2), outcome: "CLEAR", spotId: 2, spotTitle: "평창 육백마지기", media: [photo(9202), photo(9203)] },
+        { nickname: "세 장", nightDate: addDays(tonight, -3), outcome: "CLEAR", spotId: 8, spotTitle: "고성 미시령 옛길", media: [photo(9204), photo(9205), photo(9206)] },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
+    await page.getByRole("tab", { name: "후기", exact: true }).click({ timeout: 15_000 })
+    const feed = page.locator(".bb .feed")
+    await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length >= 3, null, { timeout: 10_000 }).catch(() => {})
+    const measure = async (nickname) => {
+      const item = feed.locator(".review", { hasText: nickname })
+      await item.scrollIntoViewIfNeeded().catch(() => {})
+      return item.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        const tiles = [...node.querySelectorAll(".report-thumb")].map((tile) => tile.getBoundingClientRect())
+        return {
+          right: box.right,
+          tiles: tiles.map((tile) => ({ left: Math.round(tile.left), right: Math.round(tile.right), top: Math.round(tile.top), width: Math.round(tile.width), height: Math.round(tile.height) })),
+        }
+      })
+    }
+    for (const [nickname, count] of [["한 장", 1], ["두 장", 2], ["세 장", 3]]) {
+      const { right, tiles } = await measure(nickname)
+      check(tiles.length === count, `${nickname}: 사진이 ${count}장이다`)
+      if (kind === "desktop") {
+        check(tiles.every((tile) => tile.right <= Math.ceil(right)), `${nickname}: 어느 사진도 칸의 오른쪽 끝을 넘지 않는다 (${JSON.stringify(tiles.map((tile) => tile.right))} / ${Math.round(right)})`)
+        check(new Set(tiles.map((tile) => tile.top)).size === 1, `${nickname}: 사진이 한 줄에 놓인다`)
+        if (count === 1) check(tiles[0].height <= 360, `${nickname}: 한 장은 너무 길어지지 않는다 (${tiles[0].height}px)`)
+        if (count > 1) check(tiles.every((tile) => Math.abs(tile.width - tile.height) <= 1), `${nickname}: 두 장 이상은 정사각이다 (${tiles[0].width}x${tiles[0].height})`)
+      } else {
+        check(tiles[0].left >= 0 && tiles[0].right <= 400, `${nickname}: 좁은 화면의 첫 사진은 화면 안에서 시작한다`)
+      }
+    }
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 사진이 없는 명소는 맨 위가 지금의 그림이고, 사진·후기 탭은 첫 사진을 부탁한다. 요약을 받지 못해도 화면은 그대로다 */
   async photoFirstEmpty(browser, kind) {
     const failing = fakeReports({ now: tapeNow, origin: BASE, failSummary: true })
