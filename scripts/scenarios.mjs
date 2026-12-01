@@ -41,6 +41,13 @@ const check = (condition, message) => {
 }
 
 /** 새 창에서 첫 화면을 연다. 뒤로 가기로 사이트를 떠나는지 알 수 있게 빈 페이지를 먼저 연다 */
+/** 좌표로 물은 명소 목록의 답. 경고창 아래의 소개로 쓰인다 */
+const SPOT_ABOUTS = [
+  { id: 2, title: "평창 육백마지기", kind: "OPEN_SITE", description: "청옥산 정상부의 너른 초원이에요.", guide: "주차장에서 바로 하늘이 트여요." },
+  { id: 68, title: "남원 정령치휴게소", kind: "OPEN_SITE", description: "지리산 정령치 고갯마루의 휴게소예요.", guide: "휴게소 주차장에 차를 대고 봐요." },
+  { id: 70, title: "무주 적상산 전망대", kind: "OPEN_SITE", description: "적상호 옆 해발 850m쯤의 전망대예요.", guide: "전망대 주차장에 차를 대요." },
+]
+
 async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
@@ -73,6 +80,13 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   await fakeReports({ now: tapeNow, origin: BASE }).setup(context)
   // 알림도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 알림을 켠 적 없는 사람으로 답한다
   await fakeAlerts({ origin: BASE }).setup(context)
+  // 길이 막힌 명소의 경고창은 좌표로 명소 목록을 물어 소개를 받는다. 녹화본에 없어서 몇 곳의 소개로 답한다
+  await context.route(/\/api\/v1\/spots\?.*lat=/, (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" },
+      json: { success: true, status: 200, message: "scenarios", data: SPOT_ABOUTS },
+    }),
+  )
   // 녹화본에 없는 상황(가볼 만한 곳이 없는 밤 같은)은 응답을 고쳐서 만든다
   if (setup) await setup(context)
   const page = await context.newPage()
@@ -4900,7 +4914,8 @@ const scenarios = {
 
   /**
    * 겨울 통제로 길이 막힌 명소. 녹화본에는 없어서 밤 추천 응답에 두 곳을 넣어 준다. 올겨울 공지가 있는 정령치는 표식을
-   * 누르면 경고 색 면의 경고창과 공지 버튼이 뜨고, 공지가 없는 적상산은 테두리만 있는 안내가 뜬다. 뒤로 가기로 닫히고,
+   * 누르면 경고 색 면의 경고창과 공지 버튼이 뜨고, 공지가 없는 적상산은 테두리만 있는 안내가 뜬다. 경고 아래에는 명소
+   * 소개가 있어서 길이 막혀도 어떤 곳인지 볼 수 있다. 뒤로 가기로 닫히고,
    * 등급이 없는 표식이라 구름 레이어에서는 사라진다
    */
   async closedSpots(browser, kind) {
@@ -4931,6 +4946,9 @@ const scenarios = {
     check((await alert.innerText()).includes("11월 19일부터 3월 31일까지"), "경고창에 통제 기간이 있다")
     const link = await strong.getByRole("link", { name: "통제 공지 보기" }).getAttribute("href").catch(() => null)
     check(link === NOTICE.url, `통제 공지로 가는 버튼이 있다: ${link}`)
+    // 길이 막혀도 어떤 곳인지는 볼 수 있다
+    await strong.locator(".about").waitFor({ timeout: 5_000 }).catch(() => {})
+    check((await strong.innerText().catch(() => "")).includes("휴게소 주차장에 차를 대고 봐요."), "경고 아래에 명소 소개(가는 법)가 있다")
     await page.goBack()
     await settle(page, 400)
     check((await page.getByRole("dialog").count()) === 0, "뒤로 가기로 경고창이 닫힌다")

@@ -131,3 +131,44 @@ export async function fetchFacilities(signal?: AbortSignal): Promise<Facility[]>
   }
   return unwrapFacilities(body)
 }
+
+/**
+ * 명소 하나의 소개. 길이 막힌 명소는 밤 추천에 소개가 실려 오지 않아서 따로 받는다.
+ * 소개 칸은 `PlaceAbout`가 걸러 읽으므로 응답의 값을 그대로 넘긴다.
+ */
+export interface SpotAbout {
+  description?: string
+  guide?: string
+  caution?: string
+  links?: unknown
+  points?: unknown
+  videos?: unknown
+  amenities?: unknown
+}
+
+/** 명소 하나를 찾을 때 묻는 반경(km). 좌표가 그 명소의 좌표라 가장 좁은 값(API 최소 10km)으로 묻는다 */
+const ABOUT_RADIUS_KM = 10
+
+/** 좌표로 물은 명소 목록에서 그 명소의 소개를 꺼낸다. 없으면 null */
+export function unwrapSpotAbout(body: unknown, spotId: number): SpotAbout | null {
+  if (!isRecord(body) || body.success !== true || !Array.isArray(body.data)) return null
+  const item = body.data.find((candidate) => isRecord(candidate) && candidate.id === spotId)
+  if (!isRecord(item)) return null
+  return {
+    description: text(item.description),
+    guide: text(item.guide),
+    caution: text(item.caution),
+    links: item.links,
+    points: item.points,
+    videos: item.videos,
+    amenities: item.amenities,
+  }
+}
+
+/** 명소 하나의 소개를 받는다. 명소 ID로 묻는 API가 없어서 그 좌표 둘레의 명소 목록에서 찾는다 */
+export async function fetchSpotAbout(spotId: number, at: Coordinates, signal?: AbortSignal): Promise<SpotAbout | null> {
+  const query = new URLSearchParams({ lat: String(at.lat), lon: String(at.lon), radius: String(ABOUT_RADIUS_KM), kind: "OPEN_SITE" })
+  const response = await fetch(`/api/v1/spots?${query}`, { headers: { Accept: "application/json" }, signal })
+  if (!response.ok) throw new SpotsError(response.status, `요청이 실패했습니다 (${response.status}).`)
+  return unwrapSpotAbout(await response.json(), spotId)
+}

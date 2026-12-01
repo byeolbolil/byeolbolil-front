@@ -1972,5 +1972,13 @@ function EventNotice({ item, onOpen }: { item: UpcomingEvent; onOpen: () => void
 
 /** 길이 막힌 밤의 명소를 경고창에 띄울 모양으로. `closedOn`으로 막힌 것을 확인한 장소에만 쓴다 */
 function closureOf(place: WeekPlace, name: string): ClosureTarget {
-  return { name, closedFrom: place.closedFrom ?? "", closedUntil: place.closedUntil ?? "", notice: place.closureNotice }
+  return {
+    name,
+    closedFrom: place.closedFrom ?? "",
+    closedUntil: place.closedUntil ?? "",
+    notice: place.closureNotice,
+    spotId: place.spotId,
+    latitude: place.latitude,
+    longitude: place.longitude,
+  }
 }
