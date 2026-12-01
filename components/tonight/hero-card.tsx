@@ -49,6 +49,8 @@ interface HeroCardProps {
    * 등급 옆에 숫자로 두면 등급과 다른 말을 하는 것처럼 읽힌다(`docs/decisions.md` 2026-12-02)
    */
   showScore?: boolean
+  /** 모레부터의 밤이라 예보가 바뀌기 쉬운지. 결론 줄 아래에 알린다(`lib/tonight/forecast-confidence.ts`) */
+  changeable?: boolean
 }
 
 export type CardTab = "tonight" | "photos" | "place"
@@ -74,6 +76,7 @@ export function HeroCard({
   tab: tabProp,
   onTabChange,
   showScore = false,
+  changeable = false,
 }: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const [ownTab, setOwnTab] = useState<CardTab>("tonight")
@@ -164,6 +167,7 @@ export function HeroCard({
           <p className="why" data-level={place.level}>
             <b>{levelText(place.level)}</b>
             {levelReason(place)}
+            {changeable ? <span className="why-change">예보는 바뀔 수 있어요</span> : null}
           </p>
           {save}
         </div>

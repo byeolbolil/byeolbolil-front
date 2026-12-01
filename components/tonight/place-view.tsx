@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import type { GalleryItem } from "@/lib/tonight/photo-summary"
 import { eventNames, MILKY_WAY_LOST_SKY } from "@/lib/tonight/sky-events"
+import { forecastConfidence } from "@/lib/tonight/forecast-confidence"
 import { nightName } from "@/lib/tonight/time"
 import type { NightPlace, NightQuery, RecommendationLevel } from "@/lib/tonight/types"
 import { usePhotoSummary } from "@/lib/tonight/use-photo-summary"
@@ -159,6 +160,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           tab={tab}
           onTabChange={setTab}
           showScore={showScore}
+          changeable={forecastConfidence(tonight, date) !== "high"}
         />
       ) : (
         <p className="calm">

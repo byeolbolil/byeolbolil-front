@@ -5,7 +5,8 @@ import { buildNightView, emptyMessage, type EmptyKind } from "@/lib/tonight/fact
 import { clearRuns } from "@/lib/tonight/hours"
 import { CLOUDY_NIGHT_PHOTO } from "@/lib/tonight/photos"
 import { placeKey } from "@/lib/tonight/place"
-import { daysBetween, nightName, windowText } from "@/lib/tonight/time"
+import { forecastConfidence } from "@/lib/tonight/forecast-confidence"
+import { nightName, windowText } from "@/lib/tonight/time"
 import type { Coordinates } from "@/lib/tonight/settings"
 import type { NightPlace, NightQuery, NightRecommendation } from "@/lib/tonight/types"
 import { useNextGoodNight } from "@/lib/tonight/use-next-good-night"
@@ -76,6 +77,7 @@ export function NightCard({
   const cardExtras: CardExtras = place && extras ? extras(place) : {}
   const runs = place ? clearRuns(place.hours) : []
   const maxTravelHours = night.criteria.maxTravelMinutes ? Math.round(night.criteria.maxTravelMinutes / 60) : null
+  const changeable = forecastConfidence(tonightDate, night.date) !== "high"
 
   return (
     <>
@@ -89,6 +91,7 @@ export function NightCard({
           laterDates={laterDates}
           query={query}
           onSelectDate={onSelectDate}
+          changeable={changeable}
         />
       )}
       {place ? (
@@ -102,6 +105,7 @@ export function NightCard({
           onOpenWhy={onOpenWhy}
           onOpenGuide={onOpenGuide}
           showScore={showScore}
+          changeable={changeable}
         />
       ) : onOpenMoon || onOpenGuide ? (
         // 갈 곳이 없는 밤일수록 달 없는 밤이 언제인지가 궁금하다. 장소 카드가 없으니 안내 아래에 따로 둔다
@@ -239,7 +243,6 @@ export function NightCandidates({
         picker
       )}
 
-      {daysBetween(tonightDate, night.date) > 0 ? <p className="calm small">멀리 볼수록 예보가 바뀌기 쉬워요.</p> : null}
       {night.excludedByTravelCount > 0 ? (
         <p className="calm small">
           {maxTravelHours ? `${maxTravelHours}시간을 한참 넘는` : "이동 시간 한도를 넘는"} {night.excludedByTravelCount}곳은
@@ -285,11 +288,14 @@ interface EmptyNightProps {
   laterDates: readonly string[]
   query: NightQuery
   onSelectDate: (date: string) => void
+  /** 모레부터의 밤이라 예보가 바뀌기 쉬운지. 구름 탓에 갈 곳이 없는 밤에만 알린다 */
+  changeable: boolean
 }
 
 /** 가볼 만한 곳이 없는 밤. 그 뒤의 날짜에서 가볼 만한 첫 밤을 찾아 알려준다. */
-function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDates, query, onSelectDate }: EmptyNightProps) {
+function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDates, query, onSelectDate, changeable }: EmptyNightProps) {
   const lookAhead = kind === "CLOUDY" || kind === "POOR"
+  const change = lookAhead && changeable ? <span className="why-change">예보는 바뀔 수 있어요</span> : null
   const next = useNextGoodNight(lookAhead, laterDates, query)
   const message = emptyMessage(kind, maxTravelHours)
   const photo = CLOUDY_NIGHT_PHOTO
@@ -322,6 +328,7 @@ function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDat
           <p className="why" data-level="NO">
             <b>{message.title}</b>
             {message.detail}
+            {change}
           </p>
           {body}
         </div>
@@ -343,6 +350,7 @@ function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDat
           <div className="eyebrow">{name}</div>
           <h1>{message.title}</h1>
           <div className="sub">{message.detail}</div>
+          {change}
         </div>
       </div>
       {body ? <div className="tonight-body">{body}</div> : null}

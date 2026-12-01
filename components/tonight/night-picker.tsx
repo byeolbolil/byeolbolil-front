@@ -1,3 +1,4 @@
+import { forecastConfidence } from "@/lib/tonight/forecast-confidence"
 import { nightName, nightTabLabel, shortDate } from "@/lib/tonight/time"
 import type { RecommendationLevel } from "@/lib/tonight/types"
 import { levelStars, levelText } from "@/lib/tonight/wording"
@@ -24,6 +25,7 @@ interface NightPickerProps {
 /**
  * 어느 밤을 볼지 고른다. 오늘 밤부터 7일이다. 칸마다 밤의 이름 아래에 날짜를 적고, 그 밤에 가장 좋은 곳의 등급을
  * 별의 수로(별 보기 어려운 밤은 구름으로) 그려서 눌러 보기 전에 어느 밤이 좋은지 알 수 있게 한다.
+ * 예보 신뢰도가 낮은 밤(나흘 뒤부터)은 그 표시를 흐리게 그린다.
  */
 export function NightPicker({ dates, selected, onSelect, levels, settled, counts, events }: NightPickerProps) {
   const tonight = dates[0]
@@ -51,6 +53,7 @@ export function NightPicker({ dates, selected, onSelect, levels, settled, counts
             type="button"
             data-level={level ?? "NONE"}
             data-count={count}
+            data-confidence={forecastConfidence(tonight, date)}
             data-event={names ? "" : undefined}
             aria-pressed={date === selected}
             aria-label={label}
