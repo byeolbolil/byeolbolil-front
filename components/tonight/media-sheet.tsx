@@ -180,6 +180,14 @@ export function MediaSheet({
             </>
           ) : null}
         </div>
+        {/* 장소의 사진을 모두 넘길 때는 점이 너무 많아진다. 그때는 사진 위의 "3 / 24"만 둔다. 점은 글이 길어도 사진 바로 밑에 있게 figure 안에 둔다 */}
+        {count > 1 && count <= 10 ? (
+          <div className="media-dots" role="group" aria-label="사진 고르기">
+            {items.map((slide, i) => (
+              <button key={`${slide.report.reportId}/${slide.mediaIndex}`} type="button" aria-label={`${i + 1}번째`} aria-pressed={i === at} onClick={() => go(i)} />
+            ))}
+          </div>
+        ) : null}
         <figcaption>
           <small>
             {reportWhenText(report, tonight)} · {report.nickname}
@@ -189,14 +197,6 @@ export function MediaSheet({
           {report.text ? <p className="media-text">{report.text}</p> : null}
         </figcaption>
       </figure>
-      {/* 장소의 사진을 모두 넘길 때는 점이 너무 많아진다. 그때는 위의 "3 / 24"만 둔다 */}
-      {count > 1 && count <= 10 ? (
-        <div className="media-dots" role="group" aria-label="사진 고르기">
-          {items.map((slide, i) => (
-            <button key={`${slide.report.reportId}/${slide.mediaIndex}`} type="button" aria-label={`${i + 1}번째`} aria-pressed={i === at} onClick={() => go(i)} />
-          ))}
-        </div>
-      ) : null}
       {mine ? null : flagging ? (
         <div className="q">
           <div className="ql">무엇이 문제인가요?</div>

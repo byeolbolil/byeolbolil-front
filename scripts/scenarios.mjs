@@ -4478,6 +4478,17 @@ const scenarios = {
     await page.keyboard.press("ArrowRight")
     await settle(page, 400)
     check((await sheet.locator(".media-count").innerText().catch(() => "")).trim() === "2 / 2", "다음 사진으로 넘긴다")
+    {
+      // 몇 번째 사진인지 보여 주는 점은 글 밑이 아니라 사진 바로 밑에 있다
+      const stageBox = await sheet.locator(".media-stage").boundingBox()
+      const dotsBox = await sheet.locator(".media-dots").boundingBox()
+      const captionBox = await sheet.locator(".media-view figcaption").boundingBox()
+      const gap = stageBox && dotsBox ? dotsBox.y - (stageBox.y + stageBox.height) : NaN
+      check(
+        gap >= 0 && gap <= 12 && captionBox && dotsBox.y < captionBox.y,
+        `사진 위치 점은 사진 바로 밑, 글 위에 있다 (간격 ${Math.round(gap)}px)`,
+      )
+    }
     await page.goBack()
     await settle(page, 600)
     check((await sheetCount(page)) === 0 && (await feed.isVisible()), "뒤로 가기는 큰 사진만 닫고 후기 탭에 남는다")
