@@ -55,6 +55,7 @@ import { OriginSheet } from "./origin-sheet"
 import { NightError, NightSkeleton } from "./night-status"
 import { FirstGuideSheet } from "./first-guide-sheet"
 import { GuideSheet } from "./guide-sheet"
+import { WhyWindowSheet } from "./why-window-sheet"
 import { LoginSheet } from "./login-sheet"
 import { MoonSheet } from "./moon-sheet"
 import { NicknameSheet } from "./nickname-sheet"
@@ -85,7 +86,7 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "firstGuide" | "closure"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "firstGuide" | "closure" | "why"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -1182,6 +1183,15 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     },
     [showSheet],
   )
+  /** 추천 시간 도움말. 보고 있는 그 밤의 장소를 들고 연다 */
+  const [whyPlace, setWhyPlace] = useState<NightPlace | null>(null)
+  const openWhy = useCallback(
+    (place: NightPlace) => {
+      setWhyPlace(place)
+      showSheet("why")
+    },
+    [showSheet],
+  )
   const closeSheet = useCallback(() => showSheet(null), [showSheet])
 
   /** 장소 카드에 붙이는 저장 버튼 */
@@ -1534,6 +1544,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             save={heroExtras(shownPlace).save}
             rank={rankOf(data, shownPlace)}
             onOpenMoon={openMoon}
+            onOpenWhy={openWhy}
             onOpenGuide={openGuide}
             onDateChange={(date) => {
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
@@ -1575,6 +1586,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             onSelectDate={selectDate}
             extras={heroExtras}
             onOpenMoon={openMoon}
+            onOpenWhy={openWhy}
             onOpenGuide={openGuide}
           />
         )}
@@ -1769,6 +1781,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       ) : null}
       {sheet === "sources" ? <SourcesSheet onClose={closeSheet} /> : null}
       {sheet === "guide" ? <GuideSheet onClose={closeSheet} /> : null}
+      {sheet === "why" && whyPlace ? <WhyWindowSheet place={whyPlace} onClose={closeSheet} /> : null}
       {sheet === "firstGuide" ? (
         <FirstGuideSheet redScreen={settings.redScreen} onRedScreen={(on) => settingsState.update({ redScreen: on })} onClose={closeSheet} />
       ) : null}

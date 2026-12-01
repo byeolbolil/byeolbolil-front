@@ -29,6 +29,8 @@ interface HeroCardProps {
   nightLabel?: string
   /** 달 칸을 누르면 월령 달력을 연다. 달이 걸리는 밤에 달 없는 밤이 언제인지 찾아가게 한다 */
   onOpenMoon?: () => void
+  /** 추천 시간 옆의 물음표. 이 시간을 왜 골랐는지 하룻밤을 훑어 보여 주는 도움말을 연다 */
+  onOpenWhy?: (place: NightPlace) => void
   /** 길찾기 옆의 별 사진 찍는 법. 갈 곳을 정한 뒤에 필요한 것이라 여기에 둔다 */
   onOpenGuide?: () => void
   /** 길찾기 옆의 공유 버튼 */
@@ -59,6 +61,7 @@ export function HeroCard({
   share,
   nightLabel = "오늘 밤",
   onOpenMoon,
+  onOpenWhy,
   onOpenGuide,
   milkyWayNext,
   photos,
@@ -179,7 +182,14 @@ export function HeroCard({
               <div className="time-row">
                 <div>
                   <div className="label">이 시간에 보세요</div>
-                  <div className="bigtime">{windowText(place.bestWindow)}</div>
+                  <div className="bigtime">
+                    {windowText(place.bestWindow)}
+                    {onOpenWhy ? (
+                      <button type="button" className="why-open" aria-label="왜 이 시간인지 보기" onClick={() => onOpenWhy(place)}>
+                        <span aria-hidden="true">?</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="hours">{place.bestWindow.hours}시간 동안 맑아요</div>
               </div>
