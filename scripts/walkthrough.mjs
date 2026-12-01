@@ -17,6 +17,7 @@ import { mkdirSync } from "node:fs"
 import { chromium } from "playwright"
 import { apiTape } from "./api-tape.mjs"
 import { fakeReports } from "./fake-reports.mjs"
+import { waitForTurn } from "./run-queue.mjs"
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -63,6 +64,14 @@ async function walk(browser, kind) {
     geolocation: ORIGIN,
   })
   await tape.attach(context)
+  // 첫 방문 안내는 이미 본 브라우저로 연다. 안내는 설정 단계에서 열어 찍는다
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem("bb.firstGuide", "1")
+    } catch {
+      // about:blank에는 저장소가 없다
+    }
+  })
   await context.route("**/api/v1/auth/**", (route) =>
     route.fulfill({
       status: 401,
@@ -331,6 +340,16 @@ async function walk(browser, kind) {
   await sheet.locator("details.adv summary").click()
   await page.waitForTimeout(300)
   await shot("settings")
+  // 처음 별 보러 간다면: 설정에서 연다. 닫으면 시트가 모두 닫히므로 설정을 다시 연다
+  await sheet.getByRole("button", { name: "처음 별 보러 간다면" }).click()
+  await page.waitForSelector(".bb .fg")
+  check((await page.locator(".bb .fg .fg-tip .fg-art svg").count()) >= 8, "가기 전 안내가 그림과 함께 열린다")
+  await shot("first-guide")
+  await page.getByRole("button", { name: "확인했어요" }).click()
+  await page.waitForTimeout(400)
+  await page.getByRole("button", { name: "설정", exact: true }).click()
+  await sheet.waitFor()
+  await sheet.locator("details.adv summary").click()
   await sheet.getByRole("button", { name: "자정", exact: true }).click()
   await page.waitForTimeout(1500)
   await sheet.getByRole("button", { name: "1시간", exact: true }).click()
@@ -361,6 +380,7 @@ async function walk(browser, kind) {
   await context.close()
 }
 
+await waitForTurn(`walkthrough ${BASE}`)
 const browser = await chromium.launch({
   // 화면이 없는 환경에서도 WebGL 지도가 그려지게 한다
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],

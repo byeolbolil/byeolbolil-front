@@ -55,7 +55,7 @@ export const FLAG_REASONS: ReadonlyArray<{ value: FlagReason; label: string }> =
 ]
 
 // 서버와 같은 정책값
-export const MAX_MEDIA_PER_REPORT = 3
+export const MAX_MEDIA_PER_REPORT = 20
 export const PHOTO_MAX_BYTES = 3 * 1024 * 1024
 export const VIDEO_MAX_BYTES = 50 * 1024 * 1024
 export const THUMB_MAX_BYTES = 512 * 1024

@@ -19,6 +19,7 @@ interface SettingsSheetProps {
   onAlertLevel: (level: AlertLevel) => void
   onOpenOrigin: () => void
   onOpenSources: () => void
+  onOpenFirstGuide: () => void
   onClose: () => void
 }
 
@@ -37,6 +38,7 @@ export function SettingsSheet({
   onAlertLevel,
   onOpenOrigin,
   onOpenSources,
+  onOpenFirstGuide,
   onClose,
 }: SettingsSheetProps) {
   return (
@@ -142,6 +144,9 @@ export function SettingsSheet({
         </div>
       </details>
 
+      <button type="button" className="linkish" style={{ alignSelf: "flex-start" }} onClick={onOpenFirstGuide}>
+        처음 별 보러 간다면
+      </button>
       <button type="button" className="linkish" style={{ alignSelf: "flex-start" }} onClick={onOpenSources}>
         추천 기준과 출처 보기
       </button>

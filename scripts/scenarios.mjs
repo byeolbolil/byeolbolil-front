@@ -17,6 +17,7 @@ import { chromium } from "playwright"
 import { apiTape, BRIEF_MISS, fromTape } from "./api-tape.mjs"
 import { fakeAlerts } from "./fake-alerts.mjs"
 import { fakeReports } from "./fake-reports.mjs"
+import { waitForTurn } from "./run-queue.mjs"
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -40,7 +41,7 @@ const check = (condition, message) => {
 }
 
 /** 새 창에서 첫 화면을 연다. 뒤로 가기로 사이트를 떠나는지 알 수 있게 빈 페이지를 먼저 연다 */
-async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "" } = {}) {
+async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
     locale: "ko-KR",
@@ -50,6 +51,16 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
     geolocation: ORIGIN,
   })
   await tape.attach(context)
+  // 첫 방문 안내("처음 별 보러 간다면")는 이미 본 브라우저로 연다. 안내가 뜨는 흐름은 firstVisit으로 따로 본다
+  if (!firstVisit) {
+    await context.addInitScript(() => {
+      try {
+        window.localStorage.setItem("bb.firstGuide", "1")
+      } catch {
+        // about:blank에는 저장소가 없다
+      }
+    })
+  }
   await context.route("**/api/v1/auth/**", (route) =>
     route.fulfill({
       status: 401,
@@ -2518,7 +2529,7 @@ const scenarios = {
 
   /**
    * 내 후기가 있는 밤에 찍은 사진을 다른 밤의 시트에 붙이면, 고른 답을 지우지 않도록 밤을 저절로 옮기지 않고 묻는다.
-   * 옮긴 밤의 사진과 합쳐 세 개를 넘으면 빼라고 하고 남기지 않는다.
+   * 옮긴 밤의 사진과 합쳐 20개를 넘으면 빼라고 하고 남기지 않는다. 한 번에 20개보다 많이 고르면 넘는 것은 담지 않고 알린다.
    */
   async reportShotNight(browser, kind) {
     const tonight = tapeTonight()
@@ -2536,19 +2547,28 @@ const scenarios = {
     const dateInput = sheet.getByLabel("다른 날 고르기")
     const picker = sheet.getByLabel("사진이나 영상 고르기")
 
-    // 열흘 전 밤에 사진 세 장과 함께 후기를 남겨 둔다
+    // 열흘 전 밤에 사진 20장과 함께 후기를 남겨 둔다. 22장을 고르면 20장만 담고 두 장은 담지 못했다고 알린다
     const shotNight = addDays(tonight, -10)
     await screen.getByRole("button", { name: "후기 남기기" }).click()
     await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 })
     await dateInput.fill(shotNight)
     await sheet.getByRole("button", { name: "잘 보였어요" }).click()
-    await picker.setInputFiles([1, 2, 3].map((n) => ({ name: `DSC0${n}.JPG`, mimeType: "image/jpeg", buffer: STAR_PHOTO })))
+    await picker.setInputFiles(
+      Array.from({ length: 22 }, (_, n) => ({ name: `DSC${String(n + 1).padStart(3, "0")}.JPG`, mimeType: "image/jpeg", buffer: STAR_PHOTO })),
+    )
     const save = sheet.getByRole("button", { name: "남기기", exact: true })
-    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .media-pick img").length >= 3, null, { timeout: 20_000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet .media-pick img").length >= 20, null, { timeout: 60_000 }).catch(() => {})
     await settle(page, 300)
+    check((await sheet.locator(".media-pick li").count()) === 20, `20장만 담는다 (${await sheet.locator(".media-pick li").count()})`)
+    const droppedText = (await sheet.locator(".media-dropped").textContent({ timeout: 3_000 }).catch(() => "")) ?? ""
+    check(droppedText.includes("20개까지") && droppedText.includes("2개는 담지 못했어요"), `넘게 고른 두 장은 담지 못했다고 알린다 (${droppedText})`)
+    check(await sheet.getByRole("button", { name: "사진이나 영상 고르기" }).isDisabled().catch(() => false), "칸이 다 차면 더 고를 수 없다")
     await save.click()
-    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 30_000 }).catch(() => {})
-    check(reports.server.completes.length === 3, `먼저 남긴 후기에 사진 세 장이 붙었다 (${reports.server.completes.length})`)
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 90_000 }).catch(() => {})
+    check(reports.server.completes.length === 20, `먼저 남긴 후기에 사진 20장이 붙었다 (${reports.server.completes.length})`)
+    const row = screen.locator(".report-media").first()
+    const rowFits = await row.evaluate((node) => ({ scrolls: node.scrollWidth > node.clientWidth, thumb: node.firstElementChild?.getBoundingClientRect().width ?? 0 })).catch(() => null)
+    check(rowFits !== null && rowFits.scrolls && rowFits.thumb >= 88, `사진이 많은 후기는 작은 사진이 찌그러지지 않고 옆으로 넘어간다 (${JSON.stringify(rowFits)})`)
 
     // 기본 밤에서 답을 고른 뒤 그 밤에 찍은 사진을 붙인다
     await screen.getByRole("button", { name: "후기 남기기" }).click()
@@ -2567,9 +2587,9 @@ const scenarios = {
     check((await dateInput.inputValue({ timeout: 3_000 }).catch(() => "")) === shotNight, "누르면 사진을 찍은 밤으로 옮긴다")
     await page.waitForFunction(() => document.querySelector('.bb .sheet [aria-label="별이 보였나요?"] [aria-pressed="true"]')?.textContent === "잘 보였어요", null, { timeout: 3_000 }).catch(() => {})
     check((await sheet.getByRole("button", { name: "잘 보였어요" }).getAttribute("aria-pressed")) === "true", "옮긴 밤의 내 후기로 채운다")
-    check(await sheet.locator(".media-over").isVisible().catch(() => false), "그 밤의 사진과 합쳐 세 개를 넘으면 빼라고 한다")
-    check(await sheet.getByRole("button", { name: "수정하기" }).isDisabled().catch(() => false), "세 개를 넘으면 남길 수 없다")
-    check(reports.server.creates.length === 3, "넘는 사진을 올리지 않는다")
+    check(await sheet.locator(".media-over").isVisible().catch(() => false), "그 밤의 사진과 합쳐 20개를 넘으면 빼라고 한다")
+    check(await sheet.getByRole("button", { name: "수정하기" }).isDisabled().catch(() => false), "20개를 넘으면 남길 수 없다")
+    check(reports.server.creates.length === 20, "넘는 사진을 올리지 않는다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
@@ -4538,6 +4558,132 @@ const scenarios = {
   },
 }
 
+/**
+ * 사이트에 들어오면 "처음 별 보러 간다면" 안내가 뜬다. 뒤로 가기는 사이트를 떠나지 않고 안내만 닫고, 같은 방문에서는
+ * 새로 고쳐도 다시 뜨지 않는다. 다음에 들어오면(새 탭) 또 뜨고, 다시 보지 않기를 고르면 그 뒤로는 설정에서만 열린다.
+ * 안내 안의 적색 화면 버튼은 설정의 적색 화면과 같은 값이다.
+ */
+scenarios["들어올 때마다 가기 전 안내를 띄우고, 다시 보지 않기를 고르면 띄우지 않는다"] = async (browser, kind) => {
+  const { context, page, errors } = await open(browser, kind, { firstVisit: true })
+  const guideOf = (target) => target.getByRole("dialog", { name: "처음 별 보러 간다면" })
+  const guide = guideOf(page)
+  await guide.waitFor({ timeout: 5_000 }).catch(() => {})
+  check(await guide.isVisible(), "들어오면 안내가 뜬다")
+  const tips = guide.locator(".fg-tip")
+  const drawn = await tips.evaluateAll((items) => items.filter((item) => item.querySelector(".fg-art svg")).length)
+  check((await tips.count()) >= 9 && drawn === (await tips.count()), `줄마다 그림이 있다 (${drawn}/${await tips.count()}줄)`)
+  const text = (await guide.innerText()).replace(/\s+/g, " ")
+  for (const word of ["참고만", "후기와 사진", "로드뷰", "돗자리", "미등", "빨간 셀로판"]) check(text.includes(word), `안내에 "${word}"가 있다`)
+  const overflow = await guide.evaluate((node) => node.scrollWidth - node.clientWidth)
+  check(overflow <= 0, `안내가 옆으로 넘치지 않는다 (${overflow}px)`)
+  check(!(await guide.getByRole("checkbox", { name: "다시 보지 않기" }).isChecked()), "다시 보지 않기는 꺼져 있다")
+  // 다시 보지 않기와 확인 버튼은 내용을 내리지 않아도 화면 안에 있다
+  const inView = async () => {
+    const view = page.viewportSize()
+    const boxes = [await guide.getByRole("checkbox", { name: "다시 보지 않기" }).boundingBox(), await guide.getByRole("button", { name: "확인했어요" }).boundingBox()]
+    return boxes.every((box) => box && box.y >= 0 && box.y + box.height <= view.height)
+  }
+  check((await guide.evaluate((node) => node.scrollTop)) === 0 && (await inView()), "스크롤하지 않아도 다시 보지 않기와 확인 버튼이 보인다")
+  await guide.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  await settle(page, 200)
+  check(await inView(), "끝까지 내려도 그 자리에 있다")
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-guide-end-${kind}.png` })
+  await guide.evaluate((node) => node.scrollTo(0, 0))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-guide-${kind}.png` })
+
+  await page.goBack()
+  await settle(page, 600)
+  check((await sheetCount(page)) === 0, "뒤로 가면 안내가 닫힌다")
+  check(page.url().startsWith(BASE), `뒤로 가도 사이트에 남는다 (${page.url()})`)
+
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+  await settle(page)
+  check((await sheetCount(page)) === 0, "같은 방문에서는 새로 고쳐도 다시 뜨지 않는다")
+
+  // 다음에 들어온 것처럼 새 탭으로 연다. 탭마다 방문이 따로다
+  const enter = async () => {
+    const next = await context.newPage()
+    await next.goto(BASE, { waitUntil: "domcontentloaded" })
+    await next.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await settle(next)
+    return next
+  }
+  const second = await enter()
+  check(await guideOf(second).isVisible(), "다음에 들어오면 다시 뜬다")
+  await guideOf(second).getByRole("checkbox", { name: "다시 보지 않기" }).check()
+  // 닫는 길과 상관없이 남아야 한다. 버튼이 아니라 뒤로 가기로 닫는다
+  await second.goBack()
+  await settle(second, 600)
+  check((await second.locator(".bb .sheet").count()) === 0 && second.url().startsWith(BASE), "다시 보지 않기를 고르고 뒤로 가기로 닫는다")
+  await second.close()
+
+  const third = await enter()
+  check((await third.locator(".bb .sheet").count()) === 0, "다시 보지 않기를 고른 뒤에는 들어와도 뜨지 않는다")
+  await third.close()
+
+  const settings = await openSettings(page)
+  await settings.getByRole("button", { name: "처음 별 보러 간다면" }).click()
+  await guide.waitFor({ timeout: 5_000 }).catch(() => {})
+  check(await guide.isVisible(), "설정에서는 열린다")
+  check(await guide.getByRole("checkbox", { name: "다시 보지 않기" }).isChecked(), "설정에서 열면 다시 보지 않기가 켜져 있다")
+  await guide.getByRole("button", { name: "적색 화면 켜기" }).click()
+  await settle(page, 300)
+  check((await page.evaluate(() => document.documentElement.dataset.red)) === "1", "안내에서 적색 화면을 켠다")
+  check((await guide.getByRole("button", { name: "적색 화면 끄기" }).count()) === 1, "켠 뒤에는 끄기 버튼으로 바뀐다")
+  await guide.getByRole("checkbox", { name: "다시 보지 않기" }).uncheck()
+  await guide.getByRole("button", { name: "확인했어요" }).click()
+  await settle(page, 600)
+  check((await sheetCount(page)) === 0, "확인했어요로 닫힌다")
+  const stored = await page.evaluate(() => localStorage.getItem("byeolbolil-settings"))
+  check(stored?.includes('"redScreen":true'), "켠 적색 화면이 설정에 남는다")
+
+  const fourth = await enter()
+  check(await guideOf(fourth).isVisible(), "다시 보지 않기를 풀면 다음에 들어올 때 다시 뜬다")
+  await fourth.close()
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
+}
+
+/**
+ * 장소 화면 맨 위에 그 장소가 그 밤 후보 가운데 몇 번째로 좋은 곳인지 적는다. 첫 화면은 1위라 "가장 좋은 곳"이고,
+ * 목록에서 다른 줄을 누르면 그 줄의 번호와 같은 순위로 바뀐다(녹화본에 이번 주가 있는 두 번째 줄로 본다). 날짜 칸에서 다른 밤을 고르면 그 밤의 순위는 모르므로 지운다.
+ */
+scenarios["장소 화면에 그 밤 몇 번째로 좋은 곳인지 적는다"] = async (browser, kind) => {
+  const { context, page, errors } = await open(browser, kind)
+  const why = page.locator(".bb .place-view .place-why")
+  const first = (await why.innerText().catch(() => "")).trim()
+  check(first === "오늘 밤 별 보기 가장 좋은 곳", `첫 화면의 장소는 오늘 밤 가장 좋은 곳이라고 적는다 (${first})`)
+
+  // 목록의 두 번째 줄을 누르면 장소 화면이 그 장소로 바뀌고, 순위도 그 줄의 번호를 따른다
+  const row = page.locator(".bb .side .row.ranked").nth(1)
+  const rowName = (await row.locator(".row-name, b, strong").first().innerText().catch(() => "")).trim()
+  await row.click()
+  await settle(page)
+  const second = (await why.innerText().catch(() => "")).trim()
+  check(/^오늘 밤 (별 보기 2번째로 좋은 곳|후보 가운데 2번째)$/.test(second), `두 번째 줄을 누르면 2번째라고 적는다 (${second})`)
+  const shownName = await heroName(page)
+  check(rowName === "" || shownName.includes(rowName) || rowName.includes(shownName), `장소 화면이 누른 줄의 장소다 (${rowName} / ${shownName})`)
+
+  // 이 장소의 다른 밤을 고르면 순위 줄이 사라지고, 돌아오면 다시 나온다
+  const nights = page.locator(".bb .place-view .nights button")
+  await nights.nth(1).click()
+  await settle(page)
+  check((await why.count()) === 0, "장소 화면에서 다른 밤을 고르면 순위를 적지 않는다")
+  await nights.nth(0).click()
+  await settle(page)
+  check(((await why.innerText().catch(() => "")).trim()) === second, "오늘 밤으로 돌아오면 다시 적는다")
+
+  // 목록의 밤을 내일로 바꾸면 그 밤의 1위가 뜨고 "내일 밤"으로 적는다
+  await page.locator(".bb .side .nights button").nth(1).click()
+  await page.waitForFunction(() => document.querySelector(".bb .place-view .place-why")?.textContent?.startsWith("내일 밤"), null, { timeout: 15_000 }).catch(() => {})
+  const tomorrow = (await why.innerText().catch(() => "")).trim()
+  check(/^내일 밤 (별 보기 가장 좋은 곳|후보 가운데 1번째)$/.test(tomorrow) || (await why.count()) === 0, `내일 밤의 후보로 바꾸면 내일 밤으로 적는다 (${tomorrow})`)
+  check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+  await context.close()
+}
+
+await waitForTurn(`scenarios ${BASE}`)
 const browser = await chromium.launch({
   // 화면이 없는 환경에서도 WebGL 지도가 그려지게 한다
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
