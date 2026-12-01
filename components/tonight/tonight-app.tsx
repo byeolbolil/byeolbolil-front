@@ -14,6 +14,8 @@ import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
 import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
+import { claimFirstGuide } from "@/lib/tonight/first-visit"
+import { rankOf } from "@/lib/tonight/rank-hint"
 import { useAreaName } from "@/lib/tonight/use-area-name"
 import { useSkyAt } from "@/lib/tonight/use-sky-at"
 import { roadviewUrl, routeUrl, type DarkerPlace } from "@/lib/tonight/darker"
@@ -48,6 +50,7 @@ import { MySection } from "./my-section"
 import { NightPicker } from "./night-picker"
 import { OriginSheet } from "./origin-sheet"
 import { NightError, NightSkeleton } from "./night-status"
+import { FirstGuideSheet } from "./first-guide-sheet"
 import { GuideSheet } from "./guide-sheet"
 import { LoginSheet } from "./login-sheet"
 import { MoonSheet } from "./moon-sheet"
@@ -79,7 +82,7 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "darker" | "closure"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "darker" | "firstGuide" | "closure"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -291,9 +294,14 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     // 돌아온 뒤 한 번만 하면 된다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  /** 소셜 가입에서 막 돌아왔는지. 첫 닉네임 시트가 뜰 것이라 첫 방문 안내를 겹쳐 띄우지 않는다 */
+  const welcomed = useRef(false)
   useEffect(() => {
     try {
-      if (window.sessionStorage.getItem(WELCOME_KEY) === "1") setWelcome(true)
+      if (window.sessionStorage.getItem(WELCOME_KEY) === "1") {
+        setWelcome(true)
+        welcomed.current = true
+      }
       window.sessionStorage.removeItem(WELCOME_KEY)
     } catch {
       // 저장소를 쓸 수 없으면 계정 메뉴에서 바꾸면 된다
@@ -483,6 +491,22 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     setDetailSnapshot(saved.snapshot)
     setMapFocus({ lat: saved.snapshot.latitude, lon: saved.snapshot.longitude, at: Date.now() })
     layers.restore("detail")
+    // 들어올 때 한 번만 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // 사이트에 들어오면 "처음 별 보러 간다면" 안내를 띄운다. 다시 보지 않기를 골랐거나 이번 방문에 이미 띄웠으면 띄우지 않는다.
+  // 위에서 장소 화면을 되살린 뒤에 열어야 기록 칸이 그 위에 쌓인다.
+  // 소셜 로그인에서 돌아왔을 때는 이어서 할 일이나 닉네임 시트가 먼저다. 떠나기 전에 이미 본 방문이기도 하다
+  useEffect(() => {
+    if (resumedFromLogin.current || welcomed.current) return
+    const storeOf = (name: "localStorage" | "sessionStorage"): Storage | null => {
+      try {
+        return window[name]
+      } catch {
+        return null
+      }
+    }
+    if (claimFirstGuide(storeOf("localStorage"), storeOf("sessionStorage"))) showSheet("firstGuide")
     // 들어올 때 한 번만 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1052,6 +1076,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const openOrigin = useCallback(() => showSheet("origin"), [showSheet])
   const openSources = useCallback(() => showSheet("sources"), [showSheet])
   const openGuide = useCallback(() => showSheet("guide"), [showSheet])
+  const openFirstGuide = useCallback(() => showSheet("firstGuide"), [showSheet])
   // 월령 달력을 열 때 먼저 고를 밤. 목록 화면의 현상 안내에서 예보가 닿지 않는 밤을 누르면 그 날짜로 연다
   const [moonDate, setMoonDate] = useState<string | null>(null)
   const openMoon = useCallback(() => {
@@ -1353,6 +1378,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             dates={dates}
             criteria={query}
             save={heroExtras(shownPlace).save}
+            rank={rankOf(data, shownPlace)}
             onOpenMoon={openMoon}
             onOpenGuide={openGuide}
             onDateChange={(date) => {
@@ -1554,6 +1580,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           onAlertLevel={(level) => void alerts.changeLevel(level)}
           onOpenOrigin={openOrigin}
           onOpenSources={openSources}
+          onOpenFirstGuide={openFirstGuide}
           onClose={closeSheet}
         />
       ) : null}
@@ -1568,6 +1595,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       ) : null}
       {sheet === "sources" ? <SourcesSheet onClose={closeSheet} /> : null}
       {sheet === "guide" ? <GuideSheet onClose={closeSheet} /> : null}
+      {sheet === "firstGuide" ? (
+        <FirstGuideSheet redScreen={settings.redScreen} onRedScreen={(on) => settingsState.update({ redScreen: on })} onClose={closeSheet} />
+      ) : null}
       {sheet === "moon" ? (
         <MoonSheet
           position={moonBasis.position}
