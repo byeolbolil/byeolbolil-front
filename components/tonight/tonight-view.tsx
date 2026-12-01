@@ -45,6 +45,7 @@ interface NightCardProps {
   extras?: (place: NightPlace) => CardExtras
   /** 월령 달력과 촬영 안내. 장소 화면이 없는 밤에도 열 수 있어야 해서 여기에도 둔다 */
   onOpenMoon?: () => void
+  onOpenWhy?: (place: NightPlace) => void
   onOpenGuide?: () => void
 }
 
@@ -62,6 +63,7 @@ export function NightCard({
   onSelectDate,
   extras,
   onOpenMoon,
+  onOpenWhy,
   onOpenGuide,
 }: NightCardProps) {
   const view = buildNightView(night)
@@ -94,6 +96,7 @@ export function NightCard({
           save={cardExtras.save}
           nightLabel={name}
           onOpenMoon={onOpenMoon}
+          onOpenWhy={onOpenWhy}
           onOpenGuide={onOpenGuide}
         />
       ) : onOpenMoon || onOpenGuide ? (

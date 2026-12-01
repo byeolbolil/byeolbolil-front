@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import type { NightApiError } from "@/lib/tonight/api"
+import { NEAR_RIDGE, drawPerson, drawRidges, fillSky, readColors, ridgeY, setColor, type SkyColors } from "./sky-figures"
 
 /** 일주운동 그림의 별 하나. 회전 중심에서 떨어진 정도(0~1), 처음 각도(라디안), 밝기(0~1), 색. 금색은 너무 화려해서 쓰지 않는다 */
 interface TrailStar {
@@ -33,104 +34,10 @@ const GROW_SECONDS = 7.2
 /** 하늘이 도는 빠르기(라디안/초). 실제 하늘(시간당 15도)보다 훨씬 빠르게 해서 기다리는 몇 초 안에 움직임이 보인다 */
 const SPIN = 0.02
 
-/** 그림에 쓰는 토큰 색. 빨간 화면 모드에서도 토큰을 따라 바뀐다 */
-interface SkyColors {
-  top: string
-  ground: string
-  far: string
-  near: string
-  ink: string
-  ink2: string
-}
-
-/** 토큰을 읽는다. 값이 없으면 기본 테마의 색을 쓴다 */
-function readColors(element: Element): SkyColors {
-  const style = getComputedStyle(element)
-  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
-  return {
-    top: read("--night-3", "#1d2440"),
-    ground: read("--night-0", "#070a18"),
-    far: read("--night-1", "#0c1124"),
-    near: read("--shade", "#04060f"),
-    ink: read("--ink", "#f5f3ec"),
-    ink2: read("--ink-2", "#c3c8d8"),
-  }
-}
-
-/** 캔버스가 모르는 색 표기(오래된 브라우저의 oklch)는 대입이 무시되므로, 먼저 기본 색을 넣어 둔다 */
-function setColor(ctx: CanvasRenderingContext2D, key: "fillStyle" | "strokeStyle", color: string, fallback: string) {
-  ctx[key] = fallback
-  ctx[key] = color
-}
-
-/** 능선의 높이. 긴 물결과 짧은 물결을 겹쳐 산처럼 보이게 한다 */
-function ridgeY(x: number, width: number, height: number, base: number, phase: number, phase2: number, amplitude: number) {
-  return (
-    height * base -
-    Math.sin((x / width) * 3.1 + phase) * height * amplitude -
-    Math.sin((x / width) * 8.7 + phase2) * height * amplitude * 0.35
-  )
-}
-
-function fillRidge(ctx: CanvasRenderingContext2D, width: number, height: number, base: number, phase: number, phase2: number, amplitude: number) {
-  ctx.beginPath()
-  ctx.moveTo(0, height)
-  for (let x = 0; x <= width + 8; x += 8) ctx.lineTo(x, ridgeY(x, width, height, base, phase, phase2, amplitude))
-  ctx.lineTo(width, height)
-  ctx.fill()
-}
-
-/** 능선 위에 삼각대를 세우고 옆에 선 사람. 카메라는 (aimX, aimY)를 향한다 */
-function drawPhotographer(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, aimX: number, aimY: number) {
-  const tripodX = x + s * 0.62
-  const tripodTop = y - s * 0.62
-  ctx.lineCap = "round"
-  ctx.lineWidth = s * 0.09
-  for (const spread of [-0.2, 0.02, 0.22]) {
-    ctx.beginPath()
-    ctx.moveTo(tripodX, tripodTop)
-    ctx.lineTo(tripodX + spread * s, y + 1)
-    ctx.stroke()
-  }
-  ctx.save()
-  ctx.translate(tripodX, tripodTop)
-  ctx.rotate(Math.atan2(aimY - tripodTop, aimX - tripodX))
-  ctx.fillRect(-s * 0.08, -s * 0.09, s * 0.3, s * 0.18)
-  ctx.restore()
-  ctx.beginPath()
-  ctx.arc(x, y - s * 0.9, s * 0.12, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.beginPath()
-  ctx.roundRect(x - s * 0.13, y - s * 0.76, s * 0.26, s * 0.46, s * 0.08)
-  ctx.fill()
-  ctx.lineWidth = s * 0.1
-  ctx.beginPath()
-  ctx.moveTo(x - s * 0.06, y - s * 0.34)
-  ctx.lineTo(x - s * 0.1, y + 1)
-  ctx.moveTo(x + s * 0.06, y - s * 0.34)
-  ctx.lineTo(x + s * 0.1, y + 1)
-  ctx.moveTo(x + s * 0.1, y - s * 0.66)
-  ctx.lineTo(tripodX - s * 0.04, tripodTop + s * 0.02)
-  ctx.stroke()
-}
-
-function skyGradient(ctx: CanvasRenderingContext2D, width: number, height: number, top: string, ground: string) {
-  const gradient = ctx.createRadialGradient(width / 2, -height * 0.2, 0, width / 2, -height * 0.2, Math.max(width, height) * 1.1)
-  gradient.addColorStop(0, top)
-  gradient.addColorStop(0.75, ground)
-  return gradient
-}
-
 /** 기다린 지 seconds초 된 하늘을 그린다 */
 function drawTrails(ctx: CanvasRenderingContext2D, width: number, height: number, seconds: number, color: SkyColors) {
   ctx.globalAlpha = 1
-  try {
-    ctx.fillStyle = skyGradient(ctx, width, height, color.top, color.ground)
-  } catch {
-    // addColorStop은 모르는 색 표기에 예외를 던진다
-    ctx.fillStyle = skyGradient(ctx, width, height, "#1d2440", "#070a18")
-  }
-  ctx.fillRect(0, 0, width, height)
+  fillSky(ctx, width, height, color)
 
   // 회전 중심은 카드 위쪽 가운데. 궤적은 처음 GROW_SECONDS 동안 자란다
   const pivotX = width * 0.5
@@ -150,16 +57,12 @@ function drawTrails(ctx: CanvasRenderingContext2D, width: number, height: number
 
   // 먼 산, 가까운 산, 그 위에서 카메라를 세운 사람
   ctx.globalAlpha = 1
-  setColor(ctx, "fillStyle", color.far, "#0c1124")
-  fillRidge(ctx, width, height, 0.86, 2.1, 0.7, 0.045)
-  setColor(ctx, "fillStyle", color.near, "#04060f")
-  setColor(ctx, "strokeStyle", color.near, "#04060f")
-  fillRidge(ctx, width, height, 0.93, 4.6, 2.3, 0.03)
+  drawRidges(ctx, width, height, color)
   // 가운데 문구(폭 약 300px)에 닿지 않게 오른쪽으로 비켜 선다
   const figure = Math.max(22, height * 0.095)
   const standX = Math.min(Math.max(width * 0.8, width / 2 + 150), width - figure * 0.95)
-  const standY = ridgeY(standX, width, height, 0.93, 4.6, 2.3, 0.03) + 2
-  drawPhotographer(ctx, standX, standY, figure, pivotX, pivotY)
+  const standY = ridgeY(standX, width, height, NEAR_RIDGE) + 2
+  drawPerson(ctx, "stand", standX, standY, figure, pivotX, pivotY, color)
 }
 
 /**

@@ -1245,6 +1245,45 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 추천 시간 옆의 물음표로 도움말을 연다. 열자마자 하룻밤을 훑기 시작해 단계마다 줄이 켜지고, 단계 번호로 건너뛰면
+   * 마지막 단계에서 추천 시간을 말하고 금색 구간이 찬다. 시트는 뒤로 가기로 닫히고 장소 카드는 그대로 남는다.
+   */
+  async whyWindow(browser, kind) {
+    const { context, page, errors } = await open(browser, kind)
+    const hero = await heroName(page)
+    const bigtime = (await page.locator(".bb .tonight .bigtime").first().innerText()).replace(/\?/g, "").trim()
+    await page.getByRole("button", { name: "왜 이 시간인지 보기" }).first().click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.waitFor({ timeout: 5_000 })
+    const title = await sheet.locator(".sheet-head h2").innerText()
+    check(title.startsWith("왜 ") && title.includes(bigtime), `시트 제목이 카드의 추천 시간을 묻는다 (${title} / ${bigtime})`)
+    const steps = await sheet.locator(".ww-steps button").count()
+    check(steps >= 3 && steps <= 4, `단계는 어둠, 구름, (달), 추천이다 (${steps}개)`)
+    check((await sheet.locator(".ww-row[data-off]").count()) === steps - 1, "처음에는 첫 줄만 켜져 있다")
+    const first = await sheet.locator(".ww-say").innerText()
+    check(/어두워(져)?요/.test(first), `첫 단계는 언제 어두워지는지 말한다 (${first.split("\n")[0]})`)
+    const width = await sheet.locator(".ww-sky canvas").evaluate((canvas) => canvas.width)
+    check(width > 0, "하늘 그림을 그린다")
+
+    await sheet.locator(".ww-steps button").nth(steps - 1).click()
+    await settle(page, 2_600)
+    const last = await sheet.locator(".ww-say").innerText()
+    check(last.includes("추천 시간이에요"), `마지막 단계는 추천 시간을 말한다 (${last.split("\n")[0]})`)
+    check((await sheet.locator(".ww-row[data-off]").count()) === 0, "마지막 단계에서는 모든 줄이 켜져 있다")
+    const fill = await sheet.locator(".ww-fill").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--fill")))
+    check(fill > 0, `추천 구간이 금색으로 차오른다 (${fill.toFixed(2)})`)
+    const current = await sheet.locator('.ww-steps button[aria-current="step"]').innerText()
+    check(current.trim() === String(steps), "누른 단계 번호가 지금 단계로 표시된다")
+
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0, "뒤로 가기로 시트가 닫힌다")
+    check((await heroName(page)) === hero, "시트를 닫아도 보던 장소 카드가 그대로다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 가볼 만한 곳이 없는 밤(장소 화면이 없다)에도 월령 달력과 촬영 안내를 열 수 있다 */
   async emptyNight(browser, kind) {
     const setup = (context) =>

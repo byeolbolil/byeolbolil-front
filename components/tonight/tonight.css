@@ -6021,3 +6021,174 @@ button.review-author {
   width: 16px;
   height: 16px;
 }
+
+/* 추천 시간 도움말 시트. 하룻밤을 훑는 하늘 그림과 그 아래 어둠·구름·달·추천 줄 */
+.bb .time-row .why-open {
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  border: 0;
+  background: none;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--ink-3);
+  vertical-align: middle;
+}
+.bb .time-row .why-open span {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-full);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px var(--hair) inset;
+  background: var(--night-2);
+  font-size: var(--t-13);
+  font-weight: 700;
+}
+.bb .ww {
+  display: grid;
+  gap: 12px;
+}
+.bb .ww-sky {
+  position: relative;
+  aspect-ratio: 16 / 7;
+  border-radius: var(--r-12);
+  overflow: hidden;
+  background: var(--night-0);
+}
+.bb .ww-sky canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bb .ww-clock {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-8);
+  background: color-mix(in oklch, var(--night-0) 60%, transparent);
+  color: var(--ink-2);
+  font-size: var(--t-13);
+}
+.bb .ww-say {
+  margin: 0;
+  min-height: 3.4em;
+  font-size: var(--t-15);
+  color: var(--ink);
+  line-height: 1.5;
+}
+.bb .ww-say small {
+  display: block;
+  font-size: var(--t-13);
+  color: var(--ink-3);
+}
+.bb .ww-rows {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  --label: 48px;
+}
+.bb .ww-row {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  align-items: center;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+  transition: opacity 0.2s;
+}
+.bb .ww-row[data-off] {
+  opacity: 0.22;
+}
+.bb .ww-track {
+  position: relative;
+  height: 14px;
+  border-radius: var(--r-4);
+  background: var(--night-2);
+  overflow: hidden;
+}
+.bb .ww-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.bb .ww-row.dark i.on {
+  background: var(--night-3);
+}
+.bb .ww-row.dark i.dim {
+  background: repeating-linear-gradient(135deg, var(--night-3) 0 4px, var(--night-2) 4px 8px);
+}
+.bb .ww-row.moon i.on {
+  background: color-mix(in oklch, var(--ink-2) 55%, var(--night-2));
+}
+.bb .ww-row.best span {
+  color: var(--star);
+}
+.bb .ww-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-4);
+  background: var(--star);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+}
+.bb .ww-cursor {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  border-radius: var(--r-4);
+  background: var(--ink);
+  left: calc(var(--label) + (100% - var(--label)) * var(--at, 0) - 1px);
+  pointer-events: none;
+}
+.bb .ww-axis {
+  position: relative;
+  height: 16px;
+  margin-left: 48px;
+  font-size: var(--t-12);
+  color: var(--ink-3);
+}
+.bb .ww-axis b {
+  position: absolute;
+  transform: translateX(-50%);
+  font-weight: 400;
+}
+.bb .ww-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.bb .ww-steps {
+  display: flex;
+  gap: 4px;
+}
+.bb .ww-steps button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-13);
+  color: var(--ink-3);
+  display: grid;
+  place-items: center;
+}
+.bb .ww-steps span {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-full);
+  display: grid;
+  place-items: center;
+  background: var(--night-2);
+  box-shadow: 0 0 0 1px var(--hair) inset;
+}
+.bb .ww-steps button[aria-current="step"] span {
+  background: var(--ink);
+  color: var(--night-0);
+}
