@@ -18,7 +18,7 @@ import { claimFirstGuide } from "@/lib/tonight/first-visit"
 import { rankOf } from "@/lib/tonight/rank-hint"
 import { useAreaName } from "@/lib/tonight/use-area-name"
 import { useSkyAt } from "@/lib/tonight/use-sky-at"
-import { roadviewUrl, routeUrl } from "@/lib/tonight/darker"
+import { DEFAULT_DARKER_RADIUS, roadviewUrl, routeUrl } from "@/lib/tonight/darker"
 import { useDarker } from "@/lib/tonight/use-darker"
 import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
@@ -224,7 +224,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
    */
   const [finder, setFinder] = useState<Finder | null>(null)
   const [darkerRetry, setDarkerRetry] = useState(0)
-  const darker = useDarker(finder?.origin ?? null, darkerRetry)
+  /** 찾는 범위(km). 모드를 다시 켜도 마지막에 고른 범위로 찾는다 */
+  const [darkerRadius, setDarkerRadius] = useState(DEFAULT_DARKER_RADIUS)
+  const darker = useDarker(finder?.origin ?? null, darkerRadius, darkerRetry)
   /** 내 장소가 바뀐 횟수. 목록의 내 장소 묶음이 이번 주를 다시 받는다 */
   const [myRevision, setMyRevision] = useState(0)
   /** 저장하거나 빼는 중인 장소의 키. 추천을 다시 받을 때까지 버튼을 잠근다 */
@@ -819,6 +821,11 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     layers.close("finder")
     endFinder()
   }
+  /** 범위를 바꾼다. 찾은 곳이 바뀌므로 고른 줄을 접는다 */
+  const changeDarkerRadius = (radiusKm: number) => {
+    setDarkerRadius(radiusKm)
+    setPick(null)
+  }
   /** 찾은 곳을 고른다. 고른 곳은 지도에서 고른 자리와 같이 다뤄서, 이번 주 보기와 북마크가 그 자리로 열린다 */
   const selectDarker = (index: number) => {
     const place = darker?.status === "ready" ? darker.places[index] : null
@@ -1243,6 +1250,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       <DarkerPanel
         state={darker}
         originName={finder.name}
+        radiusKm={darkerRadius}
+        onRadius={changeDarkerRadius}
         selected={finderMap?.selected ?? null}
         onSelect={selectDarker}
         onRetry={() => setDarkerRetry((value) => value + 1)}

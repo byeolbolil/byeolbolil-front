@@ -4673,6 +4673,7 @@ const scenarios = {
    */
   async darkerPlaces(browser, kind) {
     const asked = []
+    const radii = []
     let failFirst = true
     const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
     const { context, page, errors } = await open(browser, kind, {
@@ -4682,7 +4683,9 @@ const scenarios = {
           const url = new URL(route.request().url())
           const lat = Number(url.searchParams.get("lat"))
           const lon = Number(url.searchParams.get("lon"))
+          const radiusKm = Number(url.searchParams.get("radiusKm"))
           asked.push(`${lat},${lon}`)
+          radii.push(radiusKm)
           if (failFirst) {
             failFirst = false
             return route.fulfill({ status: 503, contentType: "application/json", headers: cors, body: JSON.stringify({ success: false, status: 503, message: "scenarios" }) })
@@ -4691,7 +4694,9 @@ const scenarios = {
             { latitude: lat - 0.06, longitude: lon - 0.05, distanceKm: 8.1, travelMinutes: 11, withinKm: 10, skyBrightness: 0.6, skyClass: "DARK", skyRank: 1, parking: true, viewpoint: false, smallRoad: true },
             { latitude: lat - 0.15, longitude: lon - 0.12, distanceKm: 19.8, travelMinutes: 26, withinKm: 25, skyBrightness: 0.3, skyClass: "NATURAL", skyRank: 1, parking: false, viewpoint: false, smallRoad: true },
           ]
-          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: { latitude: lat, longitude: lon, skyBrightness: 0.82, skyClass: "DARK", places } }) })
+          // 범위를 넓히면 그 너머의 한 곳이 더 나온다
+          if (radiusKm > 100) places.push({ latitude: lat + 1.2, longitude: lon + 0.9, distanceKm: 152.4, travelMinutes: 198, withinKm: 200, skyBrightness: 0.1, skyClass: "NATURAL", skyRank: 1, parking: true, viewpoint: true, smallRoad: true })
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data: { latitude: lat, longitude: lon, radiusKm, skyBrightness: 0.82, skyClass: "DARK", places } }) })
         })
       },
     })
@@ -4720,6 +4725,7 @@ const scenarios = {
     await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
     await settle(page, 1500)
     check((await rows.count()) === 2, `다시 찾으면 찾은 곳이 줄마다 나온다 (${await rows.count()}줄)`)
+    check(radii.at(-1) === 100, `처음에는 100km 안에서 찾는다 (${radii.at(-1)})`)
     check((await pins()) === 0, `찾기 모드에서는 다른 장소의 표식이 보이지 않는다 (${await pins()}곳)`)
     check((await marks()) === 2 && (await page.locator(".bb .darker-origin:visible").count()) === 1, "지도에 기준 자리와 찾은 곳만 찍힌다")
     const firstText = (await rows.first().innerText().catch(() => "")).replace(/\s+/g, " ")
@@ -4753,6 +4759,16 @@ const scenarios = {
     await settle(page, 600)
     check((await sheetCount(page)) === 0 && (await finder.isVisible()), "뒤로 가면 시트만 닫히고 찾기 모드는 남는다")
 
+    // 범위를 넓히면 그 범위로 다시 찾고, 고른 줄은 접힌다
+    const radius = (km) => finder.getByRole("group", { name: "찾는 범위" }).getByRole("button", { name: `${km}km` })
+    await radius(200).click()
+    await rows.nth(2).waitFor({ timeout: 5_000 }).catch(() => {})
+    await settle(page, 1500)
+    check(radii.at(-1) === 200 && (await radius(200).getAttribute("aria-pressed")) === "true", `200km를 고르면 200km 안에서 다시 찾는다 (${radii.at(-1)})`)
+    check((await rows.count()) === 3 && (await marks()) === 3, `넓힌 범위의 찾은 곳이 목록과 지도에 함께 나온다 (${await rows.count()}줄, 표식 ${await marks()}개)`)
+    check((await onMark()) === "", `범위를 바꾸면 고른 줄이 접힌다 (${await onMark()})`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/darker-radius-${kind}.png` })
+
     // 한 번 더 뒤로 가면 모드를 나가 켜기 전의 카드로 돌아온다
     await page.goBack()
     await settle(page, 800)
@@ -4783,7 +4799,8 @@ const scenarios = {
     await rows.first().waitFor({ timeout: 5_000 }).catch(() => {})
     const basis = await finder.locator(".sb").innerText({ timeout: 2_000 }).catch(() => "")
     check(spotName !== "" && basis.includes(spotName), `명소의 카드에서 켜면 그 명소가 기준이다 (${spotName} / ${basis})`)
-    check((await pins()) === 0 && (await marks()) === 2, "명소에서 켜도 찾은 곳만 보인다")
+    check((await pins()) === 0 && (await marks()) === 3, `명소에서 켜도 찾은 곳만 보인다 (표식 ${await marks()}개)`)
+    check(radii.at(-1) === 200, `다시 켜면 마지막에 고른 범위로 찾는다 (${radii.at(-1)})`)
     await finder.getByRole("button", { name: "더 어두운 곳 찾기 닫기" }).click()
     await settle(page, 800)
     const backName = await peek.locator(".nm").innerText({ timeout: 2_000 }).catch(() => "")
