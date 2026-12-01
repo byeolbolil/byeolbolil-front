@@ -18,7 +18,7 @@ import { claimFirstGuide } from "@/lib/tonight/first-visit"
 import { rankOf } from "@/lib/tonight/rank-hint"
 import { useAreaName } from "@/lib/tonight/use-area-name"
 import { useSkyAt } from "@/lib/tonight/use-sky-at"
-import { roadviewUrl, routeUrl, type DarkerPlace } from "@/lib/tonight/darker"
+import { roadviewUrl, routeUrl } from "@/lib/tonight/darker"
 import { useDarker } from "@/lib/tonight/use-darker"
 import { useUpcomingEvents } from "@/lib/tonight/use-sky-events"
 import { useGeoPosition } from "@/lib/tonight/use-geo-position"
@@ -58,8 +58,8 @@ import { NicknameSheet } from "./nickname-sheet"
 import { PasswordSheet } from "./password-sheet"
 import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
+import { DarkerPanel } from "./darker-panel"
 import { ClosureSheet, type ClosureTarget } from "./closure-sheet"
-import { DarkerSheet } from "./darker-sheet"
 import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
@@ -82,7 +82,7 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "darker" | "firstGuide" | "closure"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "firstGuide" | "closure"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -101,6 +101,13 @@ const RESUME_KEY = "bb.resumeAfterLogin"
 /** 소셜로 방금 가입하고 돌아왔다는 표시. 콜백 페이지(app/oauth/callback)가 남기고, 첫 화면이 한 번 읽고 지운다 */
 const WELCOME_KEY = "bb.welcome"
 const WITHDRAWN_TOAST = { title: "탈퇴했어요", description: "계정과 북마크를 지웠어요." }
+/** 더 어두운 곳 찾기 모드의 기준 자리와, 모드를 켜기 전에 보던 것 */
+interface Finder {
+  origin: Coordinates
+  /** 기준 자리의 이름. 명소 이름이거나 "OO 근처"다 */
+  name: string
+  from: { kind: "pick"; pick: PickedPlace } | { kind: "spot"; key: string }
+}
 interface Resume {
   tab: Tab
   date: string | null
@@ -211,10 +218,13 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const [detailSnapshot, setDetailSnapshot] = useState<NightPlace | null>(null)
   /** 넓은 화면의 지도를 옮겨 보여 줄 곳. 목록에서 장소를 누르면 그쪽으로 간다 */
   const [mapFocus, setMapFocus] = useState<(Coordinates & { at: number }) | null>(null)
-  /** 더 어두운 곳을 찾을 때의 기준 자리. 찾은 곳을 골라 지도의 자리가 바뀌어도 목록과 표식은 이 자리의 것으로 남는다 */
-  const [darkerOrigin, setDarkerOrigin] = useState<Coordinates | null>(null)
+  /**
+   * 지도의 더 어두운 곳 찾기 모드. 켜져 있으면 지도가 장소 표식을 숨기고 기준 자리와 찾은 곳만 보여 준다.
+   * 나갈 때 보던 명소나 자리로 돌아가려고 어디서 켰는지를 함께 들고 있는다
+   */
+  const [finder, setFinder] = useState<Finder | null>(null)
   const [darkerRetry, setDarkerRetry] = useState(0)
-  const darker = useDarker(darkerOrigin, darkerRetry)
+  const darker = useDarker(finder?.origin ?? null, darkerRetry)
   /** 내 장소가 바뀐 횟수. 목록의 내 장소 묶음이 이번 주를 다시 받는다 */
   const [myRevision, setMyRevision] = useState(0)
   /** 저장하거나 빼는 중인 장소의 키. 추천을 다시 받을 때까지 버튼을 잠근다 */
@@ -441,6 +451,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     if (layer === "sheet") setSheet(null)
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsTarget(null)
+    else if (layer === "finder") endFinder()
     else if (layer === "feed") {
       feedOpen.current = false
       setChosenTab(feedFrom.current)
@@ -769,25 +780,49 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     setPick(null)
   }
   const pickOnMap = (place: PickedPlace) => {
+    if (finder) {
+      // 찾기 모드에서는 지도의 빈 곳을 눌러도 자리를 바꾸지 않는다. 검색으로 다른 곳을 고르면 모드를 나간다
+      if (place.source === "map") return
+      layers.close("finder")
+      setFinder(null)
+    }
     setPick(place)
     setPeekKey(null)
     setReportMark(null)
-    setDarkerOrigin(null)
   }
-  /** 고른 자리보다 어두운 가까운 곳을 찾아 목록으로 연다 */
-  const findDarker = () => {
-    if (!pick) return
-    setDarkerOrigin({ lat: pick.lat, lon: pick.lon })
-    showSheet("darker")
-  }
-  /** 찾은 곳을 지도에서 고른다. 지도가 그 자리로 가고, 그 자리의 카드가 뜬다. 다른 찾은 곳의 표식은 그대로 둔다 */
-  const pickDarker = (place: DarkerPlace) => {
-    const position = { lat: place.lat, lon: place.lon }
-    closeSheet()
-    setPick({ source: "map", ...position })
+  /** 더 어두운 곳 찾기 모드를 켠다. 브라우저 기록을 한 칸 쌓아서 뒤로 가기로 나갈 수 있다 */
+  const startFinder = (next: Finder) => {
+    setFinder(next)
+    setPick(null)
     setPeekKey(null)
     setReportMark(null)
-    setReportFocus({ ...position, at: Date.now(), zoom: 12 })
+    layers.open("finder")
+  }
+  const findDarkerFromPick = () => {
+    if (pick) startFinder({ origin: { lat: pick.lat, lon: pick.lon }, name: pickName, from: { kind: "pick", pick } })
+  }
+  const findDarkerFromSpot = (place: NightPlace) =>
+    startFinder({ origin: { lat: place.latitude, lon: place.longitude }, name: place.name, from: { kind: "spot", key: placeKey(place) } })
+  /** 모드를 나가며 켜기 전에 보던 명소나 자리를 다시 띄운다 */
+  const endFinder = () => {
+    if (!finder) return
+    setFinder(null)
+    if (finder.from.kind === "pick") {
+      setPick(finder.from.pick)
+      setPeekKey(null)
+    } else {
+      setPick(null)
+      setPeekKey(finder.from.key)
+    }
+  }
+  const leaveFinder = () => {
+    layers.close("finder")
+    endFinder()
+  }
+  /** 찾은 곳을 고른다. 고른 곳은 지도에서 고른 자리와 같이 다뤄서, 이번 주 보기와 북마크가 그 자리로 열린다 */
+  const selectDarker = (index: number) => {
+    const place = darker?.status === "ready" ? darker.places[index] : null
+    if (place) setPick({ source: "map", lat: place.lat, lon: place.lon })
   }
   /** 고른 위치를 출발 위치로 삼는다. 이동 시간을 여기서부터 다시 잰다 */
   const startFromPick = () => {
@@ -1167,7 +1202,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           <CalendarIcon />
           이곳의 이번 주 보기
         </button>
-        <button type="button" className="btn wide pick-darker" onClick={findDarker}>
+        <button type="button" className="btn wide pick-darker" onClick={findDarkerFromPick}>
           <FlaskIcon />
           더 어두운 곳 찾기
         </button>
@@ -1199,8 +1234,42 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
       </button>
     </div>
   ) : null
-  /** 지도에 찍는 찾은 곳. 고른 자리를 지우면 함께 사라진다 */
-  const darkerMarks = pick && darker?.status === "ready" ? darker.places : null
+  /** 찾기 모드에서 지도에 그릴 것. 찾는 중이거나 찾지 못했으면 기준 자리만 그린다 */
+  const darkerPlaces = darker?.status === "ready" ? darker.places : []
+  const darkerSelected = pick ? darkerPlaces.findIndex((place) => place.lat === pick.lat && place.lon === pick.lon) : -1
+  const finderMap = finder ? { origin: finder.origin, places: darkerPlaces, selected: darkerSelected >= 0 ? darkerSelected : null } : null
+  const finderCard =
+    finder && darker ? (
+      <DarkerPanel
+        state={darker}
+        originName={finder.name}
+        selected={finderMap?.selected ?? null}
+        onSelect={selectDarker}
+        onRetry={() => setDarkerRetry((value) => value + 1)}
+        onClose={leaveFinder}
+        actions={
+          <>
+            <button type="button" className="darker-act" onClick={() => showSheet("week")}>
+              이번 주 보기
+            </button>
+            {isAuthenticated && pickSaved ? (
+              <span className="darker-saved">
+                <BookmarkIcon filled />
+                북마크됨
+              </span>
+            ) : isAuthenticated ? (
+              <button type="button" className="darker-act" onClick={() => showSheet("save")}>
+                북마크
+              </button>
+            ) : (
+              <button type="button" className="darker-act" onClick={() => askLogin({ kind: "savePick" })}>
+                로그인하고 북마크
+              </button>
+            )}
+          </>
+        }
+      />
+    ) : null
 
   /** 장소 화면에 띄우는 곳. 고른 곳이 없으면 그 밤의 1위다 */
   const shownPlace = detailPlace ?? topPlace
@@ -1290,11 +1359,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         onOpenReports={openReviews}
         reportRevision={reportRevision}
         mark={reportMark}
-        darker={darkerMarks}
+        darker={finderMap}
+        onSelectDarker={selectDarker}
         closed={data?.closedPlaces ?? null}
         onSelectClosed={openClosure}
       >
-        {pickCard}
+        {finder ? finderCard : pickCard}
         {peekPlace ? (
           <div className="peek">
             <div className="nm">
@@ -1311,6 +1381,10 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               자세히
             </button>
             <PickSky state={peekSky} />
+            <button type="button" className="btn wide pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
+              <FlaskIcon />
+              더 어두운 곳 찾기
+            </button>
           </div>
         ) : null}
       </MapPanel>
@@ -1535,17 +1609,24 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               onOpenReports={openReviews}
               reportRevision={reportRevision}
               mark={reportMark}
-              darker={darkerMarks}
+              darker={finderMap}
+              onSelectDarker={selectDarker}
               closed={data?.closedPlaces ?? null}
               onSelectClosed={openClosure}
             >
-              {pickCard}
+              {finder ? finderCard : pickCard}
               {/* 그 밤의 예보는 오른쪽 장소 화면에 있으므로, 지도 위에는 이름과 하늘 밝기만 둔다 */}
               {peekPlace && !pick ? (
                 <div className="peek pickcard">
                   <div className="nm">{peekPlace.name}</div>
                   {peekPlace.viewpoint ? <div className="sb">{peekPlace.viewpoint}</div> : null}
                   <PickSky state={peekSky} />
+                  <div className="pick-actions">
+                    <button type="button" className="btn wide pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
+                      <FlaskIcon />
+                      더 어두운 곳 찾기
+                    </button>
+                  </div>
                   <button type="button" className="x-btn" aria-label="닫기" onClick={() => setPeekKey(null)}>
                     <CloseIcon />
                   </button>
@@ -1622,9 +1703,6 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         </Sheet>
       ) : null}
       {sheet === "closure" && closure ? <ClosureSheet target={closure} onClose={closeSheet} /> : null}
-      {sheet === "darker" && darker ? (
-        <DarkerSheet state={darker} onPick={pickDarker} onRetry={() => setDarkerRetry((value) => value + 1)} onClose={closeSheet} />
-      ) : null}
       {sheet === "login" ? (
         <LoginSheet
           reason={
