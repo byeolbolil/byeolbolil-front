@@ -1108,9 +1108,9 @@ const scenarios = {
     await settle(page, 2500)
     const third = await nightAt(page, ".bb main .nights", 2)
     check((await mapNight(page)) === third, `지도 탭에서 "${third}"를 고르면 구름도 그 밤이다: ${await mapNight(page)}`)
-    await page.getByRole("tab", { name: "목록" }).click()
+    await page.getByRole("tab", { name: "추천" }).click()
     await settle(page, 2000)
-    check((await pressedNight(page, LIST)) === third, `목록 탭의 후보도 "${third}"이다`)
+    check((await pressedNight(page, LIST)) === third, `추천 탭의 후보도 "${third}"이다`)
     check((await pressedNight(page, PLACE)) === third, `장소 화면도 "${third}"이다`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
@@ -1162,7 +1162,7 @@ const scenarios = {
     await page.waitForSelector(".bb .pin", { timeout: 60_000 })
     await cloudLayer(page)
     check((await mapNight(page)) === third, `지도 탭의 구름도 "${third}"이다: ${await mapNight(page)}`)
-    await page.getByRole("tab", { name: "목록" }).click()
+    await page.getByRole("tab", { name: "추천" }).click()
     await settle(page, 1500)
 
     const all = strip.locator("button.cand-all")
@@ -3766,7 +3766,7 @@ const scenarios = {
       await sheet.getByRole("button", { name: "북마크", exact: true }).click()
     }
     const toList = async (page) => {
-      if (kind === "mobile") await page.getByRole("tab", { name: "목록" }).click()
+      if (kind === "mobile") await page.getByRole("tab", { name: "추천" }).click()
     }
     const toMap = async (page) => {
       if (kind === "mobile" && !(await page.getByRole("combobox", { name: "지도에서 장소 검색" }).isVisible().catch(() => false))) {
@@ -3937,7 +3937,7 @@ const scenarios = {
 
   /**
    * 머리의 로고. 장소 화면에서 누르면 장소 화면이 닫히고 목록의 맨 위로 간다. 쌓아 둔 기록도 되돌려서 그 뒤의 뒤로 가기는
-   * 닫은 층을 다시 열지 않고 사이트를 떠난다. 좁은 화면의 지도 탭에서 누르면 목록 탭으로 간다.
+   * 닫은 층을 다시 열지 않고 사이트를 떠난다. 좁은 화면의 지도 탭에서 누르면 추천 탭으로 간다.
    */
   async logoHome(browser, kind) {
     const { context, page, errors } = await open(browser, kind)
@@ -3985,7 +3985,7 @@ const scenarios = {
       await settle(page, 800)
       await page.getByRole("link", { name: "처음으로" }).click()
       await settle(page)
-      check((await page.getByRole("tab", { name: "목록" }).getAttribute("aria-selected")) === "true", "지도 탭에서 로고를 누르면 목록 탭으로 간다")
+      check((await page.getByRole("tab", { name: "추천" }).getAttribute("aria-selected")) === "true", "지도 탭에서 로고를 누르면 추천 탭으로 간다")
       check((await heroName(page)) === top && (await page.evaluate(() => window.scrollY)) === 0, "목록의 맨 위가 보인다")
     }
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)

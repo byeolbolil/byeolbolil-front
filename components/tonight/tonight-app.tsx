@@ -1145,7 +1145,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }
   /**
    * 머리의 로고. 열린 층(장소 화면, 후기 화면, 프로필, 시트, 패널)을 모두 닫고 목록의 맨 위로 간다. 좁은 화면의 지도 탭이면
-   * 목록 탭으로 간다. 쌓아 둔 기록 칸은 되돌려서, 그 뒤의 뒤로 가기가 닫은 층을 다시 열지 않고 사이트에 들어오기 전으로 간다.
+   * 추천 탭으로 간다. 쌓아 둔 기록 칸은 되돌려서, 그 뒤의 뒤로 가기가 닫은 층을 다시 열지 않고 사이트에 들어오기 전으로 간다.
    * 보던 밤은 그대로 둔다
    */
   const goHome = () => {
@@ -1697,11 +1697,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           <SettingsIcon />
         </button>
       </header>
-      {/* 좁은 화면에서 목록과 지도를 오간다. 넓은 화면에서는 지도가 늘 왼쪽에 있어 두지 않는다 */}
+      {/* 좁은 화면에서 추천(장소 화면과 후보 목록)과 지도, 후기를 오간다. 이름은 넓은 화면의 머리 탭과 맞춘다.
+          넓은 화면에서는 지도가 늘 왼쪽에 있어 두지 않는다 */}
       <nav className="nav only-m" role="tablist" aria-label="보기">
         <button type="button" role="tab" aria-selected={tab === "tonight"} onClick={() => selectTab("tonight")}>
           <TonightTabIcon />
-          목록
+          추천
         </button>
         <button type="button" role="tab" aria-selected={tab === "map"} onClick={() => selectTab("map")}>
           <MapTabIcon />

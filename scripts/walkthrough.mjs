@@ -331,7 +331,7 @@ async function walk(browser, kind) {
   }
 
   // 6. 설정
-  if (kind === "mobile") await page.getByRole("tab", { name: "목록" }).click()
+  if (kind === "mobile") await page.getByRole("tab", { name: "추천" }).click()
   await page.waitForSelector(".bb .tonight .sky-text h1")
   const countBefore = requests.length
   await page.getByRole("button", { name: "설정", exact: true }).click()
