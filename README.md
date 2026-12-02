@@ -221,8 +221,15 @@ scripts/
 - 카드 PNG는 150KB 안팎이다. 카카오톡의 미리보기 이미지 제한(5MB)과 거리가 멀다.
 - `opengraph-image` 파일 규칙을 쓰지 않은 것은 선택적 캐치올(`[[...date]]`) 안에 둘 수 없고, 날짜 있는 경로와 없는 경로를
   나눠 두면 개발 서버(Next 16.0.10, Turbopack)가 그 페이지를 닫을 때 메모리를 다 쓰고 죽었기 때문이다.
-- 카드 주소는 Next가 배포 주소를 앞에 붙인다(Vercel에서는 운영 또는 미리보기 주소). 서비스 워커는 페이지와 `/og` 그림을
+- 카드 주소는 `metadataBase`(운영 주소 `https://www.byeolbolil.com`)가 앞에 붙는다. 서비스 워커는 페이지와 `/og` 그림을
   캐시하지 않는다.
+
+### 기본 미리보기
+
+장소가 아닌 주소(첫 화면 등)는 `public/og-default.png`(1200×630, 밤하늘 위의 워드마크와 한 줄 문구)를 쓴다. `app/layout.tsx`가
+`metadataBase`, Open Graph, 트위터 카드(`summary_large_image`)를 정하고, 그림은 `node scripts/render-og.mjs`로 다시 만든다.
+카카오톡이 가운데를 잘라 쓰므로 글자는 가운데 630px 안에 있다. 문구 글꼴은 Noto Sans KR(SIL OFL 1.1)이고, 워드마크는 도형이라
+글꼴이 필요 없다.
 
 ## 설치형 웹 앱 (PWA)
 
