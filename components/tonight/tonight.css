@@ -6221,3 +6221,72 @@ button.review-author {
   background: var(--ink);
   color: var(--night-0);
 }
+
+/* 좁은 화면의 장소 화면 맨 위에 두는 그 밤 후보의 줄. 옆으로 넘겨 보고, 번호는 아래 목록의 번호와 같다 */
+.bb .cand-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  scroll-padding-inline: 16px;
+}
+.bb .cand-strip::-webkit-scrollbar {
+  display: none;
+}
+.bb .cand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-12);
+  background: var(--night-1);
+  box-shadow: 0 0 0 1px var(--hair) inset;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-15);
+  font-weight: 600;
+  scroll-snap-align: start;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.bb .cand-rank {
+  font-family: var(--font-num);
+  font-size: var(--t-13);
+  color: var(--ink-3);
+}
+.bb .cand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb .cand[aria-current="true"] {
+  box-shadow: 0 0 0 2px var(--star) inset;
+}
+.bb .cand[aria-current="true"] .cand-rank {
+  color: var(--star);
+  font-weight: 700;
+}
+.bb .cand-all,
+.bb .cand-follow {
+  color: var(--ink-2);
+  background: none;
+}
+@media (hover: hover) {
+  .bb .cand:hover {
+    background: var(--night-2);
+  }
+}
+/* 후보 줄이 들어간 만큼 좁은 화면의 하늘 사진을 낮춰서, 볼 시간이 첫 화면에 그대로 보이게 한다 */
+@media (max-width: 520px) {
+  .bb .place-view .sky {
+    aspect-ratio: 4 / 3;
+  }
+}

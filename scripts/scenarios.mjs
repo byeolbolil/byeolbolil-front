@@ -108,6 +108,18 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
 }
 
 const heroName = (page) => page.locator(".bb .tonight .sky-text h1").first().innerText()
+/** 장소 화면의 글. 좁은 화면 맨 위의 후보 줄(다른 곳의 이름이 다 들어 있다)은 뺀다 */
+const placeViewText = (page) =>
+  page.evaluate(() => {
+    const view = document.querySelector(".bb .place-view")
+    if (!view) return ""
+    const copy = view.cloneNode(true)
+    copy.querySelectorAll(".cand-strip").forEach((node) => node.remove())
+    document.body.append(copy)
+    const text = copy.innerText
+    copy.remove()
+    return text
+  })
 const sheetCount = (page) => page.locator(".bb .sheet").count()
 const settle = (page, ms = 1200) => page.waitForTimeout(ms)
 /** 장소 화면의 후기 카드를 눌러 후기 화면을 연다. 후기를 다 받을 때까지 기다린다 */
@@ -1100,6 +1112,67 @@ const scenarios = {
     await settle(page, 2000)
     check((await pressedNight(page, LIST)) === third, `목록 탭의 후보도 "${third}"이다`)
     check((await pressedNight(page, PLACE)) === third, `장소 화면도 "${third}"이다`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 좁은 화면의 첫 화면에서 다른 후보로 가는 길. 후보 목록은 장소 화면 아래 두 화면쯤에 있어서, 장소 화면 맨 위에
+   * 그 밤 후보를 한 줄로 둔다. 첫 화면에 보이는지, 누르면 목록의 줄을 누른 것과 같은지, 장소 화면에서 다른 밤을
+   * 고르면 그 밤의 후보로 가는 버튼으로 바뀌고 누르면 목록과 장소 화면과 지도가 같은 밤인지, "모두 보기"가 목록을
+   * 다 펼치는지 본다. 넓은 화면에는 목록이 옆 칸에 있어 이 줄을 두지 않는다
+   */
+  async candStrip(browser, kind) {
+    const { context, page, errors } = await open(browser, kind)
+    const strip = page.locator(".bb .place-view .cand-strip")
+    if (kind === "desktop") {
+      check((await strip.count()) === 0, "넓은 화면의 장소 화면에는 후보 줄이 없다")
+      await context.close()
+      return
+    }
+    const chips = strip.locator("button.cand:not(.cand-all):not(.cand-follow)")
+    const box = await strip.boundingBox()
+    const navTop = (await page.locator(".bb .nav").boundingBox()).y
+    check(box !== null && box.y + box.height <= navTop, "후보 줄이 첫 화면에 보인다")
+    const time = await page.locator(".bb .place-view .bigtime").first().boundingBox()
+    check(time !== null && time.y + time.height / 2 <= navTop, "후보 줄을 둬도 볼 시간이 첫 화면에 남는다")
+    const rows = await page.locator(".bb .side .row.ranked").count()
+    check((await chips.count()) >= 2, `후보 줄에 그 밤 후보가 여럿 있다: ${await chips.count()}`)
+    check((await chips.first().getAttribute("aria-current")) === "true", "후보 줄의 첫 칸(1위)이 지금 떠 있는 곳이다")
+
+    const second = (await chips.nth(1).locator(".cand-name").innerText()).trim()
+    await chips.nth(1).click()
+    await settle(page, 2000)
+    check((await heroName(page)) === second, `후보 줄의 2번을 누르면 장소 화면이 "${second}"이다: ${await heroName(page)}`)
+    check((await chips.nth(1).getAttribute("aria-current")) === "true", "누른 칸이 지금 떠 있는 곳으로 바뀐다")
+    const listCurrent = await page.locator('.bb .side .row.ranked[aria-current="true"] .row-name').first().innerText()
+    check(listCurrent.startsWith(second), `아래 목록에서도 같은 줄이 골라져 있다: ${listCurrent}`)
+
+    await page.locator(`${PLACE} button`).nth(2).click()
+    await settle(page, 2000)
+    const third = await nightAt(page, PLACE, 2)
+    const follow = strip.getByRole("button", { name: `${third} 후보 보기` })
+    check((await follow.count()) === 1 && (await chips.count()) === 0, `장소 화면에서 "${third}"을 고르면 후보 줄이 그 밤의 후보로 가는 버튼이 된다`)
+    await follow.click()
+    await settle(page, 2500)
+    check((await pressedNight(page, LIST)) === third, `버튼을 누르면 후보 목록이 "${third}"이다`)
+    check((await pressedNight(page, PLACE)) === third, `장소 화면도 "${third}"이다`)
+    check((await chips.count()) >= 1 && (await chips.first().getAttribute("aria-current")) === "true", "그 밤의 후보 줄이 다시 나오고 1위가 떠 있다")
+    await page.getByRole("tab", { name: "지도" }).click()
+    await page.waitForSelector(".bb .pin", { timeout: 60_000 })
+    await cloudLayer(page)
+    check((await mapNight(page)) === third, `지도 탭의 구름도 "${third}"이다: ${await mapNight(page)}`)
+    await page.getByRole("tab", { name: "목록" }).click()
+    await settle(page, 1500)
+
+    const all = strip.locator("button.cand-all")
+    const total = Number((await all.innerText()).match(/\d+/)?.[0])
+    await all.click()
+    await settle(page, 1500)
+    const shownRows = await page.locator(".bb .side .row.ranked").count()
+    check(shownRows === total && shownRows >= rows, `"${total}곳 모두 보기"를 누르면 목록이 다 펼쳐진다: ${shownRows}줄`)
+    const title = await page.locator(".bb .side .sec").filter({ has: page.locator(".row.ranked") }).boundingBox()
+    check(title !== null && title.y >= -2 && title.y < navTop, `목록 제목까지 내려간다: ${title?.y}`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },
@@ -2477,7 +2550,7 @@ const scenarios = {
     await spotButton.click()
     await page.waitForFunction(() => !document.querySelector(".bb .profile") && !document.querySelector(".bb .reviews"), null, { timeout: 5_000 }).catch(() => {})
     check((await page.locator(".bb .profile, .bb .reviews").count()) === 0, "프로필의 후기를 누르면 프로필과 후기 화면이 닫힌다")
-    check((await page.locator(".bb .place-view").innerText()).includes(spotName), `그 장소 화면이 열려 있다 (${spotName})`)
+    check((await placeViewText(page)).includes(spotName), `그 장소 화면이 열려 있다 (${spotName})`)
     check(page.url().startsWith(BASE), "뒤로 가기 칸이 맞게 되돌려져 사이트를 떠나지 않았다")
     // 없는 회원의 프로필은 브라우저가 404를 콘솔에 적는다. 그 한 건만 빼고 본다
     const unexpected = errors.filter((message) => !/status of 404/.test(message))
@@ -2561,7 +2634,7 @@ const scenarios = {
       const promise = new Promise((resolve) => (release = resolve))
       return { promise, release }
     }
-    const placeText = async (page) => (await page.locator(".bb .place-view").innerText()).replace(/\s+/g, " ")
+    const placeText = async (page) => (await placeViewText(page)).replace(/\s+/g, " ")
     const stays = (page) => page.url().startsWith(BASE) && page.locator(".bb .tonight").count()
 
     // 목록에 있는 다른 명소
@@ -2572,7 +2645,7 @@ const scenarios = {
       const before = await placeText(page)
       const target = ["평창 육백마지기", "고성 미시령 옛길"].find((name) => !before.includes(name))
       await profile.getByRole("button", { name: new RegExp(target) }).click()
-      await page.waitForFunction((name) => document.querySelector(".bb .place-view")?.textContent?.includes(name), target, { timeout: 5_000 }).catch(() => {})
+      await page.waitForFunction((name) => document.querySelector(".bb .place-view .sky-text h1")?.textContent?.includes(name), target, { timeout: 5_000 }).catch(() => {})
       check((await page.locator(".bb .profile, .bb .reviews").count()) === 0, "프로필과 후기 화면이 닫힌다")
       check((await placeText(page)).includes(target), `지금 보는 곳과 다른 명소의 장소 화면이 열린다 (${target})`)
       await page.goBack()
@@ -4749,7 +4822,7 @@ const scenarios = {
       ],
     })
     const { context, page, errors } = await open(browser, kind, { setup: (context) => reports.setup(context) })
-    const placeText = async () => (await page.locator(".bb .place-view").innerText().catch(() => "")).replace(/\s+/g, " ")
+    const placeText = async () => (await placeViewText(page).catch(() => "")).replace(/\s+/g, " ")
     const before = await placeText()
     const feedTab = page.getByRole("tab", { name: "후기", exact: true })
     await feedTab.click({ timeout: 5_000 })
@@ -4804,7 +4877,7 @@ const scenarios = {
     // 후기가 남은 명소를 누르면 그 장소 화면이 열린다. 지금 보던 곳과 다른 명소를 고른다
     const target = before.includes("고성 미시령 옛길") ? "평창 육백마지기" : "고성 미시령 옛길"
     await feed.getByRole("button", { name: new RegExp(target) }).first().click()
-    await page.waitForFunction((name) => document.querySelector(".bb .place-view")?.textContent?.includes(name), target, { timeout: 5_000 }).catch(() => {})
+    await page.waitForFunction((name) => document.querySelector(".bb .place-view .sky-text h1")?.textContent?.includes(name), target, { timeout: 5_000 }).catch(() => {})
     check((await page.locator(".bb .feed").count()) === 0 && (await placeText()).includes(target), `후기의 명소를 누르면 그 장소 화면이 열린다 (${target})`)
     await page.goBack()
     await page.waitForFunction(() => document.querySelectorAll(".bb .feed .review").length > 0, null, { timeout: 5_000 }).catch(() => {})
