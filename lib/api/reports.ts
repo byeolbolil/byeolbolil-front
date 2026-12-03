@@ -87,6 +87,18 @@ export const reportsApi = {
     }
   },
 
+  /** 후기 하나. 명소 바로 옆의 내 좌표 후기를 고치려고 통째로 받는다. 내 후기에는 위치를 밝히지 않았어도 좌표가 온다 */
+  async get(reportId: number, signal?: AbortSignal): Promise<PlacedReport> {
+    try {
+      const response = await apiClient.get(`/api/v1/reports/${reportId}`, { signal });
+      const body = response.data as Body<PlacedReport>;
+      if (body?.success === false || !body?.data?.reportId) rejected(body, response.status);
+      return body.data as PlacedReport;
+    } catch (error) {
+      thrown(error);
+    }
+  },
+
   /** 후기 ID로 고친다. 명소 후기에는 위치와 공개 여부를 보내지 않는다 */
   async update(reportId: number, report: PlacedReportBody): Promise<PlacedReport> {
     try {

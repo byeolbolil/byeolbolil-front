@@ -41,7 +41,7 @@ export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, o
     if (removing !== null) return
     setRemoving(report.reportId)
     try {
-      if (state.status === "ready" && state.kind === "spot" && spotId !== undefined) await reportsApi.remove(spotId, report.nightDate)
+      if (state.kind === "spot" && spotId !== undefined && report.spotId !== null) await reportsApi.remove(spotId, report.nightDate)
       else await reportsApi.removeById(report.reportId)
       onRemoved(true)
     } catch {

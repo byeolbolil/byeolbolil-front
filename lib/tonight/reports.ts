@@ -213,23 +213,42 @@ export function reviewSummary(reports: Pick<SpotReports, "recent">, thumbs = 3):
 }
 
 /**
+ * 명소 바로 옆에 남긴 내 좌표 후기인지. 명소의 최근 후기에는 명소 300m 안의 좌표 후기도 들지만(백엔드 docs/API.md "명소의 후기"),
+ * 내 후기 목록(`mine`)에는 들지 않는다. 명소 주소로 고치거나 지우면 진짜 명소 후기가 새로 생기므로, 이런 후기는
+ * 후기 ID로 고치고 지운다. 저장된 모습 그대로 `spotId`가 `null`이고 남긴 사람이 나다
+ */
+export function isOwnAdjacent(report: Pick<SpotReport, "spotId" | "memberId">, memberId: number | null | undefined): boolean {
+  return report.spotId === null && memberId != null && report.memberId === memberId
+}
+
+export interface ReviewRow {
+  report: SpotReport
+  mine: boolean
+  beyond: boolean
+  /** 명소 바로 옆에 남긴 내 좌표 후기. 수정과 삭제는 후기 ID로 한다 */
+  adjacent: boolean
+}
+
+/**
  * 후기 목록. 서버가 준 최근 후기(다녀온 밤이 늦은 것부터) 뒤에, 거기 들지 못한 내 후기(`beyond`)를 늦은 밤부터 붙인다.
- * 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다.
+ * 내 후기는 서버가 따로 준 것(가려진 사진까지 다 있는 것)으로 바꿔 둔다. `memberId`가 나이면 명소 바로 옆의 내 좌표 후기도
+ * 내 후기(`adjacent`)로 센다.
  * 최근 후기와 내 지난 후기 사이에는 보이지 않는 남의 후기가 있을 수 있어 둘을 섞어 정렬하지 않는다
  */
-export function reviewList(reports: SpotReports): Array<{ report: SpotReport; mine: boolean; beyond: boolean }> {
+export function reviewList(reports: SpotReports, memberId?: number | null): ReviewRow[] {
   const mine = new Map(reports.mine.map((report) => [report.reportId, report]))
   const seen = new Set<number>()
-  const rows: Array<{ report: SpotReport; mine: boolean; beyond: boolean }> = []
+  const rows: ReviewRow[] = []
   for (const report of reports.recent) {
     seen.add(report.reportId)
     const own = mine.get(report.reportId)
-    rows.push({ report: own ?? report, mine: own !== undefined, beyond: false })
+    const adjacent = own === undefined && isOwnAdjacent(report, memberId)
+    rows.push({ report: own ?? report, mine: own !== undefined || adjacent, beyond: false, adjacent })
   }
   const later = reports.mine
     .filter((report) => !seen.has(report.reportId))
     .sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
-  for (const report of later) rows.push({ report, mine: true, beyond: true })
+  for (const report of later) rows.push({ report, mine: true, beyond: true, adjacent: false })
   return rows
 }
 
