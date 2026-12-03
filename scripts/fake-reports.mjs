@@ -11,6 +11,8 @@
  * @param {{ origin: string, nickname?: string, seed?: Array<{ nickname: string, nightDate: string, outcome: string, conditions?: string[], text?: string, media?: object[] }>, seedImage?: Buffer, placed?: object[], reportMap?: { points: object[], areas: object[] }, dailyLimit?: number, areaName?: string }} options
  *   seed는 어느 명소를 열어도 다른 사람이 남겨 둔 후기다. seed의 media 주소는 seedImage로 답한다
  *   own은 내가 전에 남겨 둔 후기다. 처음 연 명소에 내 후기로 들어간다
+ *   adjacent는 명소 바로 옆(300m 안)에 위치를 공개하고 남긴 좌표 후기다. 처음 연 명소의 `recent`에 `spotId: null`로 들어가고 total에도 센다.
+ *   mine이면 내 후기로 `mine`에는 들지 않고(서버와 같다) /api/v1/reports/{id}로만 고치고 지운다. 위치 공개를 끄면 목록에서 빠진다
  *   placed는 다른 사람이 근처에 남겨 둔 자리가 있는 후기다(좌표 후기나 다른 명소의 후기). 근처와 전국 목록에 나온다
  *   reportMap은 지도 레이어가 줄 자리다. 내가 남긴 좌표 후기는 저절로 더해진다
  *   profiles는 회원의 프로필이다. 회원 번호마다 { nickname, moon, nights, photos, reports }이고, reports 항목의 spotId가 "listed"이면
@@ -27,6 +29,7 @@ export function fakeReports({
   nickname = "별지기",
   seed = [],
   own: ownSeed = [],
+  adjacent: adjacentSeed = [],
   seedImage = null,
   placed = [],
   reportMap = { points: [], areas: [] },
@@ -96,6 +99,7 @@ export function fakeReports({
   }
   /** `own`을 처음 물었을 때 한 번만 채운다. 지운 뒤에 다시 채우면 지운 후기가 되살아난다 */
   let ownSeeded = false
+  let adjacentSeeded = false
   const seeded = (spotId) =>
     seed.map((item, index) => ({ reportId: index + 1, spotId, conditions: [], text: null, media: [], mine: false, ...item }))
   const cors = {
@@ -198,10 +202,21 @@ export function fakeReports({
         ownSeeded = true
         for (const item of ownSeed) server.reports.push({ reportId: nextId++, spotId, nickname, conditions: [], text: null, media: [], seededOwn: true, ...item })
       }
+      if (adjacentSeed.length > 0 && !adjacentSeeded) {
+        adjacentSeeded = true
+        adjacentSeed.forEach((item, index) => {
+          const { mine, ...fields } = item
+          const base = { spotId: null, nearSpot: spotId, locationPublic: true, conditions: [], text: null, media: [], createdAt: now().toISOString(), ...fields }
+          if (mine) server.reports.push({ reportId: nextId++, nickname, memberId: 1, moon: "HALF", ...base })
+          else server.placed.push({ reportId: 9500 + index, moon: "HALF", ...base })
+        })
+      }
       const own = server.reports.filter((item) => item.spotId === spotId)
+      // 명소 바로 옆의 좌표 후기. 위치를 공개했을 때만 이 명소의 후기로 센다
+      const next = [...server.reports, ...server.placed].filter((item) => item.spotId === null && item.nearSpot === spotId && item.locationPublic)
 
       if (request.method() === "GET") {
-        const all = [...own, ...seeded(spotId)].sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
+        const all = [...own, ...seeded(spotId), ...next].sort((a, b) => (a.nightDate === b.nightDate ? b.reportId - a.reportId : a.nightDate < b.nightDate ? 1 : -1))
         const counts = { CLEAR: 0, PARTLY: 0, CLOUDED: 0, NO_ACCESS: 0 }
         for (const item of all) counts[item.outcome] += 1
         return ok(route, {
@@ -415,6 +430,15 @@ export function fakeReports({
         return ok(route, { points, areas })
       }
 
+      // 후기 하나. 로그인하지 않아도 되고, 내 후기에는 위치를 밝히지 않았어도 좌표가 온다
+      const single = rest.match(/^\/(\d+)$/)
+      if (request.method() === "GET" && single) {
+        const id = Number(single[1])
+        const own = server.reports.find((item) => item.reportId === id)
+        const found = own ?? server.placed.find((item) => item.reportId === id)
+        if (!found) return reply(route, 404, { success: false, status: 404, message: "없는 후기입니다." })
+        return ok(route, placedShape(found, Boolean(own) && loggedIn))
+      }
       if (!loggedIn) return reply(route, 401, { success: false, status: 401, message: "인증이 필요합니다." })
       if (request.method() === "POST" && rest === "") {
         const body = request.postDataJSON()
