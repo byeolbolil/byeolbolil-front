@@ -15,10 +15,19 @@ const notoSansKr = Noto_Sans_KR({
   variable: "--font-noto-sans-kr",
 })
 
+// 미리보기 그림(`public/og-default.png`)은 `scripts/render-og.mjs`로 만든다. 장소 공유 주소는 `/og/...`의 카드로 덮어쓴다.
+const SITE_URL = "https://www.byeolbolil.com"
+const TITLE = "별볼일"
+const DESCRIPTION = "오늘 밤 별 보기 좋은 곳과 시간을 알려 드려요"
+const PREVIEW = { url: "/og-default.png", width: 1200, height: 630, alt: "별볼일, 오늘 밤 별 보기 좋은 곳과 시간", type: "image/png" }
+
 export const metadata: Metadata = {
-  title: "별볼일",
-  description: "오늘 밤 별 보기 좋은 곳과 시간을 알려 드려요",
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
   applicationName: "별볼일",
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: TITLE, url: "/", type: "website", locale: "ko_KR", images: [PREVIEW] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [PREVIEW] },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
