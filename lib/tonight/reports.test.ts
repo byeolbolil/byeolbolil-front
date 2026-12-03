@@ -12,6 +12,7 @@ import {
   reportWhenText,
   seoulDateOf,
   hiddenReviewCount,
+  isOwnAdjacent,
   reviewList,
   reviewSummary,
   unwrapReports,
@@ -195,6 +196,34 @@ describe("reviewList", () => {
     const newer = { ...REPORTS.mine[1], reportId: 5, nightDate: "2026-01-02" }
     const rows = reviewList({ ...REPORTS, recent, mine: [old, newer] })
     expect(rows.map((row) => row.report.reportId)).toEqual([9, 5, 4])
+  })
+})
+
+describe("명소 바로 옆의 내 좌표 후기", () => {
+  const base = { nightDate: "2026-11-26", nickname: "나", outcome: "CLEAR" as const, conditions: [], text: null, media: [] }
+  const adjacent = { ...base, reportId: 31, spotId: null, memberId: 7 }
+  const othersAdjacent = { ...base, reportId: 32, spotId: null, memberId: 9 }
+  const spotReview = { ...base, reportId: 33, spotId: 1, memberId: 7 }
+
+  it("명소 번호가 없고 남긴 사람이 나일 때만 센다", () => {
+    expect(isOwnAdjacent(adjacent, 7)).toBe(true)
+    expect(isOwnAdjacent(othersAdjacent, 7)).toBe(false)
+    expect(isOwnAdjacent(spotReview, 7)).toBe(false)
+    expect(isOwnAdjacent({ spotId: undefined, memberId: 7 }, 7)).toBe(false)
+  })
+  it("로그인하지 않았거나 회원 번호를 모르면 내 후기가 아니다", () => {
+    expect(isOwnAdjacent(adjacent, null)).toBe(false)
+    expect(isOwnAdjacent(adjacent, undefined)).toBe(false)
+  })
+  it("목록에서는 내 후기(adjacent)로 올리고, 남의 것과 명소 후기는 그대로 둔다", () => {
+    const rows = reviewList({ ...REPORTS, recent: [adjacent, othersAdjacent, spotReview], mine: [spotReview] }, 7)
+    expect(rows.map((row) => [row.report.reportId, row.mine, row.adjacent])).toEqual([
+      [31, true, true],
+      [32, false, false],
+      [33, true, false],
+    ])
+    // 내 후기에 든 것은 명소 후기로 고치므로 adjacent가 아니다. 회원 번호를 모르면 아무것도 올리지 않는다
+    expect(reviewList({ ...REPORTS, recent: [adjacent], mine: [] }).map((row) => row.mine)).toEqual([false])
   })
 })
 

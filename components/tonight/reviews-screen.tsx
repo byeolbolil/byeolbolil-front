@@ -16,6 +16,7 @@ import {
 } from "@/lib/tonight/reports"
 import { useNearbyReports, useRecentReports, type PagedReportsState } from "@/lib/tonight/use-paged-reports"
 import { useSpotReports } from "@/lib/tonight/use-spot-reports"
+import { useMemberId } from "@/lib/tonight/use-place-reports"
 import { CameraIcon, ChevronIcon, PinIcon } from "./icons"
 import { ReviewAuthor, ReviewWhen } from "./review-author"
 import { ReportMediaRow, ReportText } from "./spot-reports"
@@ -223,6 +224,7 @@ export function ReviewsScreen({
   const [scope, setScope] = useState<Scope>("near")
   const spotId = target.spotId ?? null
   // 명소의 후기는 명소의 후기 API로 받는다. 내 후기(가려진 사진까지)와 보이지 않는 후기 수가 그쪽에만 있다
+  const memberId = useMemberId()
   const spotState = useSpotReports(spotId, revision)
   const spot = spotId !== null ? spotState : null
   const nearby = useNearbyReports(
@@ -269,11 +271,13 @@ export function ReviewsScreen({
     }
   }
   const remove = (report: SpotReport) => {
-    if (spotId !== null) void removeWith(report.reportId, () => reportsApi.remove(spotId, report.nightDate))
+    // 명소 바로 옆의 내 좌표 후기는 명소 주소로 지우면 안 된다(`isOwnAdjacent`)
+    if (report.spotId === null) void removeWith(report.reportId, () => reportsApi.removeById(report.reportId))
+    else if (spotId !== null) void removeWith(report.reportId, () => reportsApi.remove(spotId, report.nightDate))
   }
   const removePlaced = (report: PlacedReport) => void removeWith(report.reportId, () => reportsApi.removeById(report.reportId))
 
-  const rows = spot?.status === "ready" ? reviewList(spot.reports) : []
+  const rows = spot?.status === "ready" ? reviewList(spot.reports, memberId) : []
   const total = spot?.status === "ready" ? Math.max(spot.reports.total, rows.length) : null
   // 서버는 최근 후기를 20개까지만 준다. 그보다 지난 남의 후기는 몇 개인지만 적어 둔다
   const hidden = spot?.status === "ready" ? hiddenReviewCount(spot.reports) : 0

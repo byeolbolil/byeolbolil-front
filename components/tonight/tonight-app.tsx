@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useAuthInit } from "@/components/auth/AuthProvider"
 import { useToast } from "@/hooks/use-toast"
 import { bookmarksApi } from "@/lib/api/bookmarks"
+import { reportsApi } from "@/lib/api/reports"
 import { authStore } from "@/lib/store/authStore"
 import { buildNightView, nightLevels } from "@/lib/tonight/facts"
 import type { PickedPlace } from "@/lib/tonight/geocode"
@@ -1011,6 +1012,16 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     openPointReport({ lat: report.latitude, lon: report.longitude, name: report.areaName ?? "고른 자리", editing: report })
   }
   /**
+   * 명소의 후기 목록에 든 명소 바로 옆의 내 좌표 후기를 고친다. 목록의 항목에는 위치가 없어 후기를 통째로 받은 뒤
+   * 좌표 후기 시트로 연다. 명소 후기 주소로 고치면 새 명소 후기가 생기므로 쓰지 않는다
+   */
+  const editAdjacent = (report: SpotReport) => {
+    void reportsApi
+      .get(report.reportId)
+      .then(editPlaced)
+      .catch(() => toast({ title: "후기를 불러오지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" }))
+  }
+  /**
    * 후기의 위치 보기. 후기 화면을 닫고 지도를 그 자리로 옮겨 표식을 찍는다. 좁은 화면에서는 지도 탭으로 간다.
    * 위치 보기는 정확한 자리를 보려는 것이라 군 하나보다 더 당긴다
    */
@@ -1591,7 +1602,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               onOpenProfile: openProfile,
               onEdit: (report) =>
                 shownPlace.spotId !== undefined
-                  ? openReport({ spotId: shownPlace.spotId, name: shownPlace.name, initialNight: report.nightDate })
+                  ? report.spotId === null
+                    ? editAdjacent(report)
+                    : openReport({ spotId: shownPlace.spotId, name: shownPlace.name, initialNight: report.nightDate })
                   : editPlaced(report as PlacedReport),
               onRemoved: onReportRemoved,
             }}
@@ -1893,7 +1906,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
               : openPointReport({ lat: reviewsTarget.lat, lon: reviewsTarget.lon, name: reviewsTarget.name })
           }
           onEdit={(report) => {
-            if (reviewsTarget.spotId !== undefined) {
+            if (report.spotId === null) editAdjacent(report)
+            else if (reviewsTarget.spotId !== undefined) {
               openReport({ spotId: reviewsTarget.spotId, name: reviewsTarget.name, initialNight: report.nightDate })
             }
           }}

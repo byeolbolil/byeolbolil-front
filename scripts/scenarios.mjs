@@ -4501,6 +4501,99 @@ const scenarios = {
   },
 
   /**
+   * 명소 바로 옆(300m 안)에 남긴 내 좌표 후기. 명소의 후기 목록에 들지만 서버가 `mine`에는 주지 않는다.
+   * 그래도 내 후기로 보여 수정과 삭제가 있고, 남의 것에는 없다. 고치고 지우는 것은 후기 ID로 하고(`PUT`, `DELETE /reports/{id}`),
+   * 명소 후기 주소로는 가지 않는다(가면 진짜 명소 후기가 새로 생긴다). 명소 후기는 그대로 명소 주소로 고친다.
+   * 위치 공개를 끄면 그 명소의 후기에서 빠진다.
+   */
+  async adjacentReviewActions(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const reports = fakeReports({
+      now: tapeNow,
+      origin: BASE,
+      nickname: "별지기",
+      own: [{ nightDate: addDays(tonight, -3), outcome: "CLEAR", text: "명소 후기예요" }],
+      adjacent: [
+        { mine: true, nightDate: addDays(tonight, -1), outcome: "PARTLY", text: "바로 옆 내 후기", latitude: 37.6, longitude: 128.7 },
+        { mine: true, nightDate: addDays(tonight, -4), outcome: "CLOUDED", text: "곧 숨길 후기", latitude: 37.6, longitude: 128.7 },
+        { nickname: "옆자리 사람", memberId: 9, nightDate: addDays(tonight, -2), outcome: "CLEAR", latitude: 37.6, longitude: 128.7 },
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await reports.setup(context)
+      },
+    })
+    await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+    await page.locator(".bb .place-view .card-tabs [role=tab]", { hasText: "사진·후기" }).click({ timeout: 15_000 })
+    const list = page.locator(".bb .place-view .place-photos .review")
+    await list.first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await list.count()) === 4, `사진·후기 탭에 후기 네 개가 있다 (${await list.count()})`)
+    // 남의 눈에 보이는 후기의 글은 사진이 있을 때만 오므로 글이 아니라 밤의 순서(어젯밤, -2, -3, -4)로 찾는다
+    const adjacent = list.nth(0)
+    const other = list.nth(1)
+    const spotReview = list.nth(2)
+    const hiding = list.nth(3)
+    const button = (item, name) => item.getByRole("button", { name, exact: true })
+    check((await button(adjacent, "수정").count()) === 1 && (await button(adjacent, "삭제").count()) === 1, "명소 바로 옆의 내 후기에는 수정과 삭제가 있다")
+    check((await button(other, "수정").count()) === 0 && (await button(other, "삭제").count()) === 0, "명소 바로 옆의 남의 후기에는 수정도 삭제도 없다")
+    check((await button(spotReview, "수정").count()) === 1, "명소 후기에는 수정이 그대로 있다")
+
+    // 명소 바로 옆의 후기는 좌표 후기 시트로 고치고 후기 ID로 보낸다
+    const sheet = page.locator(".bb .sheet")
+    await button(adjacent, "수정").click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 }).catch(() => {})
+    const publicSwitch = sheet.getByRole("switch", { name: "정확한 위치 공개" })
+    check((await publicSwitch.count()) === 1 && (await publicSwitch.isChecked()), "좌표 후기 시트가 열리고 위치 공개가 켜져 있다")
+    check((await sheet.getByRole("button", { name: "그럭저럭 보였어요" }).getAttribute("aria-pressed")) === "true", "그 후기의 고른 것으로 채운다")
+    await sheet.getByRole("button", { name: "잘 보였어요" }).click()
+    await sheet.getByRole("button", { name: "수정하기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 10_000 }).catch(() => {})
+    check(reports.server.updates.length === 1 && reports.server.updates[0].outcome === "CLEAR", `후기 ID로 고쳐 보낸다 ${JSON.stringify(reports.server.updates)}`)
+    check(reports.server.puts.length === 0, "명소 후기 주소로는 보내지 않는다")
+    await page.waitForFunction(() => document.querySelector(".bb .place-view .place-photos .review")?.textContent?.includes("잘 보였어요"), null, { timeout: 5_000 }).catch(() => {})
+    check((await adjacent.innerText()).includes("잘 보였어요"), "고친 뒤 목록이 새 값을 보인다")
+
+    // 명소 후기는 그대로 명소 주소로 고친다
+    await button(spotReview, "수정").click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await sheet.getByRole("switch", { name: "정확한 위치 공개" }).count()) === 0, "명소 후기 시트에는 위치 공개가 없다")
+    await sheet.getByRole("button", { name: "그럭저럭 보였어요" }).click()
+    await sheet.getByRole("button", { name: "수정하기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .sheet").length === 0, null, { timeout: 10_000 }).catch(() => {})
+    check(reports.server.puts.length === 1 && reports.server.updates.length === 1, `명소 후기는 명소 주소로 고친다 (puts ${reports.server.puts.length}, updates ${reports.server.updates.length})`)
+
+    // 위치 공개를 끄면 그 명소의 후기에서 빠진다
+    await button(hiding, "수정").click()
+    await sheet.getByText("언제 다녀왔나요?").waitFor({ timeout: 10_000 }).catch(() => {})
+    await sheet.getByRole("switch", { name: "정확한 위치 공개" }).uncheck()
+    await sheet.getByRole("button", { name: "수정하기" }).click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .place-photos .review").length === 3, null, { timeout: 10_000 }).catch(() => {})
+    check((await list.count()) === 3 && (await page.locator(".bb .place-view .place-photos").getByText("구름에 가렸어요").count()) === 0, "위치 공개를 끄면 명소의 후기에서 빠진다")
+
+    // 후기 화면의 이 장소 목록에서도 같다
+    await page.locator(".bb .place-view .place-photos").getByRole("button", { name: "모든 후기" }).click()
+    await page.locator(".bb .reviews .review").first().waitFor({ timeout: 10_000 }).catch(() => {})
+    const inScreen = page.locator(".bb .reviews .review").first()
+    check((await button(inScreen, "수정").count()) === 1 && (await button(inScreen, "삭제").count()) === 1, "후기 화면에서도 바로 옆의 내 후기에 수정과 삭제가 있다")
+    check((await button(page.locator(".bb .reviews .review", { hasText: "옆자리 사람" }).first(), "수정").count()) === 0, "후기 화면에서도 남의 후기에는 수정이 없다")
+    await page.goBack()
+    await settle(page, 600)
+
+    // 삭제는 한 번 더 물은 뒤 후기 ID로 지우고 목록에서 빠진다
+    await button(adjacent, "삭제").click()
+    check(reports.server.removals.length === 0, "삭제를 한 번 누르면 아직 지우지 않는다")
+    await button(adjacent, "삭제").click()
+    await page.waitForFunction(() => document.querySelectorAll(".bb .place-view .place-photos .review").length === 2, null, { timeout: 10_000 }).catch(() => {})
+    check(reports.server.removals.length === 1 && reports.server.deletes.length === 0, `후기 ID로 지우고 명소 후기 주소로는 지우지 않는다 (removals ${reports.server.removals.length}, deletes ${reports.server.deletes.length})`)
+    check((await list.count()) === 2 && (await list.nth(1).innerText()).includes("그럭저럭 보였어요"), "지우면 목록에서 빠지고 명소 후기는 남는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 후기 탭의 사진 줄. 넓은 화면에서 사진 줄이 칸 폭을 넘어 두 번째 사진이 잘려 보이던 것을 막는다.
    * 한 장은 칸 폭 하나, 두 장은 2열, 세 장은 3열이고, 어느 사진도 목록 칸의 오른쪽 끝을 넘지 않는다.
    * 네 장부터는 줄을 바꾸지 않고 한 줄로 둔 채 옆으로 넘긴다. 마우스로 보는 화면에는 넘김 단추가 뜨고, 누르면 줄이 넘어간다.
