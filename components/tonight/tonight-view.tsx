@@ -141,6 +141,8 @@ interface NightCandidatesProps {
   shownKey: string | null
   /** 목록이 카드 옆에 제 칸을 가졌는지. 그러면 접지 않고 모두 보여주고, 고른 줄이 보이게 따라간다 */
   beside: boolean
+  /** 접어 둔 목록을 펼칠 때(좁은 화면의 후보 줄에서 "모두 보기"를 누른 시각). 바뀔 때마다 펼친다 */
+  expandAt?: number
   onOpenPlace: (place: NightPlace) => void
   onOpenSettings?: () => void
   onOpenOrigin?: () => void
@@ -163,6 +165,7 @@ export function NightCandidates({
   origin,
   shownKey,
   beside,
+  expandAt = 0,
   onOpenPlace,
   onOpenSettings,
   onOpenOrigin,
@@ -171,6 +174,13 @@ export function NightCandidates({
   footer,
 }: NightCandidatesProps) {
   const [showAll, setShowAll] = useState(false)
+  const listRef = useRef<HTMLElement>(null)
+  // 장소 화면 위의 후보 줄에서 "모두 보기"를 누르면 접어 둔 목록을 다 펼치고 목록 제목으로 내려간다
+  useEffect(() => {
+    if (expandAt === 0) return
+    setShowAll(true)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [expandAt])
   const [filter, setFilter] = useState<CandidateFilter>("all")
   const rowsRef = useRef<HTMLDivElement>(null)
   const hasOrigin = origin !== null
@@ -203,7 +213,7 @@ export function NightCandidates({
   return (
     <>
       {ranked.length > 0 ? (
-        <section className="sec">
+        <section className="sec" ref={listRef}>
           <div className="sec-title stack">
             <h2>{view.top ? `${name} 후보 ${ranked.length}곳` : "그나마 볼 수 있는 곳"}</h2>
             {canFilter ? (

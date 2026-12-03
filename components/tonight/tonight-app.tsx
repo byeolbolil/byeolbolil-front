@@ -64,6 +64,7 @@ import { WithdrawSheet } from "./withdraw-sheet"
 import { PickSky, placeSkyState } from "./pick-sky"
 import { DarkerPanel } from "./darker-panel"
 import { ClosureSheet, type ClosureTarget } from "./closure-sheet"
+import { CandidateStrip } from "./candidate-strip"
 import { PlaceView } from "./place-view"
 import { ReportSheet, type ReportTarget } from "./report-sheet"
 import { MediaSheet } from "./media-sheet"
@@ -197,6 +198,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   /** 후보 목록이 장소 카드 옆에 제 칸을 가지는 너비인지 */
   const isWide = useIsWide()
   const [chosenTab, setChosenTab] = useState<Tab>("tonight")
+  /** 좁은 화면에서 장소 화면 위의 후보 줄로 아래의 후보 목록을 펼친 때. 바뀔 때마다 목록을 다 펼친다 */
+  const [expandCandidatesAt, setExpandCandidatesAt] = useState(0)
   // 넓은 화면에서는 지도가 늘 왼쪽에 있어서 지도 탭이 없다
   const tab: Tab = isDesktop && chosenTab === "map" ? "tonight" : chosenTab
   /** 모바일 지도에서 누른 표식의 장소 */
@@ -1142,7 +1145,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   }
   /**
    * 머리의 로고. 열린 층(장소 화면, 후기 화면, 프로필, 시트, 패널)을 모두 닫고 목록의 맨 위로 간다. 좁은 화면의 지도 탭이면
-   * 목록 탭으로 간다. 쌓아 둔 기록 칸은 되돌려서, 그 뒤의 뒤로 가기가 닫은 층을 다시 열지 않고 사이트에 들어오기 전으로 간다.
+   * 추천 탭으로 간다. 쌓아 둔 기록 칸은 되돌려서, 그 뒤의 뒤로 가기가 닫은 층을 다시 열지 않고 사이트에 들어오기 전으로 간다.
    * 보던 밤은 그대로 둔다
    */
   const goHome = () => {
@@ -1495,6 +1498,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     </>
   )
 
+  const showAllCandidates = () => setExpandCandidatesAt(Date.now())
+
   /** 장소 카드가 놓이는 칸의 내용 */
   let content: ReactNode
   /** 후보 목록. 오늘 밤 탭에만 있고, 넓은 화면에서는 카드 옆의 칸에, 그보다 좁으면 카드 아래에 놓인다 */
@@ -1544,6 +1549,21 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
             save={heroExtras(shownPlace).save}
             rank={rankOf(data, shownPlace)}
             showScore={settings.showScore}
+            candidates={
+              // 좁은 화면에서는 후보 목록이 장소 화면 아래에 있어 첫 화면에서 보이지 않는다. 그 밤 후보를 맨 위에 한 줄로 둔다
+              isDesktop ? null : (
+                <CandidateStrip
+                  night={data}
+                  shownKey={shownKey}
+                  otherNight={viewNightDate && viewNightDate !== data.date ? viewNightName : null}
+                  onOpenPlace={openPlace}
+                  onFollowNight={() => {
+                    if (viewNightDate) selectDate(viewNightDate)
+                  }}
+                  onShowAll={showAllCandidates}
+                />
+              )
+            }
             onOpenMoon={openMoon}
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
@@ -1610,6 +1630,7 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         origin={origin}
         shownKey={shownKey}
         beside={isWide}
+        expandAt={expandCandidatesAt}
         onOpenPlace={openPlace}
         onOpenSettings={openSettings}
         onOpenOrigin={openOrigin}
@@ -1676,11 +1697,12 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
           <SettingsIcon />
         </button>
       </header>
-      {/* 좁은 화면에서 목록과 지도를 오간다. 넓은 화면에서는 지도가 늘 왼쪽에 있어 두지 않는다 */}
+      {/* 좁은 화면에서 추천(장소 화면과 후보 목록)과 지도, 후기를 오간다. 이름은 넓은 화면의 머리 탭과 맞춘다.
+          넓은 화면에서는 지도가 늘 왼쪽에 있어 두지 않는다 */}
       <nav className="nav only-m" role="tablist" aria-label="보기">
         <button type="button" role="tab" aria-selected={tab === "tonight"} onClick={() => selectTab("tonight")}>
           <TonightTabIcon />
-          목록
+          추천
         </button>
         <button type="button" role="tab" aria-selected={tab === "map"} onClick={() => selectTab("map")}>
           <MapTabIcon />

@@ -67,6 +67,8 @@ interface PlaceViewProps {
   reviews?: PlaceReviews
   /** 장소 카드에 관측 점수를 숫자로 보일지. 설정의 고급에서 켠다 */
   showScore?: boolean
+  /** 좁은 화면에서 맨 위 한 줄 아래에 두는 그 밤 후보의 줄(`CandidateStrip`) */
+  candidates?: ReactNode
 }
 
 /**
@@ -75,7 +77,7 @@ interface PlaceViewProps {
  * 고르므로, 두 줄은 각자 위의 제목("○○의 이번 주", "○요일 밤 후보")으로 구분한다.
  * 고른 밤의 값은 이 장소의 이번 주 응답에서 가져온다. 처음 고른 밤은 목록에서 받은 값을 그대로 쓴다.
  */
-export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenWhy, onOpenGuide, onDateChange, rank = null, reviews, showScore = false }: PlaceViewProps) {
+export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpenMoon, onOpenWhy, onOpenGuide, onDateChange, rank = null, reviews, showScore = false, candidates = null }: PlaceViewProps) {
   const week = useWeek({ lat: place.latitude, lon: place.longitude }, criteria)
   const weekPlace = week.week?.places[0]
   const levels = useMemo(() => {
@@ -125,6 +127,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
     <div className="place-view">
       {/* 첫 화면에 이 장소가 왜 떠 있는지. 그 밤 후보 가운데 몇 번째로 좋은 곳인지를 목록의 번호와 같은 순서로 적는다 */}
       {rank !== null && date === placeDate ? <p className="place-why">{rankHint(nightName(placeDate, tonight), rank, place.level)}</p> : null}
+      {candidates}
       {/* 옆 칸의 "그 밤 후보" 제목과 같은 모양으로, 아래 날짜 줄이 이 장소의 일곱 밤이라는 것을 이름으로 알린다 */}
       <div className="sec-title">
         <h2>{place.name}의 이번 주</h2>
