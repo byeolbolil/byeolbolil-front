@@ -3,6 +3,7 @@ import { Noto_Sans_KR } from "next/font/google"
 import type { ReactNode } from "react"
 import { Analytics } from "@vercel/analytics/next"
 import { AuthProvider } from "@/components/auth/AuthProvider"
+import { ReportVisitRef } from "@/components/pwa/report-visit-ref"
 import { RegisterServiceWorker } from "@/components/pwa/register-service-worker"
 import { Toaster } from "@/components/ui/toaster"
 import "./globals.css"
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <AuthProvider>{children}</AuthProvider>
         <Toaster />
         <RegisterServiceWorker />
+        <ReportVisitRef />
         <Analytics />
       </body>
     </html>

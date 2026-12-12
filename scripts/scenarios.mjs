@@ -858,6 +858,57 @@ const scenarios = {
   },
 
   /**
+   * MCP 서버가 나눠 준 `?ref=mcp` 주소로 들어오면 백엔드에 방문을 한 번 알린다. 새로 고쳐도 다시 알리지 않고, `ref`가 없거나
+   * 모르는 값이면 알리지 않으며, 주소창의 `ref`는 그대로 둔다. 백엔드는 브라우저 안에서 흉내 내고 요청만 모은다
+   */
+  async visitRef(browser, kind) {
+    const visits = []
+    const record = (context) =>
+      context.route("**/api/v1/visits", (route) => {
+        const request = route.request()
+        const headers = { "access-control-allow-origin": BASE, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" }
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+        visits.push({ body: request.postDataJSON(), credentials: request.headers()["cookie"] ?? null })
+        return route.fulfill({ status: 202, headers, contentType: "application/json", body: JSON.stringify({ success: true, status: 202, message: "ok", data: null }) })
+      })
+    const visit = async (path) => {
+      visits.length = 0
+      const opened = await open(browser, kind, { path, setup: record })
+      await settle(opened.page, 1000)
+      return opened
+    }
+
+    const spot = await visit("/s/13/2026-11-29?ref=mcp")
+    check(visits.length === 1, `?ref=mcp 명소 주소는 방문을 한 번 알린다 (${visits.length}번)`)
+    check(JSON.stringify(visits[0]?.body) === JSON.stringify({ source: "mcp", landing: "SPOT" }), `명소 주소의 본문: ${JSON.stringify(visits[0]?.body)}`)
+    check(visits[0]?.credentials === null, "방문을 알릴 때 쿠키를 싣지 않는다")
+    check(spot.page.url() === `${BASE}/s/13/2026-11-29?ref=mcp`, `주소창의 ref는 그대로다: ${spot.page.url()}`)
+    visits.length = 0
+    await spot.page.reload({ waitUntil: "domcontentloaded" })
+    await spot.page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await settle(spot.page, 1000)
+    check(visits.length === 0, `같은 탭에서 새로 고치면 다시 알리지 않는다 (${visits.length}번)`)
+    check(spot.errors.length === 0, `콘솔 오류가 없다 ${spot.errors.join(" / ")}`)
+    await spot.context.close()
+
+    const place = await visit("/at/36.4336,126.356/2026-11-29?ref=mcp")
+    check(visits.length === 1 && visits[0].body.landing === "PLACE" && visits[0].body.source === "mcp", `좌표 주소는 PLACE로 알린다: ${JSON.stringify(visits.map((v) => v.body))}`)
+    await place.context.close()
+
+    const home = await visit("/?ref=mcp")
+    check(visits.length === 1 && visits[0].body.landing === "HOME" && visits[0].body.source === "mcp", `홈 주소는 HOME으로 알린다: ${JSON.stringify(visits.map((v) => v.body))}`)
+    await home.context.close()
+
+    const plain = await visit("/s/13/2026-11-29")
+    check(visits.length === 0, `ref가 없으면 알리지 않는다 (${visits.length}번)`)
+    await plain.context.close()
+
+    const unknown = await visit("/s/13/2026-11-29?ref=other")
+    check(visits.length === 0, `모르는 ref는 알리지 않는다 (${visits.length}번)`)
+    await unknown.context.close()
+  },
+
+  /**
    * 공유 주소로 들어온다. 그 명소의 그 밤이 장소 화면에 뜨고, 뒤로 가면 사이트를 나가고, 장소 화면을 닫아도 목록은 그 밤에
    * 남는다. 장소 화면의 공유 버튼은 같은 주소를 넘긴다. 휴대폰은 공유 창을 열고, PC는 공유 창이 있어도 글과 주소를 복사한다
    */
