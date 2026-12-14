@@ -48,7 +48,7 @@ const SPOT_ABOUTS = [
   { id: 70, title: "무주 적상산 전망대", kind: "OPEN_SITE", description: "적상호 옆 해발 850m쯤의 전망대예요.", guide: "전망대 주차장에 차를 대요." },
 ]
 
-async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false } = {}) {
+async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-text h1", path = "", firstVisit = false, placeView = true } = {}) {
   const context = await browser.newContext({
     ...VIEWPORTS[kind],
     locale: "ko-KR",
@@ -100,10 +100,12 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   await page.goto("about:blank")
   await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" })
   await page.waitForSelector(ready, { timeout: 90_000 })
-  // 장소 화면의 일곱 밤 등급이 올 때까지 기다린다
-  await page
-    .waitForFunction(() => document.querySelectorAll('.bb .place-view .nights button:not([data-level="NONE"])').length > 2, null, { timeout: 30_000 })
-    .catch(() => {})
+  // 장소 화면의 일곱 밤 등급이 올 때까지 기다린다. 장소 화면이 없는 페이지(명소 모음)는 기다리지 않는다
+  if (placeView) {
+    await page
+      .waitForFunction(() => document.querySelectorAll('.bb .place-view .nights button:not([data-level="NONE"])').length > 2, null, { timeout: 30_000 })
+      .catch(() => {})
+  }
   return { context, page, errors }
 }
 
@@ -993,6 +995,36 @@ const scenarios = {
     await waitHero(page, name)
     check((await heroName(page)) === name, `새로 고쳐도 같은 장소다: ${await heroName(page)}`)
     check((await pressedNight(page, PLACE)) === night, `새로 고쳐도 같은 밤이다: ${await pressedNight(page, PLACE)}`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 명소 모음(`/spots`)에서 명소를 누르면 그 명소의 오늘 밤이 장소 화면에 뜬다. 명소 모음은 서버가 그리는 페이지라 링크로
+   * 넘어가고, 명소 페이지는 서버가 그린 장소 화면을 앱이 이어받는다. 이어받은 뒤에는 주소창이 오늘 밤의 주소가 된다.
+   * 서버는 녹화본이 아니라 실제 백엔드에 묻고, 브라우저는 녹화한 시각이라 서버가 그린 밤과 앱의 밤은 다를 수 있다
+   */
+  async spotsIndex(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { path: "/spots", ready: ".bb.spots-page .row", placeView: false })
+    const groups = await page.locator(".bb.spots-page section h2").allInnerTexts()
+    check(groups.length >= 3 && groups.includes("강원"), `명소를 시도별로 묶는다: ${groups.join(", ")}`)
+    check((await page.locator('.bb.spots-page a.home-link[href="/"]').count()) === 1, "머리의 로고로 첫 화면에 돌아간다")
+    const link = page.locator('.bb.spots-page a.row[href="/s/13"]')
+    check((await link.locator(".row-name").innerText()).trim() === "제천 덕주산성", "명소 줄은 그 명소 주소로 잇는다")
+    await link.click()
+    await page.waitForURL(`${BASE}/s/13**`, { timeout: 30_000 })
+    await waitHero(page, "제천 덕주산성")
+    check((await heroName(page)) === "제천 덕주산성", `누른 명소가 장소 화면에 뜬다: ${await heroName(page)}`)
+    // 앱이 이어받으면 주소창이 그 명소의 오늘 밤 주소로 바뀐다
+    const tonight = tapeTonight()
+    await page.waitForURL(`${BASE}/s/13/${tonight}`, { timeout: 60_000 }).catch(() => {})
+    check(page.url() === `${BASE}/s/13/${tonight}`, `앱이 이어받으면 주소창은 오늘 밤의 그 명소다: ${page.url()}`)
+    await settle(page)
+    check((await pressedNight(page, PLACE)) === "오늘 밤", `장소 화면은 오늘 밤이다: ${await pressedNight(page, PLACE)}`)
+    check((await page.locator(".bb .place-view").count()) === 1, "장소 화면은 하나만 있다")
+    await page.goBack()
+    await page.waitForSelector(".bb.spots-page .row", { timeout: 30_000 })
+    check(page.url() === `${BASE}/spots`, `뒤로 가면 명소 모음으로 돌아온다: ${page.url()}`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

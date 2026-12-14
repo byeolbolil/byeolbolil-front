@@ -1,0 +1,38 @@
+/*
+ * 명소 모음(/spots). 앱 화면의 머리와 목록 줄(tonight.css)을 쓰고, 넓은 화면에서도 지도 없이 한 줄로 읽히게 둔다.
+ * 아래 탭이 없어서 아래 여백은 앱보다 적다.
+ */
+.bb.spots-page {
+  padding-bottom: 48px;
+
+  .spots-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .spots-body h1 {
+    margin: 0;
+    font-size: var(--t-28);
+    font-weight: 700;
+  }
+  .rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+@media (min-width: 1080px) {
+  .bb.spots-page {
+    display: block;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    max-width: 720px;
+  }
+}

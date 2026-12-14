@@ -1554,6 +1554,9 @@
     cursor: pointer;
     transition: border-color 0.12s ease;
   }
+  a.set-link {
+    text-decoration: none;
+  }
   .set-link-icon {
     flex: none;
     display: grid;
