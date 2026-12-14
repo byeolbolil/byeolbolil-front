@@ -101,13 +101,18 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" })
   await page.waitForSelector(ready, { timeout: 90_000 })
   // 장소 화면의 일곱 밤 등급이 올 때까지 기다린다. 장소 화면이 없는 페이지(명소 모음)는 기다리지 않는다
-  if (placeView) {
-    await page
-      .waitForFunction(() => document.querySelectorAll('.bb .place-view .nights button:not([data-level="NONE"])').length > 2, null, { timeout: 30_000 })
-      .catch(() => {})
-  }
+  if (placeView) await placeNightsSettled(page)
   return { context, page, errors }
 }
+
+/**
+ * 장소 화면의 일곱 밤 등급이 올 때까지 기다린다. 명소 주소는 서버가 그린 장소 화면을 앱이 이어받는데, 서버는 녹화본이 아니라
+ * 실제 백엔드에 묻고 실제 시계로 밤을 고르므로 이어받기 전의 장소 화면은 녹화한 밤과 다르다. 이어받은 뒤에 화면을 본다
+ */
+const placeNightsSettled = (page) =>
+  page
+    .waitForFunction(() => document.querySelectorAll('.bb .place-view .nights button:not([data-level="NONE"])').length > 2, null, { timeout: 30_000 })
+    .catch(() => {})
 
 const heroName = (page) => page.locator(".bb .tonight .sky-text h1").first().innerText()
 /** 장소 화면의 글. 좁은 화면 맨 위의 후보 줄(다른 곳의 이름이 다 들어 있다)은 뺀다 */
@@ -993,6 +998,7 @@ const scenarios = {
     check(moved !== opened && moved.startsWith(opened.replace(/\d{4}-\d{2}-\d{2}$/, "")), `밤을 고르면 주소의 날짜만 바뀐다: ${moved}`)
     await page.reload()
     await waitHero(page, name)
+    await placeNightsSettled(page)
     check((await heroName(page)) === name, `새로 고쳐도 같은 장소다: ${await heroName(page)}`)
     check((await pressedNight(page, PLACE)) === night, `새로 고쳐도 같은 밤이다: ${await pressedNight(page, PLACE)}`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
