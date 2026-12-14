@@ -349,7 +349,7 @@ function fakeMembers({ nickname, taken = [], loggedIn = true, provider = "KAKAO"
         if (isTaken(name)) return reply(route, 409, { success: false, status: 409, message: "이미 쓰는 닉네임입니다." })
         server.nickname = name
       }
-      return json(route, { memberId: 1, nickname: server.nickname, authProvider: provider })
+      return json(route, { memberId: 1, nickname: server.nickname, authProvider: provider, email: "star@example.com" })
     })
   }
   return { server, setup }
@@ -1560,6 +1560,7 @@ const scenarios = {
     check((await account.innerText()).includes("홍길동😀님"), "제공자가 준 닉네임으로 로그인되어 있다")
 
     await account.click()
+    check((await page.locator(".bb .acct-menu .acct-account").innerText()) === "카카오 계정 · star@example.com", "계정 메뉴에 가입한 계정과 이메일이 보인다")
     await page.getByRole("menuitem", { name: "닉네임 바꾸기" }).click()
     const input = page.locator(".bb .sheet #nickname")
     await input.waitFor()
