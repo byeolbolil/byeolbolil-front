@@ -90,12 +90,16 @@ function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
 }
 
-async function getJson(path: string): Promise<unknown> {
+/**
+ * 서버에서 백엔드의 JSON을 받는다. `revalidate`초 동안은 Next의 데이터 캐시가 답한다.
+ * 같은 요청 안에서 주소와 옵션이 같은 요청은 한 번만 나간다(페이지 제목과 본문이 같은 `/week`를 함께 쓴다).
+ */
+export async function getServerJson(path: string, revalidate: number = SHARE_REVALIDATE_SECONDS, timeoutMs = 5000): Promise<unknown> {
   const response = await fetch(`${apiBase()}${path}`, {
     headers: { Accept: "application/json" },
-    next: { revalidate: SHARE_REVALIDATE_SECONDS },
+    next: { revalidate },
     // 카드를 기다리는 메신저가 오래 걸리면 미리보기를 포기한다. 늦으면 이름과 날짜만 그린다
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   if (!response.ok) throw new Error(`${path} ${response.status}`)
   return response.json()
@@ -105,20 +109,25 @@ async function getJson(path: string): Promise<unknown> {
 export async function loadShareCard(entry: Entry, now: Date = new Date()): Promise<ShareCard> {
   // 기준(맑아야 할 시간, 이 시각 전)은 보내지 않아 기본 기준으로 매긴다. 보낸 사람이 기준을 바꿨다면 그가 본 등급과
   // 다를 수 있다. 주소를 누구에게나 같게 두고 카드를 함께 캐시하려는 선택이다(백엔드 docs/decisions.md 2026-11-29)
-  const weekPath =
-    entry.kind === "spot"
-      ? `/api/v1/recommendations/week?spotId=${entry.spotId}`
-      : `/api/v1/recommendations/week?lat=${entry.lat.toFixed(5)}&lon=${entry.lon.toFixed(5)}`
   const [outlook, area] = await Promise.all([
-    getJson(weekPath)
-      .then(unwrapWeek)
-      .catch(() => null),
+    entry.kind === "spot"
+      ? loadSpotWeek(entry.spotId)
+      : getServerJson(`/api/v1/recommendations/week?lat=${entry.lat.toFixed(5)}&lon=${entry.lon.toFixed(5)}`)
+          .then(unwrapWeek)
+          .catch(() => null),
     entry.kind === "at"
-      ? getJson(`/api/v1/geocode/reverse?lat=${entry.lat.toFixed(3)}&lon=${entry.lon.toFixed(3)}`)
+      ? getServerJson(`/api/v1/geocode/reverse?lat=${entry.lat.toFixed(3)}&lon=${entry.lon.toFixed(3)}`)
           .then(unwrapAreaName)
           .catch(() => null)
       : Promise.resolve(null),
   ])
   const fallbackName = entry.kind === "at" ? (area ? `${area} 근처` : `${entry.lat}, ${entry.lon}`) : null
   return shareCardOf(entry, outlook, fallbackName, now)
+}
+
+/** 명소 하나의 이번 주를 기본 기준으로 받는다. 받지 못하면 null이다. 카드와 명소 페이지의 본문이 함께 쓴다 */
+export async function loadSpotWeek(spotId: number): Promise<WeekOutlook | null> {
+  return getServerJson(`/api/v1/recommendations/week?spotId=${spotId}`)
+    .then(unwrapWeek)
+    .catch(() => null)
 }

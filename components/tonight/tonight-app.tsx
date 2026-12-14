@@ -30,6 +30,7 @@ import { useNight, useNightSummary, usePrefetchNights } from "@/lib/tonight/use-
 import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import { sharePath, type Entry } from "@/lib/tonight/share-url"
+import { withAbout, type EntryPreview } from "@/lib/tonight/spot-page"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { AccountButton } from "./account-button"
@@ -160,8 +161,12 @@ type EntryStep = { status: "fetching" } | { status: "waiting"; date: string; pla
 /**
  * 메인 화면. 설정과 출발 위치를 읽어 오늘 밤 추천을 받고, 탭에 따라 화면을 바꾼다.
  * `entry`가 있으면(`/s/...`, `/at/...` 주소로 들어오면) 그 장소의 그 밤을 장소 화면에 띄우고 시작한다.
+ *
+ * `initial`은 서버가 기본 기준으로 미리 받아 둔 그 명소의 첫 장소 화면이다(`/s/...`에만 있다). 주소의 장소를 여는 동안
+ * 기다리는 그림 대신 이것을 그려서, 서버가 보낸 HTML에 장소 화면이 들어 있고 검색 로봇도 읽는다. 앱이 같은 밤의 추천을
+ * 받으면 같은 키의 장소 화면이 이어받으므로 다시 그려지지 않고 값만 바뀐다(백엔드 docs/decisions.md 2026-12-15).
  */
-export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
+export function TonightApp({ entry = null, initial = null }: { entry?: Entry | null; initial?: EntryPreview | null } = {}) {
   const settingsState = useSettings()
   const settings = useMemo(() => settingsOf(settingsState), [settingsState])
   const isAuthenticated = authStore((state) => state.isAuthenticated)
@@ -353,6 +358,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
   const ready = settingsState.hydrated && !locating && (!hadToken.current || !isInitializing)
   /** 주소로 들어온 장소. 처음 볼 밤을 정할 때까지 추천을 받지 않아서, 오늘 밤을 받았다가 그 밤으로 바뀌지 않게 한다 */
   const [entryStep, setEntryStep] = useState<EntryStep | null>(entry ? { status: "fetching" } : null)
+  /** 주소의 명소를 여는 동안 보여 줄, 서버가 그려 둔 장소 화면 */
+  const entryPreview =
+    entryStep && entry?.kind === "spot" && initial?.place.spotId === entry.spotId ? initial : null
   const night = useNight(selectedDate, query, ready && entryStep?.status !== "fetching")
   const data = night.data
   listDate.current = data?.date
@@ -740,7 +748,9 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
         : data.places.find((place) => samePosition(place, weekPlace))
     const weekNight = weekPlace.nights.find((item) => item.date === date)
     const name = weekPlace.name ?? (entryArea ? `${entryArea} 근처` : ENTRY_UNNAMED)
-    const shown = listedPlace ?? (weekNight ? entryPlaceOf(weekPlace, weekNight, name) : null)
+    // 그 밤의 추천에 없는 명소(이동 시간 한도 밖)는 이번 주에 소개가 없으므로 서버가 받아 둔 소개를 붙인다
+    const about = initial && initial.place.spotId !== undefined && initial.place.spotId === weekPlace.spotId ? initial.place : null
+    const shown = listedPlace ?? (weekNight ? withAbout(entryPlaceOf(weekPlace, weekNight, name), about) : null)
     if (!shown) {
       // 겨울 통제로 그 밤의 평가가 없는 명소. 목록은 그 밤에 두고, 장소 화면 대신 왜 열리지 않았는지 알린다
       if (closedOn(weekPlace, date)) {
@@ -753,6 +763,8 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     setDetailSpotId(shown.spotId ?? null)
     setDetailSnapshot(shown)
     setMapFocus({ lat: shown.latitude, lon: shown.longitude, at: Date.now() })
+    // 서버가 그려 둔 첫 장소 화면은 들어올 때의 값이라 바뀌지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryStep, data, night.stale, entryArea, openClosure])
   // 지역 이름이 장소 화면을 띄운 뒤에 오면 그때 이름을 붙인다
   useEffect(() => {
@@ -1543,6 +1555,25 @@ export function TonightApp({ entry = null }: { entry?: Entry | null } = {}) {
     )
   } else if (night.error) {
     content = <NightError error={night.error} onRetry={reloadNights} />
+  } else if (entryPreview) {
+    // 주소의 명소를 여는 동안. 서버가 그린 장소 화면을 그대로 두고, 열리면 아래의 장소 화면이 같은 키로 이어받는다.
+    // 후보 목록 칸은 비워 두어 카드의 너비가 나중에 바뀌지 않게 한다
+    content = (
+      <div className="view">
+        <PlaceView
+          key={`${entryPreview.place.latitude},${entryPreview.place.longitude}/${entryPreview.date}`}
+          place={entryPreview.place}
+          placeDate={entryPreview.date}
+          date={entryPreview.date}
+          dates={entryPreview.dates}
+          criteria={query}
+          showScore={settings.showScore}
+          onOpenWhy={openWhy}
+          onOpenGuide={openGuide}
+          onDateChange={() => {}}
+        />
+      </div>
+    )
   } else if (data && tonightDate) {
     content = (
       <div className={`view${refreshing}`} aria-busy={night.loading}>

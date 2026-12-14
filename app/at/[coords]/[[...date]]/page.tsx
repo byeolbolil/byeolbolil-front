@@ -11,7 +11,9 @@ async function entryOf(params: Params) {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { coords, date } = await params
-  return shareMetadata(await entryOf(params), `/og/at/${coords}${date?.[0] ? `/${date[0]}` : ""}`)
+  const metadata = await shareMetadata(await entryOf(params), `/og/at/${coords}${date?.[0] ? `/${date[0]}` : ""}`)
+  // 좌표 주소는 공유하려고 만든 주소라 검색에 싣지 않는다. 메신저의 미리보기 카드는 그대로다
+  return { ...metadata, robots: { index: false } }
 }
 
 export default async function Page({ params }: { params: Params }) {

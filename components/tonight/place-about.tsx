@@ -38,6 +38,8 @@ interface PlaceAboutProps {
   amenities?: unknown
   /** 시설이면 안내 줄이 가는 법이 아니라 운영 시간과 예약 방법이다 */
   facility?: boolean
+  /** 다른 탭을 보고 있어 숨겨 둔 소개 */
+  hidden?: boolean
 }
 
 /**
@@ -45,7 +47,7 @@ interface PlaceAboutProps {
  * 그곳에서 찍은 영상을 보여 주고, 마지막에 더 읽을 글과 검색을 둔다. 찾아보지 않아도 되게 미리 조사한 내용이 먼저다.
  * 직접 저장한 내 장소처럼 적어 둔 내용이 없으면 아무것도 그리지 않는다.
  */
-export function PlaceAbout({ name, description, guide, caution, links, points, videos, amenities, facility = false }: PlaceAboutProps) {
+export function PlaceAbout({ name, description, guide, caution, links, points, videos, amenities, facility = false, hidden = false }: PlaceAboutProps) {
   const references = safeLinks(links)
   const spots = safePoints(points)
   const clips = safeVideos(videos)
@@ -57,7 +59,7 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
     return null
   }
   return (
-    <div className="about">
+    <div className="about" hidden={hidden}>
       {description ? <p className="about-desc">{description}</p> : null}
       {basicLines.length > 0 ? (
         <dl className="about-amenities">
