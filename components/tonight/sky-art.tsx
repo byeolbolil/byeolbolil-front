@@ -55,7 +55,9 @@ export function SkyArt({ place, hour }: SkyArtProps) {
   const daylight = hour ? !hour.dark : false
 
   // 가장 어두운 하늘에서 가장 많고 도시에서 가장 적다. 달빛이 밝으면 더 준다
-  const glow = skyGlow(place.skyBrightness)
+  // 서버(Node)와 브라우저의 로그 함수가 끝자리에서 다를 수 있어 셋째 자리에서 끊는다. 서버가 그린 장소 화면을 브라우저가
+  // 이어받을 때 그림의 값이 어긋나지 않게 한다
+  const glow = Math.round(skyGlow(place.skyBrightness) * 1000) / 1000
   const starCount = Math.round((150 - 125 * glow) * (1 - 0.55 * moon))
   const stars = Array.from({ length: 150 }, () => ({
     x: random() * WIDTH,
