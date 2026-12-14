@@ -64,6 +64,14 @@ pnpm dev          # http://localhost:3000
 
 Vercel에서는 `vercel.json`이 `NEXT_PUBLIC_API_URL`을 운영 백엔드로 넣어 준다.
 
+로그인 창에 보일 소셜 로그인은 `NEXT_PUBLIC_SOCIAL_PROVIDERS`로 고른다. 제공자의 앱이 개발 상태이면 등록한 계정만
+로그인되므로, 누구나 로그인되는 것만 적는다(백엔드 이슈 #53). 빌드할 때 읽으므로 값을 바꾸면 다시 배포한다.
+
+```bash
+NEXT_PUBLIC_SOCIAL_PROVIDERS=kakao,google   # 적은 순서대로 보인다. 모르는 이름은 버린다
+# 없으면 카카오, 네이버, 구글 셋 다 보이고, 비워 두면(NEXT_PUBLIC_SOCIAL_PROVIDERS=) 소셜 영역과 그 아래 고지를 숨긴다
+```
+
 검색 사이트의 소유 확인 값은 Vercel 프로젝트의 환경변수로 넣는다. 둘 다 없어도 되고, 없으면 그 `<meta>`를 내지 않는다.
 빌드할 때 읽으므로 값을 바꾸면 다시 배포한다.
 

@@ -12,18 +12,22 @@ import {
   cleanNickname,
   nicknameProblem,
 } from "@/lib/tonight/nickname"
+import { socialProviders, type SocialProvider } from "@/lib/tonight/social-providers"
 import { reportEvent } from "@/lib/tonight/usage-events"
 import { useNicknameTaken } from "@/lib/tonight/use-nickname-taken"
 import { Sheet } from "./sheet"
 
 type Mode = "login" | "register" | "reset"
-type Provider = "kakao" | "naver" | "google"
+type Provider = SocialProvider
 
-const PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [
-  { value: "kakao", label: "카카오로 계속" },
-  { value: "naver", label: "네이버로 계속" },
-  { value: "google", label: "구글로 계속" },
-]
+const PROVIDER_LABELS: Record<Provider, string> = {
+  kakao: "카카오로 계속",
+  naver: "네이버로 계속",
+  google: "구글로 계속",
+}
+
+/** 로그인 창에 보이는 소셜 로그인. 빌드할 때 정해진다(`lib/tonight/social-providers.ts`) */
+const PROVIDERS = socialProviders(process.env.NEXT_PUBLIC_SOCIAL_PROVIDERS)
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // 서버와 같은 규칙: 8자 이상, 영문자, 숫자, 특수문자(!@#$%^&*)를 하나씩 이상 (백엔드 저장소 docs/API.md "회원가입")
@@ -190,25 +194,23 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
       <div className="login">
         {reason === "save" ? <p className="login-why">로그인하면 바로 북마크돼요</p> : null}
         {reason === "alerts" ? <p className="login-why">로그인하면 북마크한 곳의 좋은 밤을 알려 드려요</p> : null}
-        <div className="login-social">
-          {PROVIDERS.map((provider) => (
-            <button
-              key={provider.value}
-              type="button"
-              className="btn"
-              data-provider={provider.value}
-              onClick={() => leaveFor(provider.value)}
-            >
-              {provider.label}
-            </button>
-          ))}
-        </div>
-        {/* 소셜 로그인은 처음 누르면 곧 가입이라 체크 칸 대신 고지로 동의를 받는다(백엔드 저장소 docs/decisions.md 2026-11-28) */}
-        <p className="login-terms">
-          소셜 계정으로 처음 계속하면 만 14세 이상이고 <a href="/terms">이용약관</a>과{" "}
-          <a href="/privacy">개인정보처리방침</a>에 동의하는 것으로 봐요.
-        </p>
-        <div className="login-or">또는 이메일</div>
+        {PROVIDERS.length > 0 ? (
+          <>
+            <div className="login-social">
+              {PROVIDERS.map((provider) => (
+                <button key={provider} type="button" className="btn" data-provider={provider} onClick={() => leaveFor(provider)}>
+                  {PROVIDER_LABELS[provider]}
+                </button>
+              ))}
+            </div>
+            {/* 소셜 로그인은 처음 누르면 곧 가입이라 체크 칸 대신 고지로 동의를 받는다(백엔드 저장소 docs/decisions.md 2026-11-28) */}
+            <p className="login-terms">
+              소셜 계정으로 처음 계속하면 만 14세 이상이고 <a href="/terms">이용약관</a>과{" "}
+              <a href="/privacy">개인정보처리방침</a>에 동의하는 것으로 봐요.
+            </p>
+            <div className="login-or">또는 이메일</div>
+          </>
+        ) : null}
         <form className="login-form" onSubmit={submit} noValidate>
           <input
             className="text-input"
