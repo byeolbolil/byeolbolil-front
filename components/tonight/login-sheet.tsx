@@ -12,6 +12,7 @@ import {
   cleanNickname,
   nicknameProblem,
 } from "@/lib/tonight/nickname"
+import { reportEvent } from "@/lib/tonight/usage-events"
 import { useNicknameTaken } from "@/lib/tonight/use-nickname-taken"
 import { Sheet } from "./sheet"
 
@@ -61,6 +62,10 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
   const emailKey = email.trim().toLowerCase()
   const codeSent = codeSentTo !== null && codeSentTo === emailKey
   const waitSeconds = Math.max(0, Math.ceil((resendAt - now) / 1000))
+
+  useEffect(() => {
+    reportEvent("LOGIN_OPEN")
+  }, [])
 
   useEffect(() => {
     if (resendAt <= Date.now()) return
@@ -163,6 +168,7 @@ export function LoginSheet({ reason, onClose, onDone, onLeave }: LoginSheetProps
           emailCode: code.trim(),
           agreedToTerms: true,
         })
+        reportEvent("SIGNUP_DONE")
       }
       await membersApi.getMe()
       onDone()

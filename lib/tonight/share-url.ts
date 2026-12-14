@@ -78,3 +78,11 @@ export function coordsPath(position: { lat: number; lon: number }, date: string 
 export function sharePath(place: Pick<NightPlace, "spotId" | "latitude" | "longitude">, date: string): string {
   return place.spotId !== undefined ? spotPath(place.spotId, date) : coordsPath({ lat: place.latitude, lon: place.longitude }, date)
 }
+
+/**
+ * 공유 버튼이 넘기는 주소. 받은 사람이 이 주소로 들어온 방문을 공유로 셀 수 있게 `?ref=share`를 붙인다(`visit-ref.ts`).
+ * 주소의 뜻(장소와 밤)은 경로에만 있어서 `ref`가 붙어도 들어오는 화면과 미리보기 카드, 대표 주소는 같다.
+ */
+export function shareLink(origin: string, place: Pick<NightPlace, "spotId" | "latitude" | "longitude">, date: string): string {
+  return `${origin}${sharePath(place, date)}?ref=share`
+}

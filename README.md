@@ -111,13 +111,14 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 지도 검색의 최근 기록(고르고 다시 열기, 하나씩과 모두 지우기)과 좌표 입력으로 그 자리 카드를 열기,
 고른 자리와 명소의 카드에서 지도의 더 어두운 곳 찾기 모드를 켜서 찾은 곳만 보고, 줄과 표식으로 고르고, 찾는 범위를 바꿔 다시 찾고, 닫거나 뒤로 가서 보던 카드로 돌아오기(찾지 못했을 때 다시 찾기 포함),
 겨울 통제로 길이 막힌 명소의 흐린 표식을 눌러 경고창 보기(올겨울 공지가 있는 곳과 없는 곳),
-공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소를 본다.
+공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소(`?ref=share`가 붙는다)를 본다.
+공유 주소로 들어와 장소 화면 열기, 다른 밤 고르기, 길찾기, 공유를 하면 그 이름을 한 번씩만 세고 새로 고쳐도 다시 세지 않는지도 본다.
 명소 모음에서 명소를 눌러 그 명소의 오늘 밤 장소 화면이 뜨는지도 본다(명소 모음과 명소 페이지의 서버 쪽은 녹화본이 아니라
 `NEXT_PUBLIC_API_URL`의 백엔드에 묻는다).
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, visitRef, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, visitRef, usageEvents, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -198,6 +199,11 @@ scripts/
   운영 도메인과 `localhost:3000`만 허용해서, 브라우저가 백엔드를 직접 부르면 Vercel 미리보기 주소에서 막힌다.
 - 로그인, 회원, 북마크, 관측 후기(`lib/api/reports.ts`, 좌표 후기와 근처, 전국, 지도 레이어 포함), 후기 사진(`lib/api/media.ts`), 장비 묶음(`lib/api/gear.ts`)은
   `lib/api`의 axios 클라이언트가 백엔드를 직접 부른다. 사진과 영상의 바이트만은 업로드 주소로 저장소(R2)에 `fetch`로 바로 올린다.
+- 들어온 링크의 출처(`?ref=`)와 화면에서 일어난 일(장소 화면 열기, 다른 밤 고르기, 길찾기, 공유, 북마크, 알림 켜기,
+  다음 좋은 밤 안내 누르기, 로그인 창 열기, 가입)은 `POST /api/v1/visits`, `/events`로 탭마다 이름별로 한 번 센다
+  (`lib/tonight/visit-ref.ts`, `lib/tonight/usage-events.ts`). 쿠키 없이 `keepalive`로 보내고 실패해도 화면에는 아무 일이 없다.
+  공유 버튼이 넘기는 주소에는 `?ref=share`가 붙고, 들어온 주소의 `ref`는 화면 안에서 다른 장소나 밤으로 옮길 때 주소창에서 뗀다.
+  시나리오와 점검의 녹화본은 이 두 요청을 백엔드에 보내지 않고 받았다고만 답한다.
 - 등급, 밤 패턴, 주의 사항은 enum 이름으로 온다. 문구는 `lib/tonight/wording.ts`에서 붙인다.
 - 설정은 쿼리로 옮겨 보낸다. 몇 시까지는 `preferBefore`, 얼마나 멀리는 `maxTravelMinutes`, 맑은 시간 기준은
   `minClearHours`다. 출발 위치는 소수 둘째 자리(약 1km)로 줄여서 `lat`, `lon`으로 보낸다.

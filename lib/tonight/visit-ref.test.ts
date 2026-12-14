@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { claimVisit, visitBody, visitLanding, visitSource } from "./visit-ref"
+import { addressWithoutRef, claimVisit, visitBody, visitLanding, visitSource } from "./visit-ref"
 
 function memory(): Pick<Storage, "getItem" | "setItem"> {
   const map = new Map<string, string>()
@@ -11,6 +11,10 @@ describe("visitSource", () => {
     expect(visitSource("?ref=mcp")).toBe("mcp")
     expect(visitSource("?a=1&ref=mcp")).toBe("mcp")
     expect(visitSource("?ref=MCP")).toBe("mcp")
+    for (const source of ["share", "kakao", "insta", "threads", "naver", "cafe"]) {
+      expect(visitSource(`?ref=${source}`)).toBe(source)
+    }
+    expect(visitSource("?ref=Share")).toBe("share")
   })
   it("없거나 모르는 값이면 null이다", () => {
     expect(visitSource("")).toBeNull()
@@ -58,5 +62,16 @@ describe("visitBody", () => {
     expect(visitBody("?ref=mcp", "/s/12/2026-12-19")).toEqual({ source: "mcp", landing: "SPOT" })
     expect(visitBody("?ref=mcp", "/")).toEqual({ source: "mcp", landing: "HOME" })
     expect(visitBody("", "/")).toBeNull()
+  })
+})
+
+describe("addressWithoutRef", () => {
+  it("ref만 떼고 나머지는 둔다", () => {
+    expect(addressWithoutRef("?ref=share")).toBe("")
+    expect(addressWithoutRef("?a=1&ref=mcp&b=2")).toBe("?a=1&b=2")
+  })
+  it("ref가 없으면 그대로다", () => {
+    expect(addressWithoutRef("")).toBe("")
+    expect(addressWithoutRef("?a=1")).toBe("?a=1")
   })
 })

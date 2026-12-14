@@ -6,6 +6,7 @@ import { bookmarksApi } from "@/lib/api/bookmarks"
 import { alertCriteriaDiffer, alertSettingsBody, type AlertLevel, type AlertNotice } from "./alerts"
 import { pushEnvironment, subscribeThisDevice, thisDeviceSubscription } from "./push"
 import type { Settings } from "./settings"
+import { reportEvent } from "./usage-events"
 
 /** 화면 설정을 바꾸고 이만큼 멈추면 알림 설정에도 보낸다. 칸을 여러 번 눌러도 한 번만 보낸다 */
 const SYNC_DELAY_MS = 800
@@ -105,6 +106,7 @@ export function useNightAlerts(
       const next = await alertsApi.save(alertSettingsBody(criteria.current, true, minLevel))
       saved.current = { minClearHours: next.minClearHours, preferBefore: next.preferBefore }
       setPhase("on")
+      reportEvent("ALERT_ON")
       return true
     } catch {
       setNotice("failed")

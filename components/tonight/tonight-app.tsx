@@ -30,6 +30,8 @@ import { useNight, useNightSummary, usePrefetchNights } from "@/lib/tonight/use-
 import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import { sharePath, type Entry } from "@/lib/tonight/share-url"
+import { isDirectionsHref, reportEvent } from "@/lib/tonight/usage-events"
+import { addressWithoutRef } from "@/lib/tonight/visit-ref"
 import { withAbout, type EntryPreview } from "@/lib/tonight/spot-page"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
@@ -187,6 +189,16 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     document.documentElement.dataset.red = settings.redScreen ? "1" : "0"
   }, [settings.redScreen])
 
+  // 길찾기 링크를 누른 것을 센다. 장소 카드, 체험 시설, 더 어두운 곳 찾기의 길찾기가 모두 카카오맵의 같은 주소라 한 곳에서 본다
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null
+      if (link && isDirectionsHref(link.getAttribute("href"))) reportEvent("DIRECTIONS")
+    }
+    document.addEventListener("click", onClick, true)
+    return () => document.removeEventListener("click", onClick, true)
+  }, [])
+
   const geo = useGeoPosition(settingsState.hydrated && settings.origin.kind === "gps")
   const origin = resolveOrigin(settings.origin, geo.position)
   const originLat = origin?.lat ?? null
@@ -324,6 +336,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   useEffect(() => {
     try {
       if (window.sessionStorage.getItem(WELCOME_KEY) === "1") {
+        reportEvent("SIGNUP_DONE")
         setWelcome(true)
         welcomed.current = true
       }
@@ -668,6 +681,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       scrollPanelTo(0)
     }
     const found = findPlace(key)
+    reportEvent("PLACE_OPEN")
     setDetailKey(key)
     setDetailSpotId(found?.spotId ?? null)
     // 북마크를 하거나 빼면 키가 바뀐다. 들고 있으면 그때 같은 자리로 다시 찾는다
@@ -759,6 +773,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       return
     }
     entryShown.current = true
+    reportEvent("PLACE_OPEN")
     setDetailKey(placeKey(shown))
     setDetailSpotId(shown.spotId ?? null)
     setDetailSnapshot(shown)
@@ -773,6 +788,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   }, [entryArea, detailSnapshot])
 
   const selectDate = (date: string) => {
+    if (date !== (selectedDate ?? tonightDate)) reportEvent("NIGHT_CHANGE")
     setSelectedDate(date === tonightDate ? null : date)
     // 목록의 밤을 고르면 장소 화면에서 고른 밤은 버린다. 같은 밤을 다시 눌러도 그 밤으로 맞춘다
     setPlaceNight(null)
@@ -1403,7 +1419,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         : "/"
   useEffect(() => {
     if (addressPath === null || window.location.pathname === addressPath) return
-    window.history.replaceState(window.history.state, "", `${addressPath}${window.location.search}${window.location.hash}`)
+    // 들어온 링크의 출처(`ref`)는 그 링크로 연 화면의 것이라, 다른 장소나 밤으로 옮기면 뗀다
+    window.history.replaceState(window.history.state, "", `${addressPath}${addressWithoutRef(window.location.search)}${window.location.hash}`)
   }, [addressPath])
   // 달빛 달력의 시각은 지금 보는 장소에서 계산한다. 가볼 만한 곳이 없는 밤처럼 장소가 없으면 출발지(1km로 줄여서),
   // 그것도 없으면 남한의 가운데쯤이다. 국내에서는 어디서 계산해도 그믐이 드는 날은 같고, 시각만 수십 분 안에서 달라진다
@@ -1610,6 +1627,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
             onDateChange={(date) => {
+              if (date !== viewNightDate) reportEvent("NIGHT_CHANGE")
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
             }}
             // 명소는 그 명소의 후기, 명소가 아닌 자리(직접 고른 위치의 북마크)는 그 좌표 근처의 후기를 보여 준다
