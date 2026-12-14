@@ -1,6 +1,9 @@
 import { shareMetadata, SharePage } from "@/components/share/share-page"
 import { coordsEntry } from "@/lib/tonight/share-url"
 
+/** 요청마다 그린다. 까닭은 명소 주소(`app/s/...`)와 같다. 예보를 받지 못한 때의 제목이 페이지째 남지 않게 한다 */
+export const dynamic = "force-dynamic"
+
 type Params = Promise<{ coords: string; date?: string[] }>
 
 /** 날짜 뒤에 경로가 더 붙은 주소는 깨진 주소로 보고 목록을 연다 */
