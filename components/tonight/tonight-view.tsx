@@ -8,8 +8,7 @@ import { placeKey } from "@/lib/tonight/place"
 import { forecastConfidence } from "@/lib/tonight/forecast-confidence"
 import { nightName, windowText } from "@/lib/tonight/time"
 import type { Coordinates } from "@/lib/tonight/settings"
-import type { NightPlace, NightQuery, NightRecommendation } from "@/lib/tonight/types"
-import { useNextGoodNight } from "@/lib/tonight/use-next-good-night"
+import type { NightPlace, NightRecommendation } from "@/lib/tonight/types"
 import { FacilityList } from "./facility-list"
 import { ForecastCredit } from "./forecast-credit"
 import { HeroCard } from "./hero-card"
@@ -37,12 +36,8 @@ interface NightCardProps {
   night: NightRecommendation
   /** 오늘 밤의 날짜. 밤의 이름("내일 밤", "목요일 밤")을 붙일 때 기준이 된다 */
   tonightDate: string
-  /** 이 밤 뒤로 고를 수 있는 날짜들 */
-  laterDates: readonly string[]
-  query: NightQuery
   /** 목록이나 지도에서 고른 장소. 없으면 그 밤에 가장 좋은 곳을 보여준다 */
   selected: NightPlace | null
-  onSelectDate: (date: string) => void
   extras?: (place: NightPlace) => CardExtras
   /** 달빛 달력과 촬영 안내. 장소 화면이 없는 밤에도 열 수 있어야 해서 여기에도 둔다 */
   onOpenMoon?: () => void
@@ -50,6 +45,8 @@ interface NightCardProps {
   onOpenGuide?: () => void
   /** 장소 카드에 관측 점수를 숫자로 보일지. 설정의 고급에서 켠다 */
   showScore?: boolean
+  /** 가볼 만한 곳이 없는 밤에 두는 "다음 좋은 밤" 줄(`NextNightLine`). 아직 고르지 못했으면 undefined다 */
+  nextLine?: ReactNode
 }
 
 /**
@@ -60,15 +57,13 @@ interface NightCardProps {
 export function NightCard({
   night,
   tonightDate,
-  laterDates,
-  query,
   selected,
-  onSelectDate,
   extras,
   onOpenMoon,
   onOpenWhy,
   onOpenGuide,
   showScore = false,
+  nextLine,
 }: NightCardProps) {
   const view = buildNightView(night)
   const name = nightName(night.date, tonightDate)
@@ -87,11 +82,8 @@ export function NightCard({
           name={name}
           compact={place !== null}
           maxTravelHours={maxTravelHours}
-          tonightDate={tonightDate}
-          laterDates={laterDates}
-          query={query}
-          onSelectDate={onSelectDate}
           changeable={changeable}
+          nextLine={nextLine}
         />
       )}
       {place ? (
@@ -294,42 +286,22 @@ interface EmptyNightProps {
   /** 장소 카드 위에 놓을 때. 사진 없이 한 줄로 줄인다 */
   compact: boolean
   maxTravelHours: number | null
-  tonightDate: string
-  laterDates: readonly string[]
-  query: NightQuery
-  onSelectDate: (date: string) => void
   /** 모레부터의 밤이라 예보가 바뀌기 쉬운지. 구름 탓에 갈 곳이 없는 밤에만 알린다 */
   changeable: boolean
+  nextLine?: ReactNode
 }
 
-/** 가볼 만한 곳이 없는 밤. 그 뒤의 날짜에서 가볼 만한 첫 밤을 찾아 알려준다. */
-function EmptyNight({ kind, name, compact, maxTravelHours, tonightDate, laterDates, query, onSelectDate, changeable }: EmptyNightProps) {
+/**
+ * 가볼 만한 곳이 없는 밤. 구름이 많거나 아쉬운 곳뿐인 밤이면 그 아래에 다음 좋은 밤 줄을 둔다. 줄은 앱이 밤 요약에서
+ * 골라 그린다(`NextNightLine`). 요약을 받는 동안에는 같은 자리에 찾는 중이라고 적는다.
+ */
+function EmptyNight({ kind, name, compact, maxTravelHours, changeable, nextLine }: EmptyNightProps) {
   const lookAhead = kind === "CLOUDY" || kind === "POOR"
   const change = lookAhead && changeable ? <span className="why-change">예보는 바뀔 수 있어요</span> : null
-  const next = useNextGoodNight(lookAhead, laterDates, query)
   const message = emptyMessage(kind, maxTravelHours)
   const photo = CLOUDY_NIGHT_PHOTO
 
-  let body: ReactNode = null
-  if (next.status === "searching") {
-    body = <p className="calm">다음 맑은 밤을 찾고 있어요.</p>
-  } else if (next.status === "found") {
-    body = (
-      <>
-        <p className="calm">
-          <b>{nightName(next.date, tonightDate)}</b>에는 {next.place.name}에서{" "}
-          {next.place.bestWindow ? `${windowText(next.place.bestWindow)}에 ` : ""}맑겠어요.
-        </p>
-        <div className="actions">
-          <button type="button" className="btn primary" onClick={() => onSelectDate(next.date)}>
-            {nightName(next.date, tonightDate)} 추천 보기
-          </button>
-        </div>
-      </>
-    )
-  } else if (next.status === "none") {
-    body = <p className="calm">앞으로 며칠은 맑은 밤이 없어요.</p>
-  }
+  const body: ReactNode = !lookAhead ? null : nextLine === undefined ? <p className="calm">다음 좋은 밤을 찾고 있어요.</p> : nextLine
 
   if (compact) {
     return (

@@ -1535,6 +1535,123 @@ const scenarios = {
   },
 
   /**
+   * 별 보기 어려운 밤에 들어오면 첫 화면에 다음 좋은 밤을 한 줄로 알린다(백엔드 이슈 #51). 누르면 후보 목록이 그 밤이 된다.
+   * 옆의 알림 받기는 로그인하지 않았으면 로그인 창을 열고, 로그인하면 그 밤의 가장 좋은 곳을 북마크하고 알림을 켠다.
+   * 오늘 밤의 후보를 모두 별 보기 어려운 곳으로 바꾸고, 밤마다의 등급도 오늘 밤만 NO로 바꿔서 만든다
+   */
+  async nextNight(browser, kind) {
+    const tonight = tapeTonight()
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS" }
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+    const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+    const bookmarks = []
+    const posted = []
+    let goodDate = null
+    const setup = async (context) => {
+      await members.setup(context)
+      await alerts.setup(context)
+      await context.route("**/api/v1/recommendations/tonight**", async (route) => {
+        const body = await tape.json(route)
+        for (const place of body.data.places) place.level = "NO"
+        await route.fulfill({ json: body, headers: cors })
+      })
+      await context.route(/\/api\/v1\/recommendations\/nights(\?|$)/, async (route) => {
+        const body = await tape.json(route)
+        for (const night of body.data.nights) {
+          if (night.date === tonight) {
+            night.level = "NO"
+            night.goodCount = 0
+          }
+        }
+        goodDate = body.data.nights.find((night) => night.date > tonight && (night.level === "GOOD" || night.level === "STRONG"))?.date ?? null
+        await route.fulfill({ json: body, headers: cors })
+      })
+      await context.route("**/api/v1/bookmarks**", (route) => {
+        const request = route.request()
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+        if (request.method() === "POST") {
+          const body = request.postDataJSON()
+          const saved = { bookmarkId: bookmarks.length + 1, ...body, latitude: body.latitude ?? 37.6, longitude: body.longitude ?? 128.7, address: body.address ?? "", memo: null }
+          bookmarks.push(saved)
+          return route.fulfill({ status: 200, headers: cors, json: { success: true, status: 200, message: "scenarios", data: saved } })
+        }
+        return route.fulfill({ status: 200, headers: cors, json: { success: true, status: 200, message: "scenarios", data: bookmarks } })
+      })
+      await context.route(/\/api\/v1\/events$/, (route) => {
+        const request = route.request()
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
+        posted.push(request.postDataJSON().name)
+        return route.fulfill({ status: 200, headers: cors, json: { success: true, status: 200, message: "ok", data: null } })
+      })
+    }
+    const { context, page, errors } = await open(browser, kind, { setup, ready: ".bb main .tonight" })
+    const line = page.locator(".bb .next-night")
+    await line.waitFor({ timeout: 30_000 }).catch(() => {})
+    check(goodDate !== null, `녹화본의 이번 주에 좋은 밤이 있다: ${goodDate}`)
+    const lineText = (await line.innerText().catch(() => "")).replace(/\n/g, " ")
+    check(lineText.includes("다음 좋은 밤"), `별 보기 어려운 밤의 첫 화면에 다음 좋은 밤을 알린다: ${lineText}`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/next-night-${kind}.png` })
+    await page.locator(".bb .next-night-go").click()
+    await settle(page, 2000)
+    const [, month, day] = (goodDate ?? "0-0-0").split("-").map(Number)
+    const pressed = await page.locator(`${LIST} button[aria-pressed="true"]`).first().getAttribute("aria-label").catch(() => "")
+    check(Boolean(pressed?.includes(`${month}월 ${day}일`)), `누르면 후보 목록이 그 밤이 된다: ${pressed} / ${goodDate}`)
+    check((await page.locator(".bb .next-night").count()) === 0, "좋은 밤에는 그 줄이 없다")
+    check(posted.includes("NEXT_NIGHT") && posted.includes("NIGHT_CHANGE"), `다음 좋은 밤을 누른 것을 센다: ${JSON.stringify(posted)}`)
+
+    // 오늘 밤으로 돌아와 알림을 받는다
+    await page.locator(`${LIST} button`).first().click()
+    await settle(page, 1500)
+    await page.locator(".bb .next-night-alert").click()
+    await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+    check((await page.locator(".bb .sheet").innerText()).includes("좋은 밤을 알려"), "로그인 창이 알림 때문에 열렸다고 알린다")
+    await page.getByLabel("이메일").fill("star@example.com")
+    await page.getByLabel("비밀번호").fill("password1!")
+    await page.locator(".bb .sheet form").getByRole("button", { name: "로그인" }).click()
+    await page.waitForFunction(() => document.body.innerText.includes("좋은 밤에 알려 드릴게요"), null, { timeout: 15_000 }).catch(() => {})
+    check(bookmarks.length === 1, `로그인하면 그 밤의 가장 좋은 곳을 북마크한다: ${JSON.stringify(bookmarks.map((item) => item.name))}`)
+    check(alerts.server.settings.enabled === true && alerts.server.registers.length === 1, `이어서 알림을 켠다 (켜짐 ${alerts.server.settings.enabled}, 구독 ${alerts.server.registers.length})`)
+    check(posted.includes("ALERT_ON") && posted.includes("SAVE") && posted.includes("LOGIN_OPEN"), `켠 것을 센다: ${JSON.stringify(posted)}`)
+    await settle(page, 1500)
+    check((await page.locator(".bb .next-night-alert").count()) === 0, "알림을 켰으면 알림 받기 버튼이 사라진다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 홈 화면에 추가하지 않은 아이폰 사파리에서 다음 좋은 밤 줄의 알림 받기를 누르면, 로그인 창 대신 홈 화면에 추가하는 법을
+   * 그 줄 아래에 알린다. 홈 화면 앱은 사파리와 저장소가 따로라 사파리에서 로그인해도 그 앱에서는 다시 로그인해야 한다
+   */
+  async nextNightIphone(browser, kind) {
+    const tonight = tapeTonight()
+    const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+    const alerts = fakeAlerts({ origin: BASE, device: "iphone-tab" })
+    const setup = async (context) => {
+      await alerts.setup(context)
+      await context.route("**/api/v1/recommendations/tonight**", async (route) => {
+        const body = await tape.json(route)
+        for (const place of body.data.places) place.level = "NO"
+        await route.fulfill({ json: body, headers: cors })
+      })
+      await context.route(/\/api\/v1\/recommendations\/nights(\?|$)/, async (route) => {
+        const body = await tape.json(route)
+        for (const night of body.data.nights) if (night.date === tonight) night.level = "NO"
+        await route.fulfill({ json: body, headers: cors })
+      })
+    }
+    const { context, page, errors } = await open(browser, kind, { setup, ready: ".bb main .tonight" })
+    await page.locator(".bb .next-night-alert").click({ timeout: 30_000 })
+    await settle(page, 600)
+    const notice = await page.locator(".bb .next-night-notice").innerText().catch(() => "")
+    check(notice.includes("홈 화면에 추가"), `홈 화면에 추가하는 법을 알린다: ${notice}`)
+    check((await sheetCount(page)) === 0, "로그인 창을 열지 않는다")
+    check(alerts.server.keyRequests === 0, "구독하지 않는다")
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/next-night-iphone-${kind}.png` })
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 두 주 안의 유성우는 목록 위에 한 줄로 알리고, 누르면 그 밤을 연다. 예보가 닿는 밤이면 후보 목록이 그 밤으로 바뀌고,
    * 닿지 않으면 달빛 달력이 그 날짜를 고른 채 열린다. 녹화한 날에는 두 주 안의 현상이 없을 수 있어서 현상 응답을 만들어 준다.
    * 장소 카드에는 은하수 줄이 늘 있다(뜨지 않는 철에는 언제부터 다시 보이는지 적는다).

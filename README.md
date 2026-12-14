@@ -10,7 +10,7 @@
 
 | 화면 | 내용 |
 |---|---|
-| 목록 | 그 밤을 고르는 날짜 줄(그 밤 전국에서 가장 좋은 곳의 등급), 가장 좋은 곳, 내 장소(로그인했을 때, 줄마다 일곱 밤), 후보 순위 |
+| 목록 | 그 밤을 고르는 날짜 줄(그 밤 전국에서 가장 좋은 곳의 등급), 가장 좋은 곳, 내 장소(로그인했을 때, 줄마다 일곱 밤), 후보 순위. 가볼 만한 곳이 없는 밤(별 둘 아래)이면 가장 좋은 곳 대신 그 사정과 "다음 좋은 밤" 한 줄을 둔다. 날짜 줄과 같은 밤 요약으로 이번 주에서 그 뒤의 첫 좋은 밤을 고르고, 누르면 목록이 그 밤으로 바뀐다. 이번 주에 없으면 그렇다고만 적고 바로 아래의 달빛 달력으로 잇는다. 옆의 "알림 받기"는 로그인하지 않았으면 로그인 창을 열고, 로그인하면(소셜 로그인으로 다녀와도) 그 밤의 가장 좋은 곳을 북마크하고 좋은 밤 알림을 켠다. 홈 화면에 추가하지 않은 아이폰 사파리에서는 로그인 대신 홈 화면에 추가하는 법을 줄 아래에 적는다 |
 | 장소 | 목록, 지도, 내 장소에서 누르면 열린다. 맨 위에 그 밤 후보 가운데 몇 번째로 좋은 곳인지 한 줄로 적는다("오늘 밤 별 보기 가장 좋은 곳", "내일 밤 별 보기 3번째로 좋은 곳"). 목록의 번호와 같은 순서이고, 이 장소의 다른 밤을 고르거나 목록에 없는 곳이면 적지 않는다. 좁은 화면에서는 그 아래에 그 밤 후보를 옆으로 넘기는 한 줄로 둔다. 번호는 목록과 같고, 누르면 목록의 줄을 누른 것과 같으며, 끝의 "모두 보기"는 아래 목록을 다 펼친다. 이 장소의 다른 밤을 골랐으면 그 줄 대신 "그 밤 후보 보기" 버튼을 두고, 누르면 후보 목록을 그 밤으로 맞춘다. 위의 날짜 줄은 그 장소의 일곱 밤이고 날짜를 눌러도 장소는 그대로다. 카드는 그 밤(볼 시간, 밤 띠, 점수와 조건)과 장소 소개 두 탭. 카드 아래에 북마크와 공유, 그 아래 명소의 후기 카드 |
 | 후기 | 장소 화면의 후기 카드에서 열린다. 다녀온 밤이 늦은 후기부터 보여 주고, 아래의 "후기 남기기"로 후기 시트를 연다. 닉네임 아래에 다녀온 밤을 적고, 다녀온 밤보다 이틀 넘게 지나 올린 후기는 올린 날을 함께 적는다("2023년 8월 밤 · 11월 30일에 올림", 새벽 4시 기준의 밤으로 센다). 내 후기는 목록에서 바로 수정하고 삭제한다. 사진을 크게 보면 휴대폰은 좌우로 끌어, PC는 화살표와 ←, →로 넘긴다. 뒤로 가기로 닫힌다 |
 | 후기 탭 | 전국에서 최근에 올라온 후기를 올라온 순서대로 보여 준다. 닉네임과 달, 다녀온 밤, 후기가 남은 곳, 글, 사진과 영상을 크게 놓는다. 곳을 누르면 명소는 장소 화면이, 위치를 공개한 자리는 지도의 그 자리가 열리고, 뒤로 가면 후기 탭의 그 자리로 돌아온다. 아래에 닿으면 다음 쪽을 받고, 탭을 다시 누르면 맨 위로 가서 새로 받는다. 뒤로 가면 그 전에 보던 탭으로 돌아간다 |
@@ -124,9 +124,11 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 명소 모음에서 명소를 눌러 그 명소의 오늘 밤 장소 화면이 뜨는지도 본다(명소 모음과 명소 페이지의 서버 쪽은 녹화본이 아니라
 `NEXT_PUBLIC_API_URL`의 백엔드에 묻는다).
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
-좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다. 알림 API와 브라우저의
+좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다.
+별 보기 어려운 밤에 들어와 다음 좋은 밤 줄로 그 밤의 목록을 열고, 알림 받기에서 로그인해 그 밤의 가장 좋은 곳이 북마크되고 알림이
+켜지는지, 아이폰 사파리 탭에서는 홈 화면에 추가하는 법을 먼저 알리는지도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, visitRef, usageEvents, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
