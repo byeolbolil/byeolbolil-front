@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useToast } from "@/hooks/use-toast"
 import { authApi } from "@/lib/api/authApi"
 import { authStore } from "@/lib/store/authStore"
+import { accountLine } from "@/lib/tonight/account-line"
 import { PersonIcon } from "./icons"
 
 interface AccountButtonProps {
@@ -22,14 +23,16 @@ interface AccountButtonProps {
 }
 
 /**
- * 머리의 로그인 상태. 로그인하지 않았으면 "로그인", 했으면 닉네임을 보여주고 누르면 닉네임 바꾸기, 내 장비, 로그아웃,
- * 탈퇴가 나온다. 계정 정보가 닉네임과 장비 묶음뿐이라 회원 페이지를 따로 두지 않고 이 메뉴에 모은다.
+ * 머리의 로그인 상태. 로그인하지 않았으면 "로그인", 했으면 닉네임을 보여주고 누르면 가입한 계정(제공자와 이메일),
+ * 닉네임 바꾸기, 내 장비, 로그아웃, 탈퇴가 나온다. 계정 정보가 닉네임과 장비 묶음뿐이라 회원 페이지를 따로 두지 않고 이 메뉴에 모은다.
  * 지금 로그인돼 있는지를 어느 화면에서나 알 수 있게 하는 자리다.
  */
 export function AccountButton({ pending, onLogin, onEditNickname, onChangePassword, onWithdraw, onManageGear }: AccountButtonProps) {
   const isAuthenticated = authStore((state) => state.isAuthenticated)
   const nickname = authStore((state) => state.user?.nickname)
   const isLocal = authStore((state) => state.user?.authProvider === "LOCAL")
+  // 어느 계정으로 가입했는지. 소셜 로그인이 셋이라 닉네임만으로는 알 수 없다
+  const account = authStore((state) => accountLine(state.user?.authProvider, state.user?.email))
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -82,6 +85,7 @@ export function AccountButton({ pending, onLogin, onEditNickname, onChangePasswo
       {open ? (
         <div className="acct-menu" role="menu">
           <p>{nickname ? `${nickname}님으로 로그인했어요` : "로그인했어요"}</p>
+          {account ? <p className="acct-account">{account}</p> : null}
           <button
             type="button"
             role="menuitem"

@@ -2724,6 +2724,14 @@
     font-size: var(--t-13);
     color: var(--ink-3);
   }
+  .acct-menu p:has(+ .acct-account) {
+    margin-bottom: 4px;
+  }
+  .acct-menu .acct-account {
+    max-width: 240px;
+    font-size: var(--t-12);
+    overflow-wrap: anywhere;
+  }
   .acct-menu button {
     width: 100%;
     border: 0;
