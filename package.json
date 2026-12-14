@@ -12,7 +12,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "walkthrough": "node scripts/walkthrough.mjs",
-    "scenarios": "node scripts/scenarios.mjs"
+    "scenarios": "node scripts/scenarios.mjs",
+    "crawl": "node scripts/check-crawl.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

@@ -9,6 +9,7 @@ import type { Metadata } from "next"
 import { TonightApp } from "@/components/tonight/tonight-app"
 import { loadShareCard, shareMeta, SITE_DESCRIPTION, SITE_NAME } from "@/lib/tonight/share-card"
 import type { Entry } from "@/lib/tonight/share-url"
+import type { EntryPreview } from "@/lib/tonight/spot-page"
 
 /**
  * 페이지 제목과 설명, 미리보기 카드. `imagePath`는 카드를 그리는 `/og/...` 경로다.
@@ -27,7 +28,8 @@ export async function shareMetadata(entry: Entry | null, imagePath: string): Pro
   }
 }
 
-export function SharePage({ entry }: { entry: Entry | null }) {
-  return <TonightApp entry={entry} />
+/** `initial`은 서버가 그려 둔 첫 장소 화면이다. 명소 주소에만 있다(`lib/tonight/spot-page.ts`) */
+export function SharePage({ entry, initial = null }: { entry: Entry | null; initial?: EntryPreview | null }) {
+  return <TonightApp entry={entry} initial={initial} />
 }
 

@@ -88,6 +88,12 @@ export function placeKey(place: Pick<NightPlace, "type" | "id">): string {
   return `${place.type}-${place.id}`
 }
 
+/** 시도의 짧은 이름("강원"). 시도 이름으로 시작하지 않는 주소면 null이다 */
+export function provinceOf(address: string | undefined): string | null {
+  const first = address?.trim().split(/\s+/)[0]
+  return first ? (PROVINCE_SHORT[first] ?? null) : null
+}
+
 /**
  * 도로명 주소를 "강원 화천"처럼 줄인다. 시도 이름으로 시작하지 않는 주소(직접 저장한 장소 등)는 그대로 둔다.
  */

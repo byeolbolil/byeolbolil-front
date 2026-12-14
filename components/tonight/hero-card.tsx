@@ -271,8 +271,12 @@ export function HeroCard({
           </>
         ) : null}
         {tab === "photos" && photosTab ? photosTab.content : null}
-        {tab === "place" ? (
+        {/* 장소 탭을 고르지 않았어도 소개는 숨겨 둔 채로 그린다. 처음 받는 HTML에 소개와 가는 법이 들어 있어 검색 로봇이
+            읽는다. 탭을 누르면 보이는 것과 같은 글이다. 보일 때는 새로 그려서 영상 줄이 제 너비를 다시 잰다 */}
+        {hasAbout ? (
           <PlaceAbout
+            key={tab === "place" ? "shown" : "hidden"}
+            hidden={tab !== "place"}
             name={place.name}
             description={place.description}
             guide={place.guide}
