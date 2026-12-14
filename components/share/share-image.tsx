@@ -83,6 +83,9 @@ export async function shareImage(card: ShareCard): Promise<ImageResponse> {
   const bold = [SITE_NAME, name, card.levelText ?? ""].join("")
   const regular = [dateText, card.window ? `${card.window} 맑아요` : "", card.moon?.name ?? "", forecastLine ?? "", detail ?? "", "byeolbolil.com"].join("")
   const [boldFont, regularFont] = await Promise.all([loadFont(bold, 700), loadFont(regular, 400)])
+  // 예보나 글꼴을 받지 못해 덜 그린 카드는 캐시하지 않는다. 한 시간 동안 이름과 날짜만 있는 카드나 한글이 빈칸인 카드가
+  // 나가지 않게 하려는 것이다. 겨울 통제로 평가가 없는 밤은 받은 그대로라 캐시한다
+  const complete = Boolean(boldFont && regularFont && (card.levelText || card.closed))
   const fonts = [
     ...(boldFont ? [{ name: "Noto Sans KR", data: boldFont, weight: 700 as const, style: "normal" as const }] : []),
     ...(regularFont ? [{ name: "Noto Sans KR", data: regularFont, weight: 400 as const, style: "normal" as const }] : []),
@@ -142,7 +145,7 @@ export async function shareImage(card: ShareCard): Promise<ImageResponse> {
     {
       ...SHARE_IMAGE_SIZE,
       fonts,
-      headers: { "Cache-Control": `public, max-age=${SHARE_REVALIDATE_SECONDS}, s-maxage=${SHARE_REVALIDATE_SECONDS}` },
+      headers: { "Cache-Control": complete ? `public, max-age=${SHARE_REVALIDATE_SECONDS}, s-maxage=${SHARE_REVALIDATE_SECONDS}` : "no-store" },
     },
   )
 }

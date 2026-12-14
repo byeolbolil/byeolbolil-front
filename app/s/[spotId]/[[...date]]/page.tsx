@@ -5,6 +5,12 @@ import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/tonight/share-card"
 import { spotEntry, spotPath } from "@/lib/tonight/share-url"
 import { jsonLdText, loadSpotPage, spotJsonLd, spotPageMetadata } from "@/lib/tonight/spot-page"
 
+/**
+ * 요청마다 그린다. 이번 주(한 시간)와 명소 목록(하루)은 데이터 캐시가 답하고, 데이터 캐시는 성공한 응답만 담는다.
+ * 페이지째 캐시하면 백엔드에 닿지 못한 때 그린 본문 없는 페이지가 그대로 남는다(사이트맵과 명소 모음이 그랬다).
+ */
+export const dynamic = "force-dynamic"
+
 type Params = Promise<{ spotId: string; date?: string[] }>
 
 /** 날짜 뒤에 경로가 더 붙은 주소는 깨진 주소로 보고 목록을 연다 */
