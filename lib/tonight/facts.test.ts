@@ -205,6 +205,13 @@ describe("등급의 이유", () => {
     )
   })
 
+  it("맑은 시간 밖에 구름이 많아 낮춘 밤은 그 까닭을 말한다", () => {
+    const brief = { start: "2026-12-17T21:00:00+09:00", end: "2026-12-18T00:00:00+09:00", hours: 3 }
+    expect(levelReason(makePlace({ level: "MAYBE", bestWindow: brief, notes: ["CLOUDY_REST"] }))).toBe(
+      "3시간 맑지만 구름 낀 시간이 많아요",
+    )
+  })
+
   it("늦게 개는 밤은 맑아지는 시각을 먼저 말한다", () => {
     const late = { start: "2026-11-25T03:00:00+09:00", end: "2026-11-25T06:00:00+09:00", hours: 3 }
     expect(levelReason(makePlace({ level: "GOOD", bestWindow: late, notes: ["CLEARS_LATE"] }))).toBe("새벽 3시에야 맑아져요")

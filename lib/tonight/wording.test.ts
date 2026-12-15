@@ -48,6 +48,7 @@ describe("주의 문구", () => {
   const window = { start: "2026-11-25T03:00:00+09:00", end: "2026-11-25T06:00:00+09:00", hours: 3 }
 
   it.each<[NightNote, string]>([
+    ["CLOUDY_REST", "구름 낀 시간이 많아요"],
     ["BRIGHT_MOON", "달이 밝아요"],
     ["CITY_LIGHTS", "도시 불빛이 강해요"],
     ["DEW", "이슬 주의"],

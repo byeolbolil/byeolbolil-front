@@ -85,7 +85,7 @@ interface WeekNightPanelProps {
 
 /** 요일 칸을 눌렀을 때 펼치는 그 밤의 요약: 등급과 이유, 추천 시간대, 달, 시간별 띠 */
 export function WeekNightPanel({ night, tonight }: WeekNightPanelProps) {
-  const note = night.notes.find((item) => item !== "CLEARS_LATE" && item !== "BRIGHT_MOON" && item !== "CITY_LIGHTS")
+  const note = night.notes.find((item) => item !== "CLOUDY_REST" && item !== "CLEARS_LATE" && item !== "BRIGHT_MOON" && item !== "CITY_LIGHTS")
   const moonUp = night.hours.some((hour) => hour.dark && hour.moonUp)
   return (
     <div className="wk-panel" data-level={night.level}>

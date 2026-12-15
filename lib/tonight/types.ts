@@ -18,7 +18,7 @@ export type NightPattern =
   | "BRIEF_CLEAR"
   | "CLOUDY_ALL_NIGHT"
 
-export type NightNote = "CLEARS_LATE" | "BRIGHT_MOON" | "CITY_LIGHTS" | "LIGHTS_IN_VIEW" | "DEW"
+export type NightNote = "CLOUDY_REST" | "CLEARS_LATE" | "BRIGHT_MOON" | "CITY_LIGHTS" | "LIGHTS_IN_VIEW" | "DEW"
 
 /** 하늘 밝기로 나눈 등급. 어두운 쪽부터 */
 export type SkyClass = "NATURAL" | "DARK" | "RURAL" | "SUBURBAN" | "URBAN"

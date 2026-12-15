@@ -83,6 +83,7 @@ export function levelReason(place: Pick<NightPlace, "level" | "bestWindow" | "no
   }
   const downs: string[] = []
   if (place.notes.includes("CLEARS_LATE")) downs.push(`${koreanHour(hourOf(window.start))}에야 맑아져요`)
+  if (place.notes.includes("CLOUDY_REST")) downs.push("구름 낀 시간이 많아요")
   if (place.notes.includes("BRIGHT_MOON")) downs.push("달이 밝아요")
   if (place.notes.includes("CITY_LIGHTS")) downs.push("도시 불빛이 강해요")
   if (downs.length === 0) {

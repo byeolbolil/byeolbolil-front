@@ -62,6 +62,8 @@ export function noteText(note: NightNote, place: Pick<NightPlace, "bestWindow">)
   switch (note) {
     case "CLEARS_LATE":
       return place.bestWindow ? `${koreanHour(hourOf(place.bestWindow.start))}부터 맑아져요` : "늦게 맑아져요"
+    case "CLOUDY_REST":
+      return "구름 낀 시간이 많아요"
     case "BRIGHT_MOON":
       return "달이 밝아요"
     case "CITY_LIGHTS":
