@@ -76,7 +76,7 @@ export function OriginSheet({ origin, geoStatus, gpsArea, onChange, onClose }: O
             <PlaceSearch
               label="출발 위치 검색"
               placeholder="동네, 도시, 역 이름으로 찾기"
-              emptyHint="다른 이름으로 찾아 보세요."
+              emptyHint="다른 이름으로 찾아보세요."
               onSelect={choose}
             />
             <div className="chips" role="group" aria-label="도시에서 고르기">

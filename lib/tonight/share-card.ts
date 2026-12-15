@@ -79,7 +79,7 @@ export function shareCardOf(entry: Entry, outlook: WeekOutlook | null, fallbackN
 /** 페이지 제목과 설명. "강릉 안반데기 · 11월 29일 일요일 밤" */
 export function shareMeta(card: ShareCard): { title: string; description: string } {
   const title = `${card.name ?? SITE_NAME} · ${cardDateText(card.date)}`
-  if (card.closed) return { title, description: "이 밤은 길이 막혀 있어요. 다른 밤을 살펴보세요." }
+  if (card.closed) return { title, description: "이날 밤은 길이 막혀 있어요. 다른 밤을 살펴보세요." }
   if (!card.levelText) return { title, description: SITE_DESCRIPTION }
   const parts = [card.levelText, card.window ? `${card.window}에 맑아요` : null, card.moon?.name ?? null]
   return { title, description: `${parts.filter(Boolean).join(". ")}.` }

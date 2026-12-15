@@ -250,7 +250,7 @@ export function NightCandidates({
 
       {night.excludedByTravelCount > 0 ? (
         <p className="calm small">
-          {maxTravelHours ? `${maxTravelHours}시간을 한참 넘는` : "이동 시간 한도를 넘는"} {night.excludedByTravelCount}곳은
+          {maxTravelHours ? `차로 ${maxTravelHours}시간이 한참 넘는` : "이동 시간 한도를 넘는"} {night.excludedByTravelCount}곳은
           뺐어요.{" "}
           {onOpenSettings ? (
             <button type="button" className="linkish" onClick={onOpenSettings}>

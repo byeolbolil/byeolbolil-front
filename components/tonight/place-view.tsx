@@ -168,10 +168,10 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
       ) : (
         <p className="calm">
           {week.status === "error"
-            ? "이 밤의 예보를 불러오지 못했어요."
+            ? "이날 밤의 예보를 불러오지 못했어요."
             : week.status === "ready"
-              ? "이 밤은 아직 예보가 없어요."
-              : "이 밤의 하늘을 살펴보는 중이에요."}
+              ? "이날 밤은 아직 예보가 없어요."
+              : "이날 밤의 하늘을 살펴보는 중이에요."}
         </p>
       )}
       {/* 북마크와 공유는 한 줄에 두고, 그 아래에 폭을 다 쓰는 후기 카드를 둔다.

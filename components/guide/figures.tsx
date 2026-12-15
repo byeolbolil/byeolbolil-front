@@ -649,7 +649,7 @@ function ForecastWeek() {
       <div className="gd-week-notes" aria-hidden="true">
         <span />
         <span className="gd-week-note">예보는 바뀔 수 있어요</span>
-        <span className="gd-week-note">별을 흐리게</span>
+        <span className="gd-week-note">먼 날은 흐리게</span>
       </div>
     </div>
   )

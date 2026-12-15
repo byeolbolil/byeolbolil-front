@@ -254,7 +254,7 @@ describe("사이트맵과 명소 모음", () => {
   it("명소 모음의 제목에 곳 수와 명소가 많은 시도를 적는다", () => {
     const meta = spotsIndexMeta(spotGroups(spots, new Map()))
     expect(meta.title).toBe("지역별 별 보기 명소 3곳 | 별볼일")
-    expect(meta.description).toBe("강원, 경기 등 전국 3곳의 별 보기 명소를 지역별로 모았어요. 곳마다 오늘 밤 날씨와 추천 시간을 알려 드려요.")
+    expect(meta.description).toBe("강원, 경기 등 전국 3곳의 별 보기 명소를 지역별로 모았어요. 명소마다 오늘 밤 날씨와 추천 시간을 알려 드려요.")
   })
 })
 

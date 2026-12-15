@@ -53,9 +53,9 @@ function UpcomingEventBody({ item, action, tonight }: { item: UpcomingEvent; act
       {located ? <p className="ev-basis">{KOREA_MIDDLE.name}에서 본 시각이에요.</p> : null}
 
       {action.kind === "forecast" ? (
-        <section className="ev-section" aria-label="그 밤 맑을 곳">
+        <section className="ev-section" aria-label="그날 밤 맑을 곳">
           <div className="sec-title">
-            <h2>그 밤 맑을 곳</h2>
+            <h2>그날 밤 맑을 곳</h2>
           </div>
           {action.rows.length > 0 ? (
             <ul className="rows">
@@ -71,7 +71,7 @@ function UpcomingEventBody({ item, action, tonight }: { item: UpcomingEvent; act
           ) : null}
           {action.appHref ? (
             <a className="btn ev-go" href={action.appHref}>
-              그 밤 후보 모두 보기
+              그날 밤 후보 모두 보기
             </a>
           ) : null}
         </section>
@@ -92,7 +92,7 @@ function UpcomingEventBody({ item, action, tonight }: { item: UpcomingEvent; act
           ) : null}
         </section>
       ) : (
-        <p className="calm">그 밤의 장소를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.</p>
+        <p className="calm">그날 밤의 장소를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.</p>
       )}
 
       {item.source ? (

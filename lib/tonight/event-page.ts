@@ -96,7 +96,7 @@ export function eventFacts(item: UpcomingEvent): EventFact[] {
     if (meteor) {
       facts.push({
         title: "유성이 나오는 쪽",
-        detail: visible.length > 0 ? `${spanText(visible[0])}에 떠 있어요` : "이 밤에는 낮게 떠 있어요",
+        detail: visible.length > 0 ? `${spanText(visible[0])}에 떠 있어요` : "이날 밤에는 낮게 떠 있어요",
       })
     } else {
       facts.push({ title: "보이는 때", detail: visible.length > 0 ? spanText(visible[0]) : "달이 진 뒤라 안 보여요" })
@@ -248,7 +248,7 @@ export function eventDescription(item: UpcomingEvent): string {
   if (event.type === "METEOR_SHOWER" && visible) sentences.push(`유성이 나오는 쪽은 ${koreanTime(visible.start)}에 떠요`)
   if (item.moon) sentences.push(`달은 ${copula(moonPhaseName(item.moon))}`)
   if (event.zhr !== undefined) sentences.push(copula(zhrText(event.zhr)))
-  sentences.push(item.withinForecast ? "그 밤 맑을 곳을 순서대로 알려 드려요" : "예보가 나오면 그 밤 맑을 곳을 순서대로 알려 드려요")
+  sentences.push(item.withinForecast ? "그날 밤 맑을 곳을 순서대로 알려 드려요" : "예보가 나오면 그날 밤 맑을 곳을 순서대로 알려 드려요")
   let description = ""
   for (const sentence of sentences) {
     const next = description ? `${description} ${sentence}.` : `${sentence}.`

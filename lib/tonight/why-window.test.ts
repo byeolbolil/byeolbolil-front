@@ -75,7 +75,7 @@ describe("추천 시간을 고른 까닭", () => {
     const cells = Array.from({ length: 13 }, (_, index) => ({ clear: (index >= 2 && index <= 3) || (index >= 6 && index <= 9) }))
     const hours = night(cells)
     const story = whyStory(makePlace({ hours, bestWindow: window(hours, 6, 9) }))
-    expect(story?.steps.at(-1)?.note).toBe("맑은 구간 2개 가운데 점수가 가장 높은 곳이에요.")
+    expect(story?.steps.at(-1)?.note).toBe("맑은 구간 2개 가운데 점수가 가장 높은 구간이에요.")
   })
 
   it("첫 칸부터 어두우면 이미 어둡다고 말한다", () => {

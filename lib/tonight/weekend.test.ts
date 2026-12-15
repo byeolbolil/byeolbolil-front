@@ -90,7 +90,7 @@ describe("주말의 화면 값", () => {
       name: "금요일 밤",
       places: [],
       missing: false,
-      empty: { title: "별 보기 아쉬운 밤이에요", detail: "갈 수 있는 곳 중에 가볼 만한 곳이 없어요" },
+      empty: { title: "별 보기 아쉬운 밤이에요", detail: "갈 수 있는 곳 중에 가 볼 만한 곳이 없어요" },
       next: { date: "2026-12-19", text: "토요일 밤은 별 보기 좋아요" },
     })
   })

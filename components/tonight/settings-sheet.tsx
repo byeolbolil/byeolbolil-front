@@ -58,7 +58,7 @@ export function SettingsSheet({
         </h3>
         <div className="q">
           <div className="ql">몇 시까지 볼 수 있나요?</div>
-          <div className="hint">이 시간 전에 맑은 곳을 더 높게 추천해요.</div>
+          <div className="hint">이 시간 전에 맑은 곳을 먼저 추천해요.</div>
           <div className="seg" role="group" aria-label="몇 시까지 볼 수 있나요?">
             {PREFER_BEFORE_OPTIONS.map((option) => (
               <button
@@ -102,7 +102,7 @@ export function SettingsSheet({
         </h3>
         <div className="q">
           <div className="ql">별 보기 좋은 밤에 알려 드릴까요?</div>
-          <div className="hint">북마크한 곳에 그런 밤이 오면 전날 저녁과 그날 오후에 알려요.</div>
+          <div className="hint">북마크한 곳에 그런 밤이 오면 전날 저녁과 그날 오후에 알려 드려요.</div>
           <div className="seg" role="group" aria-label="좋은 밤 알림" aria-busy={alerts.busy}>
             <button type="button" aria-pressed={!alertsOn} disabled={alerts.busy} onClick={onAlertsOff}>
               끄기
