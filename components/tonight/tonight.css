@@ -584,7 +584,8 @@
   .quick li.tap {
     padding: 0;
   }
-  .quick li.tap button {
+  .quick li.tap button,
+  .quick li.tap a {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -599,7 +600,11 @@
     text-align: left;
     cursor: pointer;
   }
-  .quick li.tap button > div {
+  .quick li.tap a {
+    text-decoration: none;
+  }
+  .quick li.tap button > div,
+  .quick li.tap a > div {
     flex: 1;
     min-width: 0;
   }
@@ -3846,9 +3851,13 @@
 .bb .mc-event > svg {
   color: var(--star);
 }
-.bb .mc-event b {
+.bb .mc-event b,
+.bb .mc-event a {
   color: var(--ink);
   font-weight: 600;
+}
+.bb .mc-event a {
+  text-underline-offset: 3px;
 }
 /* 목록 위의 유성우, 월식 안내. 누르면 그 밤을 연다 */
 .bb .event-notice {

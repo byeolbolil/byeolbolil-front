@@ -7,7 +7,7 @@ import { tagNames } from "@/lib/tonight/map-filter"
 import { directionsUrl, joinParts, regionOf, travelText } from "@/lib/tonight/place"
 import { spotPhoto } from "@/lib/tonight/spot-photos"
 import { windowText } from "@/lib/tonight/time"
-import { eventFact, milkyWayFact } from "@/lib/tonight/sky-events"
+import { eventFact, eventPath, milkyWayFact } from "@/lib/tonight/sky-events"
 import type { NightPlace } from "@/lib/tonight/types"
 import { levelText } from "@/lib/tonight/wording"
 import { average, windowHours } from "@/lib/tonight/hours"
@@ -243,13 +243,19 @@ export function HeroCard({
                   </div>
                 </li>
               ) : null}
+              {/* 현상의 칸을 누르면 그 현상의 페이지(달, 유성이 나오는 쪽, 그 밤 맑을 곳)가 열린다 */}
               {events.map((event) => (
-                <li key={event.id} className="event">
-                  <MeteorIcon />
-                  <div>
-                    <b>{event.title}</b>
-                    <span>{event.detail}</span>
-                  </div>
+                <li key={event.id} className="event tap">
+                  <a href={eventPath(event.id)} aria-label={`${event.title}. ${event.detail}. 현상 자세히 보기`}>
+                    <MeteorIcon />
+                    <div>
+                      <b>
+                        {event.title}
+                        <ChevronIcon />
+                      </b>
+                      <span>{event.detail}</span>
+                    </div>
+                  </a>
                 </li>
               ))}
               {place.notes.includes("DEW") ? (

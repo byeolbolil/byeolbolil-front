@@ -4,7 +4,7 @@ import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, alertLevelText, type AlertLevel
 import { MAX_TRAVEL_OPTIONS, MIN_CLEAR_HOURS_RANGE, PREFER_BEFORE_OPTIONS, type Settings } from "@/lib/tonight/settings"
 import type { PlaceAlert } from "@/lib/tonight/place-alerts"
 import type { NightAlerts } from "@/lib/tonight/use-night-alerts"
-import { BellIcon, ChevronIcon, FlaskIcon, PinIcon, StarIcon, TelescopeIcon } from "./icons"
+import { BellIcon, CalendarIcon, ChevronIcon, FlaskIcon, MeteorIcon, PinIcon, StarIcon, TelescopeIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface SettingsSheetProps {
@@ -223,7 +223,7 @@ export function SettingsSheet({
           </span>
           <ChevronIcon />
         </button>
-        {/* 시트가 아니라 따로 있는 페이지라 링크로 둔다. 서버가 그리는 페이지라 검색 로봇도 같은 목록을 읽는다 */}
+        {/* 아래 셋은 시트가 아니라 따로 있는 페이지라 링크로 둔다. 서버가 그리는 페이지라 검색 로봇도 같은 목록을 읽는다 */}
         <a className="set-link" href="/spots">
           <span className="set-link-icon" aria-hidden="true">
             <PinIcon />
@@ -231,6 +231,26 @@ export function SettingsSheet({
           <span className="set-link-text">
             <strong>지역별 명소</strong>
             <small>관측지를 시도별로 모아 봐요</small>
+          </span>
+          <ChevronIcon />
+        </a>
+        <a className="set-link" href="/weekend">
+          <span className="set-link-icon" aria-hidden="true">
+            <CalendarIcon />
+          </span>
+          <span className="set-link-text">
+            <strong>이번 주말</strong>
+            <small>금요일과 토요일 밤에 갈 만한 곳</small>
+          </span>
+          <ChevronIcon />
+        </a>
+        <a className="set-link" href="/events">
+          <span className="set-link-icon" aria-hidden="true">
+            <MeteorIcon />
+          </span>
+          <span className="set-link-text">
+            <strong>천문 현상</strong>
+            <small>다가오는 유성우와 월식</small>
           </span>
           <ChevronIcon />
         </a>
