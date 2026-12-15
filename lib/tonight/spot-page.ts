@@ -253,17 +253,28 @@ export async function loadSpots(): Promise<Spot[] | null> {
 /** 한 번에 묻는 하늘 밝기 요청의 수. 명소가 백 곳이 넘어 한꺼번에 보내지 않는다 */
 const SKY_CONCURRENCY = 8
 
-/** 명소마다의 하늘 밝기 등급. 받지 못한 곳은 값이 없다 */
-export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number, SkyClass | undefined>> {
-  const result = new Map<number, SkyClass | undefined>()
+/** 한 명소의 하늘 밝기(`GET /recommendations/sky`). 모르는 값은 빠진다 */
+export interface SpotSky {
+  skyClass?: SkyClass
+  skyRank?: number
+  skyBrightness?: number
+}
+
+/** 명소마다의 하늘 밝기. 받지 못한 곳은 값이 없다 */
+export async function loadSkies(spots: readonly Spot[]): Promise<Map<number, SpotSky | undefined>> {
+  const result = new Map<number, SpotSky | undefined>()
   const queue = [...spots]
   const worker = async () => {
     for (let spot = queue.shift(); spot; spot = queue.shift()) {
       const path = `/api/v1/recommendations/sky?lat=${spot.latitude.toFixed(5)}&lon=${spot.longitude.toFixed(5)}`
       try {
         const body = await getServerJson(path, SPOTS_REVALIDATE_SECONDS)
-        const skyClass = isRecord(body) && isRecord(body.data) ? body.data.skyClass : undefined
-        result.set(spot.id, typeof skyClass === "string" ? (skyClass as SkyClass) : undefined)
+        const data = isRecord(body) && isRecord(body.data) ? body.data : {}
+        result.set(spot.id, {
+          ...(typeof data.skyClass === "string" ? { skyClass: data.skyClass as SkyClass } : {}),
+          ...(isFiniteNumber(data.skyRank) ? { skyRank: data.skyRank } : {}),
+          ...(isFiniteNumber(data.skyBrightness) ? { skyBrightness: data.skyBrightness } : {}),
+        })
       } catch {
         result.set(spot.id, undefined)
       }
@@ -271,6 +282,12 @@ export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number
   }
   await Promise.all(Array.from({ length: SKY_CONCURRENCY }, worker))
   return result
+}
+
+/** 명소마다의 하늘 밝기 등급. 받지 못한 곳은 값이 없다 */
+export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number, SkyClass | undefined>> {
+  const skies = await loadSkies(spots)
+  return new Map([...skies.entries()].map(([id, sky]) => [id, sky?.skyClass]))
 }
 
 /** 명소 페이지 하나에 필요한 값. 제목과 본문이 함께 쓴다 */

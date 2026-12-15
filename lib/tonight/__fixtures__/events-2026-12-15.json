@@ -1,0 +1,97 @@
+{
+  "success": true,
+  "status": 200,
+  "message": "요청이 성공적으로 처리되었습니다.",
+  "data": {
+    "startDate": "2026-12-15",
+    "latitude": 36.5,
+    "longitude": 127.8,
+    "events": [
+      {
+        "night": "2027-01-03",
+        "withinForecast": false,
+        "event": {
+          "id": "2027-quadrantids",
+          "type": "METEOR_SHOWER",
+          "name": "사분의자리 유성우",
+          "peak": "2027-01-04T12:25:00+09:00",
+          "zhr": 80,
+          "visible": [
+            {
+              "start": "2027-01-04T00:50:00+09:00",
+              "end": "2027-01-04T06:09:00+09:00"
+            }
+          ],
+          "moonless": [
+            {
+              "start": "2027-01-04T00:50:00+09:00",
+              "end": "2027-01-04T04:41:00+09:00"
+            }
+          ]
+        },
+        "moon": {
+          "illuminatedFraction": 0.15,
+          "waxing": false,
+          "rise": "2027-01-04T04:41:00+09:00",
+          "set": "2027-01-03T13:35:00+09:00"
+        },
+        "source": "잠정: 한국천문연구원 2027년도 발표 전이라 IMO만 따름. 밤은 극대(한국 1월 4일 12시 25분) 전 새벽에 복사점이 높은 1월 3일 밤으로 골랐다. IMO Meteor Shower Calendar 2027 표 5와 사분의자리 항목 https://www.imo.net/files/meteor-shower/cal2027.pdf"
+      },
+      {
+        "night": "2027-08-13",
+        "withinForecast": false,
+        "event": {
+          "id": "2027-perseids",
+          "type": "METEOR_SHOWER",
+          "name": "페르세우스자리 유성우",
+          "peak": "2027-08-13T17:00:00+09:00",
+          "zhr": 110,
+          "visible": [
+            {
+              "start": "2027-08-13T20:58:00+09:00",
+              "end": "2027-08-14T04:09:00+09:00"
+            }
+          ],
+          "moonless": [
+            {
+              "start": "2027-08-14T02:30:00+09:00",
+              "end": "2027-08-14T04:09:00+09:00"
+            }
+          ]
+        },
+        "moon": {
+          "illuminatedFraction": 0.88,
+          "waxing": true,
+          "rise": "2027-08-13T17:00:00+09:00",
+          "set": "2027-08-14T02:30:00+09:00"
+        },
+        "source": "잠정: 한국천문연구원 2027년도 발표 전이라 IMO만 따름. 극대는 8월 13일 08~10h UT(한국 17~19시)이고 시각은 표 5의 태양황경 140.0°에 해당하는 08h를 적었다. 밤은 극대에 더 가까운 8월 13일 밤으로 골랐다. IMO Meteor Shower Calendar 2027 표 5와 페르세우스자리 항목 https://www.imo.net/files/meteor-shower/cal2027.pdf"
+      },
+      {
+        "night": "2027-12-14",
+        "withinForecast": false,
+        "event": {
+          "id": "2027-geminids",
+          "type": "METEOR_SHOWER",
+          "name": "쌍둥이자리 유성우",
+          "peak": "2027-12-15T05:00:00+09:00",
+          "zhr": 150,
+          "visible": [
+            {
+              "start": "2027-12-14T19:33:00+09:00",
+              "end": "2027-12-15T06:00:00+09:00"
+            }
+          ],
+          "moonless": []
+        },
+        "moon": {
+          "illuminatedFraction": 0.99,
+          "waxing": false,
+          "rise": "2027-12-14T17:39:00+09:00",
+          "set": "2027-12-15T09:01:00+09:00"
+        },
+        "source": "잠정: 한국천문연구원 2027년도 발표 전이라 IMO만 따름. IMO Meteor Shower Calendar 2027 표 5와 10~12월 설명(극대 12월 14일 20h UT 무렵) https://www.imo.net/files/meteor-shower/cal2027.pdf"
+      }
+    ]
+  }
+}
