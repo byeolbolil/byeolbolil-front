@@ -269,7 +269,7 @@ export function SkyScene({
         </g>
       ) : null}
       {cloudCount > 0 ? (
-        <g fill="var(--cloud)" opacity={0.62}>
+        <g fill="color-mix(in srgb, var(--cloud) 62%, var(--night-1))">
           {CLOUD_CLUMPS.slice(0, cloudCount).map(([x, y, size]) => (
             <Cloud key={`${x}-${y}`} x={x * w} y={y * h} size={(size * w) / 160} />
           ))}

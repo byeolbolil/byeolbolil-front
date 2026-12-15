@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { Rating } from "@/components/tonight/rating"
 import { StarIcon } from "@/components/tonight/icons"
 import { GUIDE_CHECKS, guidePath, type GuideFigure, type GuideFigureId } from "@/lib/guides/content"
+import { CLEAR_MAX, CLEAR_RUN_HOURS, GRADE_NIGHTS } from "@/lib/guides/example-nights"
 import { GUIDE_PHOTOS, isGuidePhoto, type GuidePhotoId } from "@/lib/guides/photos"
 import { moonLitPath } from "@/lib/tonight/moon"
 import type { RecommendationLevel } from "@/lib/tonight/types"
@@ -57,10 +58,8 @@ function CloudAmounts() {
   )
 }
 
-/** 한 시간씩의 구름량. 예시일 뿐이다 */
-const RUN = [80, 72, 60, 22, 8, 14, 50, 70, 85, 65] as const
-
 function ClearRun() {
+  const RUN = CLEAR_RUN_HOURS
   const w = 340
   const cell = 28
   const left = 58
@@ -69,11 +68,11 @@ function ClearRun() {
   const y = (cover: number) => chartTop + chartH * (1 - cover / 100)
   const line = y(30)
   const bandTop = chartTop + chartH + 14
-  const clear = RUN.map((cover) => cover <= 30)
+  const clear = RUN.map((cover) => cover <= CLEAR_MAX)
   const first = clear.indexOf(true)
   const last = clear.lastIndexOf(true)
   return (
-    <svg className="gd-wide" viewBox={`0 0 ${w} 176`} aria-hidden="true">
+    <svg className="gd-wide" viewBox={`0 0 ${w} 184`} aria-hidden="true">
       {RUN.map((cover, index) => (
         <rect
           key={index}
@@ -120,7 +119,7 @@ function ClearRun() {
         strokeWidth={2}
       />
       <text x={left + ((first + last + 1) / 2) * cell} y={bandTop + 58} textAnchor="middle" fontSize={13} fill="var(--ink)">
-        맑은 시간 3시간
+        맑은 시간
       </text>
     </svg>
   )
@@ -577,14 +576,6 @@ function Parking() {
 // ---------------------------------------------------------------------------------------------------------------------
 // 등급과 예보
 
-/** 예시 밤. 칸마다 맑음(1)인지, 아니면 구름량. 추천 시간은 [처음, 끝] */
-const GRADE_NIGHTS: ReadonlyArray<{ level: RecommendationLevel; hours: readonly number[]; best?: readonly [number, number] }> = [
-  { level: "STRONG", hours: [60, 1, 1, 1, 1, 1, 1, 20, 1, 40, 70, 80], best: [1, 6] },
-  { level: "GOOD", hours: [80, 70, 50, 1, 1, 60, 80, 90, 70, 60, 80, 85], best: [3, 4] },
-  { level: "MAYBE", hours: [90, 85, 80, 70, 1, 75, 90, 95, 85, 80, 90, 95], best: [4, 4] },
-  { level: "NO", hours: [90, 95, 100, 90, 85, 95, 100, 100, 95, 90, 95, 100] },
-]
-
 function MiniBand({ hours, best, uid }: { hours: readonly number[]; best?: readonly [number, number]; uid: string }) {
   const cell = 26
   const w = hours.length * cell
@@ -601,7 +592,7 @@ function MiniBand({ hours, best, uid }: { hours: readonly number[]; best?: reado
       <rect width={w} height={40} rx={10} fill={`url(#${uid})`} />
       {hours.map((value, index) => {
         const cx = index * cell + cell / 2
-        if (value === 1) {
+        if (value <= CLEAR_MAX) {
           return (
             <g key={index} fill="var(--star)">
               <circle cx={cx - 4} cy={15} r={1.7} />
@@ -851,12 +842,12 @@ function IphoneSteps() {
             <g>
               <Viewfinder uid="iphone-2" />
               <rect x={5} y={6} width={50} height={14} fill="var(--night-0)" />
-              <path d="M10 92h40" stroke="var(--ink-3)" strokeWidth={1.5} />
-              {[10, 18, 26, 34, 42, 50].map((x) => (
-                <path key={x} d={`M${x} 89v6`} stroke="var(--ink-3)" />
+              <path d="M12 78h32" stroke="var(--ink-3)" strokeWidth={1.5} />
+              {[12, 20, 28, 36, 44].map((x) => (
+                <path key={x} d={`M${x} 75v6`} stroke="var(--ink-3)" />
               ))}
-              <path d="M50 86v12" stroke="var(--star)" strokeWidth={2.5} strokeLinecap="round" />
-              <Ring x={50} y={92} r={7} />
+              <path d="M44 73v10" stroke="var(--star)" strokeWidth={2.5} strokeLinecap="round" />
+              <Ring x={44} y={78} r={8} />
             </g>
           ),
         },
