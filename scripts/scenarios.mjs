@@ -1228,12 +1228,31 @@ const scenarios = {
   async guidePages(browser, kind) {
     const { context, page, errors } = await open(browser, kind, { path: "/guide", ready: ".bb.guide-page h1", placeView: false })
     check((await page.locator(".bb.guide-page h1").innerText()).trim() === "별 보기 안내", "안내 모음이 열린다")
-    const rows = page.locator(".bb.guide-page a.row")
-    check((await rows.count()) >= 3, `안내가 셋 이상 있다: ${await rows.count()}`)
+    const cards = page.locator(".bb.guide-page .gd-cards a")
+    check((await cards.count()) >= 3, `안내가 셋 이상 있다: ${await cards.count()}`)
     for (const href of ["/", "/spots", "/weekend", "/events"]) {
       check((await page.locator(`.bb.guide-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
     }
-    await page.locator('.bb.guide-page a.row[href="/guide/first-night"]').click()
+    // 안내마다 사진이 다 뜨고, 그림이 화면 옆으로 넘치지 않는다. 사진은 화면에 다가올 때 받으므로 끝까지 내려 본다
+    for (const slug of ["first-night", "when-to-go", "phone-photo"]) {
+      await page.goto(`${BASE}/guide/${slug}`)
+      await page.waitForSelector(".bb.guide-page h1")
+      const height = await page.evaluate(() => document.documentElement.scrollHeight)
+      for (let y = 0; y < height; y += 500) await page.evaluate((top) => window.scrollTo(0, top), y)
+      await page.waitForFunction(() => [...document.images].every((image) => image.complete), null, { timeout: 30_000 }).catch(() => {})
+      const images = await page.evaluate(() => [...document.querySelectorAll(".bb.guide-page img.gd-photo")].map((image) => ({ src: image.currentSrc, width: image.naturalWidth })))
+      check(images.length >= 2, `${slug}: 사진이 있다 (${images.length}장)`)
+      const broken = images.filter((image) => image.width === 0).map((image) => image.src)
+      check(broken.length === 0, `${slug}: 사진이 모두 뜬다 ${broken.join(", ")}`)
+      const figures = await page.locator(".bb.guide-page .gd-section .gd-lead-fig figure").count()
+      const sectionCount = await page.locator(".bb.guide-page .gd-section").count()
+      check(figures === sectionCount, `${slug}: 절마다 머리 그림이 있다 (${figures}/${sectionCount})`)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      check(wide <= 0, `${slug}: 옆으로 넘치지 않는다 (${wide}px)`)
+    }
+    await page.goto(`${BASE}/guide`)
+    await page.waitForSelector(".bb.guide-page h1")
+    await page.locator('.bb.guide-page .gd-cards a[href="/guide/first-night"]').click()
     await page.waitForURL(`${BASE}/guide/first-night`, { timeout: 60_000 })
     await page.waitForSelector(".bb.guide-page h1")
     check((await page.locator(".bb.guide-page h1").innerText()).trim() === "처음 별 보러 간다면", "처음 가는 날 안내가 열린다")

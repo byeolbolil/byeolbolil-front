@@ -14,9 +14,13 @@ import {
   findGuide,
   guidePath,
   otherGuides,
+  GUIDE_CHECKS,
+  PHOTO_SETTING_GLOSS,
   type Guide,
+  type GuideFigure,
 } from "./content"
 import { guideIndexMetadata, guideJsonLd, guideMetadata } from "./meta"
+import { GUIDE_PHOTOS, isGuidePhoto } from "./photos"
 
 const ROOT = join(__dirname, "..", "..")
 
@@ -28,12 +32,21 @@ function routeExists(href: string): boolean {
   return existsSync(join(ROOT, dir, "page.tsx"))
 }
 
+/** 안내에 나오는 그림. 머리 그림, 절 머리 그림, 글 사이의 그림 순서다 */
+function figuresOf(guide: Guide): GuideFigure[] {
+  return [
+    guide.hero,
+    ...guide.sections.flatMap((section) => [section.figure, ...section.blocks.flatMap((block) => (block.kind === "figure" ? [block.figure] : []))]),
+  ]
+}
+
 function textOf(guide: Guide): string {
-  const parts: string[] = [guide.title, guide.description, guide.h1, guide.lead]
+  const parts: string[] = [guide.title, guide.description, guide.h1, guide.lead, guide.hero.alt, guide.hero.caption]
   for (const section of guide.sections) {
-    parts.push(section.heading)
+    parts.push(section.heading, section.figure.alt, section.figure.caption)
     for (const block of section.blocks) {
       if (block.kind === "p" || block.kind === "note") parts.push(block.text)
+      else if (block.kind === "figure") parts.push(block.figure.alt, block.figure.caption)
       else if (block.kind === "list" || block.kind === "steps") parts.push(...block.items)
       else if (block.kind === "tips") parts.push(...block.items.flatMap((tip) => [tip.title, tip.body]))
       else parts.push(...block.rows.flat())
@@ -127,6 +140,37 @@ describe("별 보기 안내의 글", () => {
     }
   })
 
+  it("숫자는 촬영 설정의 풀이와 확인할 네 가지에도 새로 쓰지 않는다", () => {
+    const text = [...Object.values(PHOTO_SETTING_GLOSS), ...GUIDE_CHECKS.flatMap((check) => [check.label, check.sub])].join("\n")
+    expect(text.match(/\d+/g) ?? []).toEqual([])
+  })
+
+  it("절마다 머리에 그림이 있고, 한 페이지에 같은 그림을 두 번 두지 않는다", () => {
+    for (const guide of GUIDES) {
+      const ids = figuresOf(guide).map((figure) => figure.id)
+      expect(new Set(ids).size, guide.slug).toBe(ids.length)
+      for (const figure of figuresOf(guide)) {
+        expect(figure.alt.trim(), figure.id).not.toBe("")
+        expect(figure.caption.trim(), figure.id).not.toBe("")
+      }
+    }
+  })
+
+  it("긴 절(문단 셋 이상)에는 글 사이에도 그림이 있다", () => {
+    for (const guide of GUIDES) {
+      for (const section of guide.sections) {
+        const paragraphs = section.blocks.filter((block) => block.kind === "p").length
+        const inline = section.blocks.filter((block) => block.kind === "figure").length
+        if (paragraphs >= 3) expect(inline, `${guide.slug}#${section.id}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it("확인할 네 가지는 처음 가는 날 안내의 절로 간다", () => {
+    const ids = (findGuide("first-night") as Guide).sections.map((section) => section.id)
+    for (const check of GUIDE_CHECKS) expect(ids).toContain(check.section)
+  })
+
   it("검색 로봇 점검(check-crawl)이 안내마다 주소와 h1을 본다", () => {
     const script = readFileSync(join(ROOT, "scripts", "check-crawl.mjs"), "utf8")
     expect(script).toContain(`["/guide", "${GUIDE_INDEX.h1}"]`)
@@ -157,6 +201,36 @@ describe("시트와 페이지가 같은 글을 쓴다", () => {
       ...Object.values(PHOTO_PHONES).flatMap((phone) => [...phone.steps, phone.note, ...phone.settings.flat()]),
     ]
     for (const line of sheet) expect(text).toContain(line)
+  })
+})
+
+describe("안내 페이지의 사진", () => {
+  it("쓰는 사진은 모두 파일이 있고, 크기가 적혀 있고, 작가와 라이선스와 원본 페이지가 있다", () => {
+    const used = new Set(GUIDES.flatMap((guide) => figuresOf(guide).map((figure) => figure.id)).filter(isGuidePhoto))
+    expect([...used].sort()).toEqual(Object.keys(GUIDE_PHOTOS).sort())
+    for (const [id, photo] of Object.entries(GUIDE_PHOTOS)) {
+      for (const src of [photo.src, photo.small.src]) {
+        const file = join(ROOT, "public", src)
+        expect(existsSync(file), src).toBe(true)
+        // 휴대폰에서 한 장이 200KB를 넘지 않게 줄여 둔다
+        expect(readFileSync(file).length, src).toBeLessThan(200_000)
+      }
+      expect(photo.width * photo.height, id).toBeGreaterThan(0)
+      expect(photo.credit, id).not.toBe("")
+      // 우리가 그린 광해 지도 말고는 원본 페이지로 잇고, 라이선스를 적는다
+      if (id !== "photo-light-map") {
+        expect(photo.url, id).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
+        expect(photo.credit, id).toMatch(/(CC BY(-SA)? [\d.]+|퍼블릭 도메인|CC0)$/)
+      }
+    }
+  })
+
+  it("긴 노출로 찍은 사진의 설명은 맨눈으로는 더 흐리다고 적는다", () => {
+    for (const guide of GUIDES) {
+      for (const figure of figuresOf(guide)) {
+        if (["photo-stargazer", "photo-taegisan", "photo-phone"].includes(figure.id)) expect(figure.caption, figure.id).toMatch(/맨눈/)
+      }
+    }
   })
 })
 

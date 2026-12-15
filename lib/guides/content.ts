@@ -141,7 +141,49 @@ export const PHOTO_MISTAKES: readonly string[] = [
 // ---------------------------------------------------------------------------------------------------------------------
 // 페이지
 
-/** 글 한 덩이. 문단, 점 목록, 순서 목록, 제목과 설명이 붙은 안내 목록, 이름과 값의 표 */
+/**
+ * 페이지의 그림 이름. 사진은 `photo-`로 시작하고 `lib/guides/photos.ts`에 출처가 있다. 나머지는 `components/guide/figures.tsx`가
+ * 그리는 그림이다. 그림은 낯선 말을 보여 주는 데 먼저 쓴다(구름 30%, 해의 고도, 광해 지도, 밤 띠, 촬영 설정 같은)
+ */
+export type GuideFigureId =
+  | "photo-stargazer"
+  | "photo-country-city"
+  | "photo-light-map"
+  | "photo-taegisan"
+  | "photo-phone"
+  | "cloud-amounts"
+  | "clear-run"
+  | "moon-month"
+  | "half-moon"
+  | "moon-pair"
+  | "horizons"
+  | "twilight"
+  | "packing"
+  | "dew"
+  | "dark-adapt"
+  | "red-light"
+  | "red-screen"
+  | "parking"
+  | "grade-nights"
+  | "sky-classes"
+  | "forecast-week"
+  | "milky-way-height"
+  | "camera-gear"
+  | "galaxy-steps"
+  | "iphone-steps"
+  | "setting-effects"
+  | "edit-before-after"
+  | "camera-mistakes"
+  | "checks"
+
+/** 그림 하나. `alt`는 화면 읽기 프로그램이 읽는 설명이고 `caption`은 그림 아래 한두 줄이다 */
+export interface GuideFigure {
+  id: GuideFigureId
+  alt: string
+  caption: string
+}
+
+/** 글 한 덩이. 문단, 점 목록, 순서 목록, 제목과 설명이 붙은 안내 목록, 이름과 값의 표, 글 사이의 그림 */
 export type GuideBlock =
   | { kind: "p"; text: string }
   | { kind: "list"; items: readonly string[] }
@@ -149,6 +191,7 @@ export type GuideBlock =
   | { kind: "tips"; items: readonly GuideTip[] }
   | { kind: "table"; rows: ReadonlyArray<readonly [string, string]> }
   | { kind: "note"; text: string }
+  | { kind: "figure"; figure: GuideFigure }
 
 /** 절 끝에서 그 물음에 답하는 곳으로 가는 줄. 앱의 화면이나 다른 둘러보기 페이지다 */
 export interface GuideLink {
@@ -160,6 +203,8 @@ export interface GuideLink {
 export interface GuideSection {
   id: string
   heading: string
+  /** 절 머리의 그림. 글을 읽지 않고 내려도 그림과 제목, 설명 한 줄로 요점이 읽히게 한다 */
+  figure: GuideFigure
   blocks: readonly GuideBlock[]
   links?: readonly GuideLink[]
 }
@@ -174,11 +219,66 @@ export interface Guide {
   lead: string
   /** 안내 모음의 줄에 쓰는 한 줄 */
   summary: string
+  /** 제목 아래의 큰 그림. 안내 모음의 칸에도 쓴다 */
+  hero: GuideFigure
+  /** 제목 아래에 확인할 네 가지(구름, 달, 장소, 시간)를 절로 가는 링크로 둔다 */
+  checks?: boolean
   sections: readonly GuideSection[]
+}
+
+/** 확인할 네 가지. 처음 가는 날 안내의 머리와 별 사진 안내의 마지막 절이 쓴다. `section`은 처음 가는 날 안내의 절이다 */
+export const GUIDE_CHECKS: ReadonlyArray<{ id: "cloud" | "moon" | "place" | "time"; label: string; sub: string; section: string }> = [
+  { id: "cloud", label: "구름", sub: "밤 시간마다 몇 %인지", section: "clouds" },
+  { id: "moon", label: "달", sub: "달 없는 시간이 언제인지", section: "moon" },
+  { id: "place", label: "장소", sub: "불빛에서 먼 곳인지", section: "dark-place" },
+  { id: "time", label: "시간", sub: "해가 충분히 졌는지", section: "dark-hours" },
+]
+
+/** 촬영 설정 표의 이름 옆에 붙이는 풀이. 페이지에만 쓰고 시트에는 없다 */
+export const PHOTO_SETTING_GLOSS: Readonly<Record<string, string>> = {
+  ISO: "빛을 얼마나 예민하게 받을지예요. 높을수록 밝지만 자글자글해져요",
+  셔터: "빛을 받는 시간이에요. 길수록 별이 많이 찍혀요",
+  초점: "선명하게 맞출 거리예요. 무한대는 아주 먼 곳이에요",
+  화이트밸런스: "사진의 색 기준이에요. 값이 낮을수록 푸르게 찍혀요",
+  파일: "RAW는 보정하기 좋게 손대지 않은 원본이에요",
+  노출: "빛을 받는 시간이에요. 길수록 밝게 찍혀요",
+  앱: "설정을 직접 정할 수 있는 카메라 앱이에요",
 }
 
 export const SITE_NAME = "별볼일"
 export const GUIDE_INDEX_PATH = "/guide"
+
+// 두 안내가 함께 쓰는 그림. 한 페이지에는 같은 그림을 두 번 두지 않는다
+const CLOUD_AMOUNTS: GuideFigure = {
+  id: "cloud-amounts",
+  alt: "같은 밤하늘 세 장. 구름이 거의 없는 하늘, 구름이 조금 낀 하늘, 구름이 하늘 대부분을 덮어 별이 거의 안 보이는 하늘",
+  caption: "구름 몇 %는 하늘을 구름이 얼마나 덮었는지예요. 하늘의 30% 이하만 덮은 시간까지 맑은 시간으로 쳐요.",
+}
+const CLEAR_RUN: GuideFigure = {
+  id: "clear-run",
+  alt: "한 시간씩 나눈 밤의 구름 막대. 구름이 30% 선 아래로 내려간 칸이 세 칸 이어져 맑은 시간으로 묶여 있어요",
+  caption: "칸 하나가 한 시간이에요. 구름 막대가 30% 선 아래인 칸이 맑은 시간이고, 이런 칸이 3시간 이상 이어지면 별 보기 아주 좋은 밤이에요.",
+}
+const TWILIGHT: GuideFigure = {
+  id: "twilight",
+  alt: "해 진 뒤 하늘이 어두워지는 순서. 해가 지평선 아래 12°에 이르면 밝은 별과 별자리가, 18°에 이르면 은하수가 보여요",
+  caption: "12°와 18°는 해가 지평선 아래로 내려간 각도예요. 해가 져도 한동안은 남은 햇빛이 하늘을 밝혀요.",
+}
+const HALF_MOON: GuideFigure = {
+  id: "half-moon",
+  alt: "반달과 보름달. 반달 주변의 빛은 보름달보다 훨씬 작고 옅어요",
+  caption: "반달은 빛나는 면이 절반이지만 밝기는 보름달의 약 9%예요.",
+}
+const LIGHT_MAP: GuideFigure = {
+  id: "photo-light-map",
+  alt: "한국의 밤 불빛 지도. 수도권과 큰 도시는 밝게 빛나고, 강원과 경북 산간에는 푸르게 칠한 어두운 곳이 넓어요",
+  caption: "별볼일 광해 지도와 같은 자료로 그린 그림이에요. 위성이 본 불빛은 밝게, 하늘이 어두운 곳은 푸르게 칠했어요.",
+}
+const CHECKS: GuideFigure = {
+  id: "checks",
+  alt: "확인할 네 가지. 구름, 달, 장소, 시간",
+  caption: "사진도 맨눈과 같은 네 가지를 봐요.",
+}
 
 const TONIGHT: GuideLink = { href: "/", label: "오늘 밤 추천", sub: "그 밤 별 보기 좋은 곳을 순서대로 보여 줘요" }
 
@@ -191,13 +291,17 @@ export const GUIDES: readonly Guide[] = [
     h1: "처음 별 보러 간다면",
     lead: "별 보는 방법 자체는 어렵지 않아요. 맑은 밤에, 달이 없을 때, 불빛에서 먼 곳으로 가서, 눈이 어둠에 익을 때까지 기다리면 돼요. 처음이라 확인할 게 낯설 뿐이에요. 가기 전에 정할 것부터 도착해서 할 일까지 정하는 순서대로 적었어요.",
     summary: "구름, 달, 어두운 곳, 시간, 옷, 빨간 불빛, 밤길까지 처음 가는 날 확인할 것",
+    hero: { id: "photo-stargazer", alt: "산등성이 바위에 선 사람의 실루엣 위로 은하수가 세로로 길게 뻗은 밤하늘", caption: "스위스의 외시넨 호숫가에서 별을 보는 사람이에요. 사진은 카메라가 빛을 오래 모아 찍어서, 맨눈으로 보는 은하수는 이보다 훨씬 흐리고 색도 거의 없어요." },
+    checks: true,
     sections: [
       {
         id: "clouds",
         heading: "구름부터 봐요",
+        figure: CLOUD_AMOUNTS,
         blocks: [
           { kind: "p", text: "별 보기는 구름이 거의 다 정해요. 다른 조건이 다 좋아도 구름이 덮으면 아무것도 안 보여요. 날씨 앱의 맑음 한 단어보다, 밤 시간마다 구름이 몇 %인지를 봐요." },
           { kind: "p", text: "별볼일은 구름이 30% 이하인 시간을 맑은 시간으로 쳐요. 맑은 시간이 3시간 이상 이어지는 곳은 \"별 보기 아주 좋아요\", 2시간 이상이면 \"별 보기 좋아요\"로 올려요." },
+          { kind: "figure", figure: CLEAR_RUN },
           { kind: "p", text: "구름 예보는 먼 날일수록 자주 빗나가요. 며칠 뒤의 밤은 참고로만 보고, 가는 날 한 번 더 확인해요." },
         ],
         links: [TONIGHT, { href: "/weekend", label: "이번 주말", sub: "금요일과 토요일 밤에 갈 만한 곳" }],
@@ -205,9 +309,11 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "moon",
         heading: "달이 언제 뜨는지 봐요",
+        figure: { id: "moon-month", alt: "한 달 동안 달 모양이 그믐에서 보름으로 차고 다시 기우는 줄. 줄 위의 밤하늘은 보름 무렵에 별이 거의 지워지고 그믐 무렵에 별이 가득해요", caption: "달은 한 달에 한 번 차고 기울어요. 보름 무렵에는 달빛이 희미한 별을 지우고, 그믐 무렵에는 밤새 달이 없어요. 별 개수는 그림이에요." },
         blocks: [
           { kind: "p", text: "밝은 달은 하늘 전체를 밝혀서 희미한 별과 은하수를 지워요. 보름 무렵에는 밤새 달이 떠 있고, 그믐 무렵에는 밤새 없어요. 그 사이에는 달이 뜨기 전이나 진 뒤에 달 없는 시간이 생겨요." },
           { kind: "p", text: "반달이라고 보름달의 절반만큼 밝지는 않아요. 반달의 밝기는 보름달의 약 9%예요. 그래도 처음이라면 달 없는 시간에 맞춰 가는 게 가장 확실해요." },
+          { kind: "figure", figure: HALF_MOON },
           { kind: "p", text: "별볼일은 보름달 밝기의 25% 이상인 달이 추천 시간의 절반 넘게 떠 있으면 등급을 한 단계 낮추고 달이 밝다고 알려 드려요." },
         ],
         links: [{ href: "/", label: "달빛 달력", sub: "장소 화면의 달빛 달력에서 앞으로 6주의 달 없는 시간을 봐요" }],
@@ -215,9 +321,12 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "dark-place",
         heading: "불빛에서 먼 곳으로 가요",
+        figure: { id: "photo-country-city", alt: "같은 남쪽 하늘을 찍은 두 장. 위는 시골 마을에서 은하수가 또렷하고, 아래는 큰 도시에서 하늘이 주황빛으로 밝아 별이 몇 개만 보여요", caption: "위는 미국 유타주의 작은 시골 마을, 아래는 큰 도시권에서 본 같은 남쪽 하늘이에요. 찍은 사람이 눈에 보이던 밝기에 맞췄다고 해요." },
         blocks: [
-          { kind: "p", text: "도시의 불빛은 하늘에 번져서 별을 가려요. 시내에서는 밝은 별과 별자리만 보이고, 불빛에서 멀어질수록 보이는 별이 늘어요. 인공 불빛 때문에 하늘이 자연 밤하늘의 10배 넘게 밝으면 은하수는 안 보여요." },
+          { kind: "p", text: "도시의 불빛은 하늘에 번져서 별을 가려요. 시내에서는 밝은 별과 별자리만 보이고, 불빛에서 멀어질수록 보이는 별이 늘어요. 인공 불빛 때문에 하늘이 불빛 하나 없는 자연 밤하늘보다 10배 넘게 밝으면 은하수는 안 보여요." },
+          { kind: "figure", figure: LIGHT_MAP },
           { kind: "p", text: "한국은 어두운 곳이 많지 않아요. 그래서 별볼일은 장소마다 국내 땅에서 몇 번째로 어두운지를 \"국내 상위 몇 %\"로 함께 적어요. 산이 도시 쪽을 가려 주는 곳은 불빛이 눈에 곧바로 들어오지 않아서 더 좋아요." },
+          { kind: "figure", figure: { id: "horizons", alt: "도시, 도시 근교, 산속의 밤하늘 세 장. 도시는 지평선이 주황빛으로 밝고 별이 몇 개뿐이에요. 산속은 산이 먼 도시의 불빛을 가려 별과 은하수가 보여요", caption: "불빛에서 멀어질수록 보이는 별이 늘어요. 산이 도시 쪽을 가려 주면 그 불빛이 눈에 바로 들어오지 않아요. 그림이에요." } },
           { kind: "p", text: "주차장 가로등 같은 작은 불빛은 위성 자료에 잡히지 않아요. 현장의 불빛은 최근 후기와 사진으로 확인해요." },
         ],
         links: [
@@ -228,6 +337,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "dark-hours",
         heading: "어두워지는 시간을 알아 둬요",
+        figure: TWILIGHT,
         blocks: [
           { kind: "p", text: "해가 진 직후에는 하늘이 아직 밝아요. 해가 지평선 아래 12°보다 내려가야 밝은 별과 별자리가 잘 보이고, 18° 아래로 내려가 남은 햇빛이 다 사라져야 은하수처럼 희미하게 퍼진 것이 보여요. 낮이 긴 여름에는 그만큼 늦게 어두워져요." },
           { kind: "p", text: "새벽까지 있기 어렵다면 이른 시간에 맑은 밤을 골라요. 별볼일은 처음 가는 사람도 무리 없이 다녀오도록 새벽 2시 전의 맑은 시간을 먼저 추천해요. 설정에서 바꿀 수 있어요." },
@@ -237,9 +347,11 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "gear",
         heading: "옷과 챙길 것",
+        figure: { id: "packing", alt: "챙길 것 여섯 가지 그림. 겉옷, 돗자리나 캠핑 의자, 빨간 셀로판을 붙인 손전등, 따뜻한 마실 것, 깔개 밑에 깔 비닐, 렌즈 닦을 천", caption: "처음 가는 날 챙기면 좋은 것들이에요. 가만히 앉아 있는 밤이라 생각보다 춥고 축축해요." },
         blocks: [
           { kind: "tips", items: [tip(FIRST_NIGHT_BEFORE, "layers"), tip(FIRST_NIGHT_BEFORE, "mat")] },
           { kind: "p", text: "손전등은 빨간 셀로판을 붙여서 가져가요. 휴대폰 손전등은 너무 밝아요. 따뜻한 마실 것이 있으면 오래 버티기 좋아요." },
+          { kind: "figure", figure: { id: "dew", alt: "물방울이 맺힌 돗자리와 렌즈, 그리고 장소 카드의 이슬 주의 표시", caption: "습한 밤에는 공기보다 차가워진 돗자리와 렌즈에 물방울이 맺혀요. 장소 카드에 이슬 주의가 보이면 그런 밤이에요." } },
           { kind: "p", text: "습한 밤에는 돗자리와 옷, 렌즈에 이슬이 맺혀요. 별볼일은 추천 시간의 습도가 80% 이상이면 장소 카드에 \"이슬 주의\"를 적어요. 그런 밤에는 깔개 밑에 비닐을 한 장 깔고, 렌즈 닦을 천을 챙겨요." },
         ],
         links: [{ href: "/", label: "오늘 밤 추천", sub: "이슬이 맺힐 밤은 장소 카드에 이슬 주의로 적혀 있어요" }],
@@ -247,17 +359,21 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "eyes",
         heading: "눈이 어둠에 익게 두어요",
+        figure: { id: "dark-adapt", alt: "같은 하늘 세 장. 도착했을 때는 별이 몇 개뿐이고, 5~8분 뒤에는 더 많아지고, 40분 뒤에는 희미한 별과 은하수까지 보여요", caption: "눈이 어둠에 익을수록 같은 하늘에서 보이는 별이 늘어요. 별 개수는 그림이에요." },
         blocks: [
           { kind: "tips", items: [tip(FIRST_NIGHT_THERE, "eyes")] },
           { kind: "p", text: "어둠에 들어가고 5~8분이 지나면 눈이 한 번 크게 예민해지고, 다 익는 데는 40분쯤 걸려요. 별볼일이 3시간 이상 맑은 밤을 가장 좋게 치는 것도, 이 시간을 빼고도 2시간 넘게 볼 수 있게 하려는 거예요." },
           { kind: "tips", items: [tip(FIRST_NIGHT_THERE, "torch"), PHONE_SCREEN_TIP] },
+          { kind: "figure", figure: { id: "red-light", alt: "흰 손전등과 빨간 손전등. 흰 불빛은 앞을 넓게 비춰 주변 별이 묻히고, 빨간 불빛은 발밑만 비춰 별이 그대로 보여요", caption: "흰 불빛은 눈을 금방 부시게 해요. 빨간빛을 발밑으로만 비춰요." } },
           { kind: "p", text: "별볼일에는 화면 전체를 빨갛게 바꾸는 적색 화면이 있어요. 관측지에 도착하기 전에 켜 두면 화면을 봐도 눈이 덜 부셔요." },
+          { kind: "figure", figure: { id: "red-screen", alt: "같은 화면을 보통 화면과 적색 화면으로 나란히 놓은 휴대폰 두 대. 적색 화면은 글자와 그림이 모두 어두운 빨강이에요", caption: "적색 화면은 별볼일 화면 전체를 어두운 빨강으로 바꾸는 기능이에요. 관측지에서 화면을 봐도 눈이 덜 부셔요." } },
         ],
         links: [{ href: "/", label: "적색 화면", sub: "설정의 적색 화면을 켜면 화면이 붉게 바뀌어요" }],
       },
       {
         id: "getting-there",
         heading: "가는 길과 밤길",
+        figure: { id: "parking", alt: "별이 뜬 관측지 주차장. 차는 전조등을 끄고 미등만 켠 채 서 있고, 사람은 빨간 손전등으로 발밑만 비추며 걸어요", caption: "관측지 주차장에서는 전조등 대신 미등만 켜요. 미등은 차 앞뒤의 작고 어두운 등이에요." },
         blocks: [
           { kind: "tips", items: [tip(FIRST_NIGHT_BEFORE, "reference"), tip(FIRST_NIGHT_BEFORE, "reviews"), tip(FIRST_NIGHT_BEFORE, "roadview")] },
           { kind: "p", text: "처음 가는 산길은 밤에 훨씬 헷갈려요. 해가 있을 때 도착해서 길과 차 댈 곳을 봐 두면 마음이 편해요. 산속에는 휴대폰 신호가 약한 곳이 있으니 어디 가는지 누군가에게 알려 두고, 처음이라면 혼자보다 둘 이상이 좋아요." },
@@ -276,10 +392,12 @@ export const GUIDES: readonly Guide[] = [
     h1: "별 보기 좋은 날 고르는 법",
     lead: "별 보기 좋은 날은 세 가지가 맞아야 해요. 구름이 없고, 달이 없고, 하늘이 어두워야 해요. 별볼일은 장소마다 밤을 한 시간씩 나눠 이 셋을 보고 등급을 매겨요. 등급이 무엇을 보고 정해지는지 알면 어느 날 가면 좋을지 스스로 고를 수 있어요.",
     summary: "구름, 달, 어둠으로 정하는 등급을 읽는 법과 예보를 믿을 수 있는 날",
+    hero: { id: "photo-taegisan", alt: "산 정상의 비석과 정자 위로 은하수가 비스듬히 지나가는 밤하늘", caption: "태기산 정상에서 찍은 은하수예요. 구름 없고 달 없는 밤에, 불빛에서 먼 곳이라 이만큼 보여요. 사진은 맨눈보다 밝게 찍혀요." },
     sections: [
       {
         id: "grades",
         heading: "등급은 네 가지예요",
+        figure: { id: "grade-nights", alt: "등급 네 가지의 예시 밤 띠. 별 셋은 맑은 칸이 길게 이어지고, 별 둘은 맑은 칸이 조금 짧고, 별 하나는 맑은 칸이 하나뿐이고, 구름은 모든 칸이 구름이에요", caption: "장소 화면의 밤 띠를 옮긴 예시예요. 밤 띠는 해 진 뒤부터 해 뜨기 전까지를 한 시간 칸으로 나눈 띠예요. 별은 맑은 시간, 구름은 흐린 시간, 금색 테두리는 추천 시간이에요." },
         blocks: [
           {
             kind: "table",
@@ -297,8 +415,10 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "clear-hours",
         heading: "맑은 시간은 구름 30% 이하",
+        figure: CLEAR_RUN,
         blocks: [
           { kind: "p", text: "하늘의 30% 넘게 구름이 덮으면 별을 보기 어려워요. 별볼일은 구름이 30% 이하인 시간만 맑은 시간으로 세고, 그 안에서 20% 미만이면 \"구름 거의 없음\", 그 위면 \"구름 조금\"으로 나눠 불러요." },
+          { kind: "figure", figure: CLOUD_AMOUNTS },
           { kind: "p", text: "맑은 시간이 밤에 몇 번 끊겨 있으면 그 가운데 가장 좋은 구간을 추천 시간으로 골라요. 새벽 2시 뒤의 맑은 시간은 절반으로 쳐서, 같은 값이면 이른 시간을 앞에 둬요." },
         ],
         links: [{ href: "/", label: "오늘 밤 추천", sub: "장소 카드에 추천 시간과 그 시간의 구름이 적혀 있어요" }],
@@ -306,6 +426,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "darkness",
         heading: "어두운 시간만 세요",
+        figure: TWILIGHT,
         blocks: [
           { kind: "p", text: "해가 지평선 아래 12°보다 낮은 시간부터 어두운 시간으로 세요. 이때부터 대부분의 사람에게 하늘이 어둡게 느껴지고 밝은 별과 별자리가 잘 보여요. 은하수처럼 희미하게 퍼진 것은 18° 아래로 내려가야 잘 보여서, 12°와 18° 사이의 시간은 같은 등급 안에서 순서를 정할 때 조금 낮게 쳐요." },
         ],
@@ -313,8 +434,10 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "moon",
         heading: "밝은 달은 한 단계 낮춰요",
+        figure: { id: "moon-pair", alt: "같은 밤하늘 두 장. 밝은 달이 뜬 하늘은 달 주변이 환하고 별이 몇 개만 보여요. 달이 없는 하늘에는 별이 가득해요", caption: "같은 하늘이라도 밝은 달이 뜨면 희미한 별이 묻혀요. 보름 대비 밝기는 그 밤 달빛이 보름달의 몇 %만큼인지예요. 그림이에요." },
         blocks: [
           { kind: "p", text: "달빛은 빛나는 면적만큼 밝지 않아요. 반달은 면적이 절반이지만 밝기는 보름달의 약 9%예요. 별볼일은 달이 차고 기운 정도로 보름 대비 밝기를 계산해요." },
+          { kind: "figure", figure: HALF_MOON },
           { kind: "p", text: "보름 대비 밝기가 25% 이상인 달이 추천 시간의 절반 넘게 떠 있으면 등급을 한 단계 낮춰요. 25%라는 경계는 별볼일이 정한 값이에요." },
         ],
         links: [{ href: "/", label: "달빛 달력", sub: "장소 화면의 달빛 달력에서 앞으로 6주의 달 없는 시간을 봐요" }],
@@ -322,8 +445,9 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "sky",
         heading: "하늘이 밝은 곳은 한계가 있어요",
+        figure: { id: "sky-classes", alt: "하늘 밝기 다섯 단계를 그린 밤하늘 다섯 장. 왼쪽은 은하수가 또렷하고, 오른쪽으로 갈수록 지평선의 불빛이 번지고 별이 줄어 마지막에는 밝은 별만 남아요", caption: "하늘 밝기 다섯 단계를 그림으로 옮겼어요. 왼쪽일수록 인공 불빛이 적은 하늘이에요. 실제 사진은 아니에요." },
         blocks: [
-          { kind: "p", text: "하늘 밝기는 인공 불빛이 하늘 전체를 자연 밤하늘의 몇 배로 밝히는지로 재요. 10배가 넘는 하늘에서는 은하수가 안 보여서, 맑은 밤이어도 \"별 보기 아쉬워요\"까지만 줘요. 서 있는 곳 바로 주변이 밝은 곳도 같이 낮춰요." },
+          { kind: "p", text: "하늘 밝기는 인공 불빛이 하늘 전체를 불빛 하나 없는 자연 밤하늘의 몇 배로 밝히는지로 재요. 10배가 넘는 하늘에서는 은하수가 안 보여서, 맑은 밤이어도 \"별 보기 아쉬워요\"까지만 줘요. 서 있는 곳 바로 주변이 밝은 곳도 같이 낮춰요." },
           { kind: "p", text: "하늘 밝기는 다섯 단계로 불러요." },
           {
             kind: "list",
@@ -336,6 +460,7 @@ export const GUIDES: readonly Guide[] = [
             ],
           },
           { kind: "p", text: "이 단계는 미국 국립공원을 기준으로 만든 것이라 한국은 거의 두 단계 안에 들어가요. 그래서 국내 땅에서 몇 번째로 어두운지를 \"국내 상위 몇 %\"로 함께 적어요. 산 너머 도시의 불빛이 눈에 곧바로 보이는 곳은 순위를 낮추고 불빛이 직접 보인다고 알려 드려요." },
+          { kind: "figure", figure: LIGHT_MAP },
         ],
         links: [
           { href: "/", label: "광해 지도", sub: "지도를 열면 처음 보이는 그림이에요. 푸른빛이 진할수록 하늘이 어두운 곳이에요" },
@@ -345,6 +470,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "forecast",
         heading: "예보는 가까운 날일수록 맞아요",
+        figure: { id: "forecast-week", alt: "이번 주의 날짜 칸 일곱 개. 오늘과 내일은 별이 또렷하고, 모레와 사흘 뒤에는 예보는 바뀔 수 있어요가 붙고, 그 뒤의 날은 별이 흐려요", caption: "가까운 밤일수록 예보가 잘 맞아요. 먼 밤은 날짜 칸의 별이 흐리게 그려져요." },
         blocks: [
           { kind: "p", text: "구름 예보의 오차가 30% 안에 들 확률은 먼 날의 예보일수록 73%에서 58%로 떨어져요. 별볼일은 모레부터 사흘 뒤까지의 밤에는 \"예보는 바뀔 수 있어요\"를 함께 적고, 그보다 먼 밤은 날짜 칸의 별을 흐리게 그려요. 이번 주의 좋은 밤을 미리 골라 두고, 가는 날 다시 확인해요." },
         ],
@@ -353,6 +479,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "milky-way",
         heading: "은하수와 유성우는 따로 적어요",
+        figure: { id: "milky-way-height", alt: "지평선 위로 비스듬히 선 은하수. 가장 밝고 두꺼운 중심이 지평선에서 10° 선보다 높이 떠 있어요", caption: "은하수 중심은 은하수에서 가장 밝고 두꺼운 부분이에요. 이 부분이 지평선에서 10°보다 높이 뜨고 하늘이 완전히 어두운 동안을 은하수 보여요로 적어요." },
         blocks: [
           { kind: "p", text: "은하수의 밝은 중심이 지평선에서 10°보다 높이 있고 하늘이 완전히 어두운 동안을 장소 카드에 \"은하수 보여요\"로 적어요. 하늘이 밝아 은하수가 안 보이는 곳에서는 적지 않아요. 유성우와 월식은 한국천문연구원이 발표하는 것을 싣고, 그 밤에 그 자리에서 언제 보이는지 적어요." },
           { kind: "p", text: "둘 다 날씨와 상관없는 값이라 등급에는 넣지 않아요. 은하수가 보이는 시간이어도 구름이 덮으면 안 보이니, 등급과 같이 봐요." },
@@ -369,24 +496,29 @@ export const GUIDES: readonly Guide[] = [
     h1: "스마트폰으로 별 사진 찍는 법",
     lead: "스마트폰으로도 별 사진을 찍을 수 있어요. 휴대폰을 흔들리지 않게 세우고, 노출을 길게 주고, 초점을 무한대에 두면 돼요. 갤럭시와 아이폰은 여는 메뉴가 달라서 나눠 적었어요.",
     summary: "갤럭시와 아이폰의 설정, 챙길 것, 찍은 뒤 보정과 자주 하는 실수",
+    hero: { id: "photo-phone", alt: "야자나무 잎 사이로 보이는 은하수. 휴대폰으로 찍은 사진", caption: "안드로이드 휴대폰 카메라로 노출을 길게 주어 찍은 은하수예요. 휴대폰으로도 이만큼 찍혀요. 맨눈으로는 이보다 흐려요." },
     sections: [
       {
         id: "bring",
         heading: "챙길 것",
+        figure: { id: "camera-gear", alt: "휴대폰을 세우는 방법 네 가지 그림. 삼각대에 세운 휴대폰, 바닥에 돌을 받쳐 세운 휴대폰, 타이머 화면, 케이스를 뺀 휴대폰", caption: "찍는 동안 휴대폰이 조금도 흔들리지 않게 세우는 게 가장 중요해요." },
         blocks: [{ kind: "list", items: PHOTO_BRING }],
       },
       {
         id: "galaxy",
         heading: "갤럭시",
+        figure: { id: "galaxy-steps", alt: "휴대폰 화면 세 장. 카메라 앱의 더보기에서 Expert RAW를 고르고, 위쪽의 천체 사진을 켜고, 삼각대에 세워 찍어요", caption: "갤럭시 카메라에서 누르는 곳을 단순하게 그렸어요. 기종과 버전에 따라 메뉴 자리가 조금씩 달라요." },
         blocks: [
           { kind: "steps", items: PHOTO_PHONES.galaxy.steps },
           { kind: "table", rows: PHOTO_PHONES.galaxy.settings },
+          { kind: "figure", figure: { id: "setting-effects", alt: "같은 별을 설정만 바꿔 찍은 그림 네 쌍. ISO가 낮으면 어둡고 높으면 밝지만 거칠어요. 셔터를 너무 오래 열면 별이 선으로 늘어나요. 초점이 안 맞으면 별이 뿌연 원이 돼요. 화이트밸런스 값이 낮으면 푸르고 높으면 누래요", caption: "설정마다 사진이 이렇게 달라져요. 그림이에요." } },
           { kind: "note", text: PHOTO_PHONES.galaxy.note },
         ],
       },
       {
         id: "iphone",
         heading: "아이폰",
+        figure: { id: "iphone-steps", alt: "휴대폰 화면 세 장. 어두운 곳에서 야간 모드 아이콘이 켜지고, 노출 막대를 끝까지 밀고, 삼각대에 세워 찍어요", caption: "아이폰 카메라에서 누르는 곳을 단순하게 그렸어요. 버전에 따라 아이콘 자리가 조금씩 달라요." },
         blocks: [
           { kind: "steps", items: PHOTO_PHONES.iphone.steps },
           { kind: "table", rows: PHOTO_PHONES.iphone.settings },
@@ -396,16 +528,19 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "after",
         heading: "찍고 나서",
+        figure: { id: "edit-before-after", alt: "같은 별 사진의 보정 전과 후. 보정 전은 흐리고 누렇고, 보정 후는 하늘이 깊고 별이 또렷해요", caption: "보정 전과 후를 그림으로 옮겼어요. 노이즈는 어두운 사진에 생기는 자글자글한 얼룩이에요." },
         blocks: [{ kind: "p", text: PHOTO_AFTER }],
       },
       {
         id: "mistakes",
         heading: "자주 하는 실수",
+        figure: { id: "camera-mistakes", alt: "별 사진이 망가지는 세 경우. 초점이 안 맞아 뿌연 별, 렌즈에 김이 서려 번진 별, 밝은 달빛에 묻힌 별", caption: "찍고 나서 확대해 보면 바로 알 수 있어요. 별이 점으로 찍혔는지 먼저 봐요." },
         blocks: [{ kind: "list", items: PHOTO_MISTAKES }],
       },
       {
         id: "when",
         heading: "찍기 좋은 밤",
+        figure: CHECKS,
         blocks: [
           { kind: "p", text: "사진도 맨눈과 같아요. 구름 없고 달 없는 밤에, 하늘이 어두운 곳에서 잘 찍혀요. 찍는 동안에는 화면 밝기를 낮추고, 옆에서 찍는 사람이 있으면 손전등과 전조등을 조심해요." },
         ],
