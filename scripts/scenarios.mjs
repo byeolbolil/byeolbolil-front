@@ -1220,6 +1220,42 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 별 보기 안내(`/guide`)에서 처음 가는 날 안내로 가고, 첫 절 끝의 "오늘 밤 추천"으로 앱에 들어가 첫 화면의 목록에 닿는다.
+   * 안내는 백엔드에 묻지 않는 페이지라 그날의 예보와 상관없이 같다. 앱은 녹화본으로 답하므로 첫 화면의 1위도 늘 같다.
+   * 돌아와서는 설정 아래에 안내로 가는 링크가 있는지 본다
+   */
+  async guidePages(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { path: "/guide", ready: ".bb.guide-page h1", placeView: false })
+    check((await page.locator(".bb.guide-page h1").innerText()).trim() === "별 보기 안내", "안내 모음이 열린다")
+    const rows = page.locator(".bb.guide-page a.row")
+    check((await rows.count()) >= 3, `안내가 셋 이상 있다: ${await rows.count()}`)
+    for (const href of ["/", "/spots", "/weekend", "/events"]) {
+      check((await page.locator(`.bb.guide-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
+    }
+    await page.locator('.bb.guide-page a.row[href="/guide/first-night"]').click()
+    await page.waitForURL(`${BASE}/guide/first-night`, { timeout: 60_000 })
+    await page.waitForSelector(".bb.guide-page h1")
+    check((await page.locator(".bb.guide-page h1").innerText()).trim() === "처음 별 보러 간다면", "처음 가는 날 안내가 열린다")
+    const sections = await page.locator(".bb.guide-page .gd-section h2").allInnerTexts()
+    check(sections.length >= 7, `절이 정하는 순서대로 있다: ${sections.join(", ")}`)
+    // 시트와 같은 글을 쓴다
+    const text = (await page.locator(".bb.guide-page article").innerText()).replace(/\s+/g, " ")
+    for (const word of ["참고만", "후기와 사진", "로드뷰", "돗자리", "미등", "빨간 셀로판"]) check(text.includes(word), `안내에 "${word}"가 있다`)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    check(overflow <= 0, `옆으로 넘치지 않는다 (${overflow}px)`)
+    await page.locator('.bb.guide-page #clouds a.row[href="/"]').click()
+    await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await placeNightsSettled(page)
+    check((await heroName(page)) === "평창 육백마지기", `첫 화면의 가장 좋은 곳이 뜬다: ${await heroName(page)}`)
+    check((await page.locator(".bb .side .row.ranked").count()) > 0, "첫 화면에 그 밤 후보 목록이 있다")
+    const settings = await openSettings(page)
+    check((await settings.locator('a.set-link[href="/guide"]').count()) === 1, "설정 아래에 별 보기 안내로 가는 링크가 있다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 지난 밤의 주소, 없는 명소의 주소, 좌표 주소 */
   async shareFallback(browser, kind) {
     {
@@ -5753,6 +5789,7 @@ scenarios["들어올 때마다 가기 전 안내를 띄우고, 다시 보지 않
   check((await tips.count()) >= 9 && drawn === (await tips.count()), `줄마다 그림이 있다 (${drawn}/${await tips.count()}줄)`)
   const text = (await guide.innerText()).replace(/\s+/g, " ")
   for (const word of ["참고만", "후기와 사진", "로드뷰", "돗자리", "미등", "빨간 셀로판"]) check(text.includes(word), `안내에 "${word}"가 있다`)
+  check((await guide.locator('a.fg-more[href="/guide/first-night"]').count()) === 1, "안내 끝에 처음 가는 날 안내 페이지로 가는 링크가 있다")
   const overflow = await guide.evaluate((node) => node.scrollWidth - node.clientWidth)
   check(overflow <= 0, `안내가 옆으로 넘치지 않는다 (${overflow}px)`)
   check(!(await guide.getByRole("checkbox", { name: "다시 보지 않기" }).isChecked()), "다시 보지 않기는 꺼져 있다")
