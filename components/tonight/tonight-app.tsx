@@ -62,6 +62,7 @@ import { NightPicker } from "./night-picker"
 import { OriginSheet } from "./origin-sheet"
 import { NightError, NightSkeleton } from "./night-status"
 import { FirstGuideSheet } from "./first-guide-sheet"
+import { GuideLinks } from "./guide-links"
 import { GuideSheet } from "./guide-sheet"
 import { WhyWindowSheet } from "./why-window-sheet"
 import { LoginSheet } from "./login-sheet"
@@ -1799,6 +1800,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
             nextLine={nextLine}
           />
         )}
+        {/* 목록이 옆 칸에 있으면 장소 카드 아래가 글의 끝이라 여기에 두고, 아니면 후보 목록 아래에 둔다 */}
+        {isWide && tab === "tonight" ? <GuideLinks /> : null}
       </div>
     )
   } else {
@@ -1823,6 +1826,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         onOpenOrigin={openOrigin}
         onLogin={() => askLogin({ kind: "none" })}
         picker={nightPicker}
+        guides={isWide ? null : <GuideLinks />}
         footer={
           <p className="credit-line links">
             <button type="button" className="linkish" onClick={openSources}>
