@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { FIRST_NIGHT_BEFORE, FIRST_NIGHT_THERE, PHONE_SCREEN_TIP, type GuideTip } from "@/lib/guides/content"
+import { FIRST_NIGHT_BEFORE, FIRST_NIGHT_THERE, PHONE_SCREEN_TIP, guidePath, type GuideTip } from "@/lib/guides/content"
 import { firstGuideHidden, setFirstGuideHidden } from "@/lib/tonight/first-visit"
 import { Sheet } from "./sheet"
 
@@ -236,6 +236,10 @@ export function FirstGuideSheet({ redScreen, onRedScreen, onClose }: FirstGuideS
             </span>
           </div>
         </section>
+        {/* 시트에 없는 것(구름, 달, 어두운 곳과 시간 고르기)은 페이지에 있다. 시트를 다 읽은 사람만 보도록 맨 끝에 한 줄로 둔다 */}
+        <a className="fg-more" href={guidePath("first-night")}>
+          구름, 달, 어두운 곳 고르는 법까지 읽기
+        </a>
         {/* 내용을 끝까지 내리지 않아도 보이도록 시트 아래에 붙여 둔다 */}
         <div className="fg-foot">
           <label className="fg-again">
