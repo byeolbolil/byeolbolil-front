@@ -219,6 +219,7 @@ describe("사이트맵과 명소 모음", () => {
       "https://x.test/guide/when-to-go",
       "https://x.test/guide/phone-photo",
       "https://x.test/guide/galaxy",
+      "https://x.test/guide/iphone",
       "https://x.test/events/2027-quadrantids",
       "https://x.test/events/2027-perseids",
       "https://x.test/s/1",
@@ -238,6 +239,7 @@ describe("사이트맵과 명소 모음", () => {
       "https://x.test/guide/when-to-go",
       "https://x.test/guide/phone-photo",
       "https://x.test/guide/galaxy",
+      "https://x.test/guide/iphone",
     ])
   })
 

@@ -2,7 +2,8 @@
  * 별 보기 안내 페이지의 사진(`public/guide/`). 앱의 하늘 사진(`lib/tonight/photos.ts`)과 같은 규칙을 따른다. 재사용이 허락된
  * 자료만 내려받아 직접 서빙하고, 작가와 라이선스를 사진 아래에 적고 원본 페이지로 잇는다. 위키미디어 공용 사진은 공용 서버가
  * 줄여 준 것을 WebP로 다시 저장해 크기만 줄였고, 자르거나 보정하지 않았다(CC BY-SA는 고친 것도 같은 조건으로 공개해야 한다).
- * 위치 정보(EXIF)는 남기지 않았다. 라이선스와 작가는 2026-12-15에 공용의 파일 페이지와 그 위키 문서에서 확인했다.
+ * 위치 정보(EXIF)는 남기지 않았다. 라이선스와 작가는 2026-12-15에(`photo-iphone-*`는 2026-12-16에) 공용의 파일 페이지와
+ * 그 위키 문서에서 확인했다. 아이폰 사진의 기종과 노출도 그 문서의 설명이나 촬영 정보에 적힌 것이다.
  *
  * 광해 지도 그림은 사진이 아니라 앱의 광해 지도 레이어 세 장(`public/map/`, VIIRS 2024에서 `scripts/render_light_layers.py`가
  * 만든 것)을 어두운 바탕에 겹쳐 한 장으로 저장한 것이다.
@@ -90,6 +91,30 @@ export const GUIDE_PHOTOS: Readonly<Record<GuidePhotoId, GuidePhoto>> = {
     small: { src: "/guide/galaxy-star-trails-480.webp", width: 480 },
     video: "/guide/galaxy-star-trails.mp4",
     credit: "별볼일 후기, NCOOKIE",
+  },
+  "photo-iphone-milky-way": {
+    src: "/guide/iphone-milky-way.webp",
+    width: 1280,
+    height: 960,
+    small: { src: "/guide/iphone-milky-way-640.webp", width: 640 },
+    credit: "Brucewaters, CC BY-SA 4.0",
+    url: "https://commons.wikimedia.org/wiki/File:Southern_Milky_Way_over_Killarney_Provincial_Park_-_KPPO.tif",
+  },
+  "photo-iphone-cottage": {
+    src: "/guide/iphone-cottage.webp",
+    width: 720,
+    height: 1280,
+    small: { src: "/guide/iphone-cottage-480.webp", width: 480 },
+    credit: "Cathymosk, CC BY-SA 4.0",
+    url: "https://commons.wikimedia.org/wiki/File:Irish_Cottage_under_the_Milky_Way_and_Meteor_Shower.jpg",
+  },
+  "photo-iphone-maine": {
+    src: "/guide/iphone-maine.webp",
+    width: 768,
+    height: 1024,
+    small: { src: "/guide/iphone-maine-480.webp", width: 480 },
+    credit: "Melbornico, CC BY 4.0",
+    url: "https://commons.wikimedia.org/wiki/File:The_Milky_Way_from_Maine.jpg",
   },
 }
 

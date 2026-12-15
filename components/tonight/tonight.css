@@ -6456,10 +6456,17 @@ button.review-author {
 @media (min-width: 720px) {
   .bb .guide-links ul {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     margin: 0;
     padding: 0;
     overflow: visible;
+  }
+  /* 안내 다섯을 위에 둘, 아래에 셋으로 놓아 빈칸이 남지 않게 한다 */
+  .bb .guide-links li {
+    grid-column: span 2;
+  }
+  .bb .guide-links li:nth-child(-n + 2) {
+    grid-column: span 3;
   }
 }
 @media (hover: hover) {

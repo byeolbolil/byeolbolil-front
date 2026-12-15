@@ -388,6 +388,33 @@
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
 
+  /* 출처. 글을 읽는 데 걸리지 않게 작게 두고, 누르는 자리는 넉넉히 둔다 */
+  .gd-sources {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--t-12);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  .gd-sources b {
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .gd-sources ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gd-sources a {
+    display: inline-block;
+    padding: 8px 0;
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    word-break: keep-all;
+  }
+
   /* 안내 칸 */
   .gd-cards {
     display: flex;
@@ -525,14 +552,15 @@
     grid-area: body;
   }
   .bb.seo-page.guide-page .gd-more .gd-cards {
-    flex-direction: row;
-  }
-  .bb.seo-page.guide-page .gd-more .gd-cards li {
-    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .bb.seo-page.guide-page.guide-index .gd-cards {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .bb.seo-page.guide-page.guide-index .gd-cards li {
+    display: grid;
   }
   .bb.seo-page.guide-page.guide-index .gd-cards a {
     grid-template-columns: minmax(0, 1fr);

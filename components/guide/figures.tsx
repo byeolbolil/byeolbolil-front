@@ -1059,7 +1059,7 @@ function IphoneSteps() {
           ),
         },
         {
-          label: "노출을 가장 길게",
+          label: "노출을 최대로",
           screen: (
             <g>
               <Viewfinder uid="iphone-2" />
@@ -1076,6 +1076,151 @@ function IphoneSteps() {
         { label: "삼각대에 세우고 찍기", screen: <OnTripod uid="iphone-3" /> },
       ]}
     />
+  )
+}
+
+/** 아이폰의 야간 모드로 찍는 세 가지. 별, 별 아래의 사람, 별이 옮겨 가는 영상 */
+function IphoneModes() {
+  return (
+    <div className="gd-panels" data-columns={3}>
+      <Panel label="사진" sub="별과 은하수">
+        <SkyScene uid="iphone-modes-0" className="gd-sky" seed={211} count={180} milkyWay={0.8} ground="mountain" />
+      </Panel>
+      <Panel label="사람과 함께" sub="별 앞의 그림자">
+        <SkyScene uid="iphone-modes-1" className="gd-sky" seed={211} count={150} ground="hills">
+          <Standing x={80} y={112} />
+        </SkyScene>
+      </Panel>
+      <Panel label="타임랩스" sub="별이 움직이는 영상">
+        <SkyScene uid="iphone-modes-2" className="gd-sky" count={0} ground="hills">
+          <DriftingStars shifts={[0, 12, 24]} />
+        </SkyScene>
+      </Panel>
+    </div>
+  )
+}
+
+/** 같은 별자리를 `shifts`만큼 옮겨 겹친 것. 마지막 자리만 밝고 지나온 자리는 흐리다 */
+function DriftingStars({ shifts }: { shifts: readonly number[] }) {
+  const stars = scatter(223, 34, 130, 70)
+  return (
+    <g>
+      {shifts.map((shift, index) => (
+        <g key={shift} transform={`translate(${shift} ${shift / 2})`} opacity={index === shifts.length - 1 ? 1 : 0.2 + index * 0.15}>
+          <Stars stars={stars} scale={1.3} />
+          <path d="M34 22l18 8 12 -6 16 14 2 16 22 2" stroke="var(--star)" strokeWidth={0.8} opacity={0.6} fill="none" />
+          {[
+            [34, 22],
+            [52, 30],
+            [64, 24],
+            [80, 38],
+            [82, 54],
+            [104, 56],
+          ].map(([cx, cy]) => (
+            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2.2} fill="var(--star)" />
+          ))}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** 같은 하늘을 손에 들고 찍은 것과 세워 찍은 것 */
+function IphoneHold() {
+  return (
+    <Scenes
+      id="iphone-hold"
+      items={[
+        { label: "손에 들고", sub: "짧게 열려요", seed: 227, count: 190, limit: 0.35, noise: 0.6, ground: "mountain" },
+        { label: "삼각대에 세우고", sub: "오래 열려요", seed: 227, count: 190, milkyWay: 0.8, ground: "mountain" },
+      ]}
+    />
+  )
+}
+
+function IphoneSilhouette() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="불빛 없이" sub="사람이 그림자로">
+        <SkyScene uid="iphone-silhouette-0" className="gd-sky" seed={229} count={170} milkyWay={0.8} ground="hills">
+          <Standing x={80} y={108} />
+        </SkyScene>
+      </Panel>
+      <Panel label="약한 빛을 비추면" sub="얼굴과 옷이 보여요">
+        <SkyScene uid="iphone-silhouette-1" className="gd-sky" seed={229} count={120} limit={0.6} milkyWay={0.4} ground="hills">
+          <circle cx={80} cy={86} r={32} fill="var(--star)" opacity={0.14} />
+          <Standing x={80} y={108} lit />
+        </SkyScene>
+      </Panel>
+    </div>
+  )
+}
+
+function IphoneTimelapse() {
+  return (
+    <div className="gd-panels" data-columns={3}>
+      {["처음", "한참 뒤", "더 뒤"].map((label, index) => (
+        <Panel key={label} label={label}>
+          <SkyScene uid={`iphone-timelapse-${index}`} className="gd-sky" count={0} ground="hills">
+            <DriftingStars shifts={[index * 14]} />
+          </SkyScene>
+        </Panel>
+      ))}
+    </div>
+  )
+}
+
+/** 직접 바꾸는 세 가지. 원본(RAW), 셔터 막대, ISO 막대 */
+function IphoneTools() {
+  const slider = (y: number, name: string, low: string, high: string, knob: number) => (
+    <g>
+      <text x={24} y={y + 5} fontSize={15} fontWeight={600} fill="var(--ink)">
+        {name}
+      </text>
+      <path d={`M96 ${y}h220`} stroke="var(--ink-3)" strokeWidth={3} strokeLinecap="round" />
+      <path d={`M96 ${y}H${knob}`} stroke="var(--star)" strokeWidth={3} strokeLinecap="round" />
+      <circle cx={knob} cy={y} r={9} fill="var(--star)" />
+      <text x={96} y={y + 26} fontSize={13} fill="var(--ink-2)">
+        {low}
+      </text>
+      <text x={316} y={y + 26} textAnchor="end" fontSize={13} fill="var(--ink-2)">
+        {high}
+      </text>
+    </g>
+  )
+  return (
+    <svg className="gd-wide" viewBox="0 0 340 184" aria-hidden="true">
+      <rect width={340} height={184} rx={14} fill="var(--night-0)" />
+      <rect x={24} y={20} width={60} height={28} rx={14} fill="none" stroke="var(--star)" strokeWidth={2} />
+      <text x={54} y={39} textAnchor="middle" fontSize={14} fontWeight={600} fill="var(--star)">
+        RAW
+      </text>
+      <text x={96} y={39} fontSize={13} fill="var(--ink-2)">
+        보정하기 좋은 원본
+      </text>
+      {slider(82, "셔터", "짧게, 어둡게", "길게, 밝게", 262)}
+      {slider(140, "ISO", "불빛도 별도 작게", "둘 다 크게", 206)}
+    </svg>
+  )
+}
+
+/** 휴대폰이 움직일 때 나오는 십자선. 하나는 처음 자리, 하나는 지금 자리다 */
+function IphoneCross() {
+  const cross = (x: number, y: number, color: string) => <path d={`M${x - 14} ${y}h28M${x} ${y - 14}v28`} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="어긋났을 때" sub="휴대폰이 움직였어요">
+        <SkyScene uid="iphone-cross-0" className="gd-sky" seed={233} count={120} limit={0.5} ground="hills">
+          {cross(80, 60, "var(--ink-2)")}
+          {cross(96, 48, "var(--star)")}
+        </SkyScene>
+      </Panel>
+      <Panel label="겹쳤을 때" sub="이대로 기다려요">
+        <SkyScene uid="iphone-cross-1" className="gd-sky" seed={233} count={120} limit={0.8} ground="hills">
+          {cross(80, 60, "var(--star)")}
+        </SkyScene>
+      </Panel>
+    </div>
   )
 }
 
@@ -1259,6 +1404,12 @@ const DRAWINGS: Record<Exclude<GuideFigureId, GuidePhotoId | "checks">, () => Re
   "portrait-steps": PortraitSteps,
   "trail-time": TrailTime,
   "iphone-steps": IphoneSteps,
+  "iphone-modes": IphoneModes,
+  "iphone-hold": IphoneHold,
+  "iphone-silhouette": IphoneSilhouette,
+  "iphone-timelapse": IphoneTimelapse,
+  "iphone-tools": IphoneTools,
+  "iphone-cross": IphoneCross,
   "setting-effects": SettingEffects,
   "edit-before-after": EditBeforeAfter,
   "camera-mistakes": PhotoMistakes,

@@ -51,6 +51,7 @@ function textOf(guide: Guide): string {
       else if (block.kind === "tips") parts.push(...block.items.flatMap((tip) => [tip.title, tip.body]))
       else parts.push(...block.rows.flat())
     }
+    for (const source of section.sources ?? []) parts.push(source.label)
     for (const link of section.links ?? []) parts.push(link.label, link.sub)
   }
   return parts.join("\n")
@@ -64,14 +65,15 @@ const SOURCED_NUMBERS: Record<string, string> = {
   "2": "새벽 2시(sources.ts), 맑은 시간 2시간(sources.ts)",
   "2~10": "타이머(촬영 시트)",
   "3": "맑은 시간 3시간(sources.ts)",
+  "5": "타이머 5초(iPhone 사용 설명서)",
   "5~8": "눈이 어둠에 익는 시간(sources.ts, Webvision)",
   "40": "눈이 어둠에 익는 시간(sources.ts, Webvision)",
-  "30": "구름 30%(sources.ts), 아이폰 노출 최대 30초(촬영 시트)",
+  "30": "구름 30%(sources.ts), 아이폰 노출 30초(사진을 찍은 사람의 설명, 공식 값이 아니라고 적는다)",
   "20": "구름 20%(sources.ts), 셔터 20초(촬영 시트, 직접 찍어 본 값)",
   "25": "달 25%(sources.ts, 정책)",
   "9": "반달 약 9%(sources.ts, Krisciunas & Schaefer)",
   "6": "달빛 달력 6주(moon-sheet)",
-  "10": "하늘 밝기 10배(sources.ts), 은하수 고도 10°(sources.ts), 손으로 10초(촬영 시트), 셔터 10초(촬영 시트)",
+  "10": "하늘 밝기 10배(sources.ts), 은하수 고도 10°(sources.ts), 셔터 10초(촬영 시트), 타이머 10초(iPhone 사용 설명서), 아이폰 15 프로 맥스 사진의 노출 10초(촬영 정보)",
   "12": "태양 고도 12°(sources.ts), 천체 사진 12장과 12M과 하이퍼랩스 12초(삼성), 길게 12분(삼성 멤버스 후기)",
   "18": "태양 고도 18°(sources.ts)",
   "80": "습도 80%(sources.ts)",
@@ -130,6 +132,34 @@ describe("별 보기 안내의 글", () => {
     expect(routeExists("/guide")).toBe(true)
   })
 
+  it("휴대폰 기종을 적은 절에는 만든 회사의 글이 출처로 달려 있다", () => {
+    const OFFICIAL: Record<string, RegExp> = {
+      galaxy: /^https:\/\/(community|news|www)\.samsung\.com\//,
+      iphone: /^https:\/\/(support|www)\.apple\.com\//,
+    }
+    for (const [slug, host] of Object.entries(OFFICIAL)) {
+      const guide = findGuide(slug) as Guide
+      for (const section of guide.sections) {
+        const official = (section.sources ?? []).filter((source) => source.official)
+        expect(official.length, `${slug}#${section.id}`).toBeGreaterThan(0)
+        for (const source of official) expect(source.href, source.label).toMatch(host)
+      }
+      // 기종 표 앞에는 내 휴대폰에서 보는 것이 가장 정확하다고 적는다
+      const models = guide.sections.find((section) => section.id === "models")
+      expect(models?.blocks.some((block) => block.kind === "p" && block.text.includes("가장 정확해요") && block.text.includes("업데이트"))).toBe(true)
+    }
+  })
+
+  it("출처는 https 주소이고 한 절에 두 번 나오지 않는다", () => {
+    for (const guide of GUIDES) {
+      for (const section of guide.sections) {
+        const hrefs = (section.sources ?? []).map((source) => source.href)
+        expect(new Set(hrefs).size, `${guide.slug}#${section.id}`).toBe(hrefs.length)
+        for (const href of hrefs) expect(href).toMatch(/^https:\/\//)
+      }
+    }
+  })
+
   it("처음 가는 날 안내는 첫 화면, 달빛 달력, 광해 지도, 지역별 명소, 이번 주말로 잇는다", () => {
     const guide = findGuide("first-night") as Guide
     const labels = guide.sections.flatMap((section) => (section.links ?? []).map((link) => link.label))
@@ -140,8 +170,11 @@ describe("별 보기 안내의 글", () => {
 
   it("숫자는 출처가 있는 값만 쓴다", () => {
     for (const guide of [...GUIDES]) {
-      // 기종 이름의 숫자(S22~S26, 폴드3~7)는 값이 아니라서 뺀다
-      const numbers = textOf(guide).replace(/(?:S|폴드|플립)\d+(?:~S?\d+)?/g, "").match(/\d+(?:~\d+)?/g) ?? []
+      // 기종 이름(S22~S26, 폴드3~7, 아이폰 12~17)과 OS 버전, 출처의 날짜는 값이 아니라서 뺀다
+      const numbers = textOf(guide)
+        .replace(/(?:S|폴드|플립|아이폰 |iPhone |SE |안드로이드 )\d+(?:~S?\d+)?/g, "")
+        .replace(/20\d\d년(?: \d+월)?(?: \d+일)?/g, "")
+        .match(/\d+(?:~\d+)?/g) ?? []
       for (const number of numbers) expect(SOURCED_NUMBERS, `${guide.slug}: ${number}`).toHaveProperty([number])
     }
   })
@@ -237,7 +270,7 @@ describe("안내 페이지의 사진", () => {
   it("긴 노출로 찍은 사진의 설명은 맨눈으로는 더 흐리다고 적는다", () => {
     for (const guide of GUIDES) {
       for (const figure of figuresOf(guide)) {
-        if (["photo-stargazer", "photo-taegisan", "photo-phone", "photo-galaxy-astro", "photo-galaxy-portrait", "photo-galaxy-trails"].includes(figure.id)) expect(figure.caption, figure.id).toMatch(/맨눈/)
+        if (["photo-stargazer", "photo-taegisan", "photo-phone", "photo-galaxy-astro", "photo-galaxy-portrait", "photo-galaxy-trails", "photo-iphone-milky-way", "photo-iphone-cottage", "photo-iphone-maine"].includes(figure.id)) expect(figure.caption, figure.id).toMatch(/맨눈/)
       }
     }
   })

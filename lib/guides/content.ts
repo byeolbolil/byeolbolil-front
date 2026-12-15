@@ -16,7 +16,12 @@
  *   - 12M에서만 되는 것, 실험실과 천체 가이드, JPEG와 RAW: 삼성 멤버스 "손쉬운 해결 방법" 2024-07-18(r1_28210550)
  *   - 3분, 6분, 12분: 공식 값이 아니라 삼성 멤버스 후기 둘(r1_28460315, r1_38581419). 밝은 방의 길게 3분은 직접 해 본 값
  *   - 야간 300x와 별 궤적, 1시간이 12초: 갤럭시 S26 사용 설명서와 삼성전자 뉴스룸 2023-12-22(S23 울트라 하이퍼랩스)
- *   - 되는 기종은 `docs/DESIGN.md`의 "갤럭시 안내의 기종"에 근거를 적었다
+ * - 아이폰 안내(`iphone`)의 값은 2026-12-16에 애플 글에서 확인했다. 글마다 주소는 `SOURCES`에 있다.
+ *   - 야간 모드 기종, 최대, 타임랩스와 인물 사진, 플래시와 Live Photo를 켜면 꺼지는 것: 지원 문서 102519(한국어판 2026-04-20)
+ *   - 타이머 3초, 5초, 10초와 카메라 모드를 쓸어올려 여는 도구: iOS 27용 사용 설명서 "카메라 도구"
+ *   - 삼각대에 세우면 촬영 시간이 길어지는 것: 애플 뉴스룸 2020-01-08. 애플은 몇 초까지인지 적지 않는다. 30초는 사진을 찍은 사람의 설명이다
+ *   - ProRAW를 야간 모드로 찍으면 12MP로 저장되는 것: 지원 문서 119916
+ * - 되는 기종은 제조사가 적은 것만 옮기고 출처를 페이지에 잇는다. 규칙은 `docs/DESIGN.md`의 "휴대폰 기종과 출처"에 있다
  * - 달빛 달력의 6주: 달빛 달력 시트(백엔드 `/moon`이 여섯 주를 준다)
  * 바깥에서 새로 찾아 넣은 숫자는 없다. 근거가 없는 숫자(기온, 밤길 시간 같은)는 숫자 없이 적었다.
  */
@@ -126,9 +131,9 @@ export const PHOTO_PHONES: Readonly<Record<Phone, PhonePhotoGuide>> = {
   },
   iphone: {
     label: "아이폰",
-    steps: ["어두운 곳에서 카메라를 켜면 야간 모드가 저절로 켜져요", "위쪽의 야간 모드 아이콘을 눌러 노출을 가장 길게 해요", "삼각대에 세우고 찍어요. 손으로 들면 10초까지만 돼요"],
+    steps: ["어두운 곳에서 카메라를 켜면 야간 모드가 저절로 켜져요", "야간 모드의 노출을 최대로 골라요", "삼각대에 세우고 찍어요. 손으로 들 때보다 더 오래 빛을 모아요"],
     settings: [
-      ["노출", "최대 30초 (삼각대)"],
+      ["노출", "최대 (삼각대)"],
       ["앱", "Halide, ProCamera, NightCap"],
       ["앱 설정", "ISO 1600 ~ 3200, 15 ~ 20초, 초점 무한대, RAW"],
     ],
@@ -196,6 +201,15 @@ export type GuideFigureId =
   | "capture-time"
   | "portrait-steps"
   | "trail-time"
+  | "photo-iphone-milky-way"
+  | "photo-iphone-cottage"
+  | "photo-iphone-maine"
+  | "iphone-modes"
+  | "iphone-hold"
+  | "iphone-silhouette"
+  | "iphone-timelapse"
+  | "iphone-tools"
+  | "iphone-cross"
   | "checks"
 
 /** 그림 하나. `alt`는 화면 읽기 프로그램이 읽는 설명이고 `caption`은 그림 아래 한두 줄이다 */
@@ -222,6 +236,16 @@ export interface GuideLink {
   sub: string
 }
 
+/**
+ * 바깥의 출처. 휴대폰 기종과 기능처럼 우리가 확정할 수 없는 말은 누가 언제 적은 것인지 페이지에 링크로 보여 준다.
+ * `official`은 휴대폰을 만든 회사의 글이고, 아니면 쓴 사람의 후기나 앱을 만든 곳의 글이다
+ */
+export interface GuideSource {
+  label: string
+  href: string
+  official: boolean
+}
+
 export interface GuideSection {
   id: string
   heading: string
@@ -229,6 +253,7 @@ export interface GuideSection {
   figure: GuideFigure
   blocks: readonly GuideBlock[]
   links?: readonly GuideLink[]
+  sources?: readonly GuideSource[]
 }
 
 export interface Guide {
@@ -301,6 +326,38 @@ const CHECKS: GuideFigure = {
   alt: "확인할 네 가지. 구름, 달, 장소, 시간",
   caption: "사진도 맨눈과 같은 네 가지를 봐요.",
 }
+
+/** 출처를 마지막으로 열어 본 날. 출처를 다시 확인하면 함께 고친다 */
+export const SOURCES_CHECKED = "2026년 12월 16일"
+
+const SOURCES = {
+  expertRaw: { label: "삼성 카메라 개발팀, Expert RAW (2026년 2월 기준)", href: "https://community.samsung.com/kr/conversations/camcyclopedia/expert-raw/r1_19975876", official: true },
+  expertRawHelp: { label: "삼성 멤버스 손쉬운 해결 방법, Expert RAW (2024년 7월)", href: "https://community.samsung.com/kr/conversations/x/expert-raw/r1_28210550", official: true },
+  astro: { label: "삼성 카메라 개발팀, 천체 사진 (영어)", href: "https://community.samsung.com/in/conversations/camcyclopedia/Astrophotography/r2_13150695", official: true },
+  astroPortrait: { label: "삼성 카메라 개발팀, 천체 인물 사진 (영어)", href: "https://community.samsung.com/in/conversations/camcyclopedia/Astro-Portrait/r2_16745736", official: true },
+  hyperlapse: { label: "삼성 카메라 개발팀, 하이퍼랩스 (2023년)", href: "https://community.samsung.com/kr/conversations/camcyclopedia/%ED%95%98%EC%9D%B4%ED%8D%BC%EB%9E%A9%EC%8A%A4/r1_21235728", official: true },
+  hyperlapseNews: {
+    label: "삼성전자 뉴스룸, 갤럭시 S23 울트라 하이퍼랩스 (2023년 12월)",
+    href: "https://news.samsung.com/kr/%EB%B3%84%EC%9D%98-%ED%9D%94%EC%A0%81%EA%B9%8C%EC%A7%80-%EB%8B%B4%EB%8A%94%EB%8B%A4-%EA%B0%A4%EB%9F%AD%EC%8B%9C-s23-%EC%9A%B8%ED%8A%B8%EB%9D%BC-%ED%95%98%EC%9D%B4%ED%8D%BC",
+    official: true,
+  },
+  astroReview1: { label: "삼성 멤버스 사용자 후기, 천체 인물 사진", href: "https://community.samsung.com/kr/conversations/x/x/r1_28460315", official: false },
+  astroReview2: { label: "삼성 멤버스 사용자 후기, 굴업도 천체 사진", href: "https://community.samsung.com/kr/conversations/x/x/r1_38581419", official: false },
+  nightMode: { label: "애플 지원, iPhone에서 야간 모드 사용하기 (2026년 4월)", href: "https://support.apple.com/ko-kr/102519", official: true },
+  nightGuide: { label: "iPhone 사용 설명서, 야간 모드 사진 찍기", href: "https://support.apple.com/ko-kr/guide/iphone/iph1a3c5b4c3/ios", official: true },
+  nightModels: { label: "iPhone 사용 설명서, 야간 모드를 지원하는 모델", href: "https://support.apple.com/ko-kr/guide/iphone/aside/iph673745552/ios", official: true },
+  nightSelfieModels: { label: "iPhone 사용 설명서, 셀피와 타임랩스에서 야간 모드를 지원하는 모델", href: "https://support.apple.com/ko-kr/guide/iphone/aside/iphda55605fe/ios", official: true },
+  nightPortraitModels: { label: "iPhone 사용 설명서, 인물 사진 모드에서 야간 모드를 지원하는 모델", href: "https://support.apple.com/ko-kr/guide/iphone/aside/iphbaefb01b6/ios", official: true },
+  cameraTools: { label: "iPhone 사용 설명서, 카메라 도구 사용하기", href: "https://support.apple.com/ko-kr/guide/iphone/iph3dc593597/ios", official: true },
+  proTools: { label: "iPhone 사용 설명서, 고급 카메라 도구 사용하기", href: "https://support.apple.com/ko-kr/guide/iphone/ipht182e41vsz41/ios", official: true },
+  portraitGuide: { label: "iPhone 사용 설명서, 인물 사진 찍기", href: "https://support.apple.com/ko-kr/guide/iphone/iphd7d3a91a2/ios", official: true },
+  timelapseGuide: { label: "iPhone 사용 설명서, 타임랩스 비디오 녹화하기", href: "https://support.apple.com/ko-kr/guide/iphone/iph61f49e4bb/ios", official: true },
+  nightTips: { label: "애플 뉴스룸, 야간 모드 촬영 팁 (2020년 1월, 영어)", href: "https://www.apple.com/newsroom/2020/01/share-your-best-iphone-night-mode-photos/", official: true },
+  iphone18: { label: "애플 뉴스룸, iPhone 18 Pro 공개 (2026년 9월)", href: "https://www.apple.com/kr/newsroom/2026/09/apple-debuts-iphone-18-pro-and-iphone-18-pro-max/", official: true },
+  proRaw: { label: "애플 지원, Apple ProRAW에 관하여", href: "https://support.apple.com/ko-kr/119916", official: true },
+  nightCap: { label: "앱스토어, NightCap 카메라", href: "https://apps.apple.com/kr/app/id754105884", official: false },
+  halide: { label: "앱스토어, Halide", href: "https://apps.apple.com/kr/app/id885697368", official: false },
+} as const satisfies Record<string, GuideSource>
 
 const TONIGHT: GuideLink = { href: "/", label: "오늘 밤 추천", sub: "그 밤 별 보기 좋은 곳을 순서대로 보여 줘요" }
 
@@ -537,17 +594,20 @@ export const GUIDES: readonly Guide[] = [
           { kind: "figure", figure: { id: "setting-effects", alt: "같은 별을 설정만 바꿔 찍은 그림 네 쌍. ISO가 낮으면 불빛이 작고 별도 적어요. 높으면 별이 많지만 불빛이 크게 번져요. 셔터를 20초 넘게 열면 별이 선으로 늘어나요. 초점이 안 맞으면 별이 뿌연 원이 돼요. 화이트밸런스 값이 낮으면 푸르고 높으면 누래요", caption: "설정마다 사진이 이렇게 달라져요. 그림이에요." } },
           { kind: "note", text: PHOTO_PHONES.galaxy.note },
         ],
-        links: [{ href: "/guide/galaxy", label: "갤럭시로 별 사진 찍는 법", sub: "사람과 함께 찍기, 별 궤적 영상, 되는 기종" }],
+        links: [{ href: "/guide/galaxy", label: "갤럭시로 별 사진 찍는 법", sub: "사람과 함께 찍기, 별 궤적 영상, 삼성이 밝힌 기종" }],
+        sources: [SOURCES.expertRaw, SOURCES.expertRawHelp],
       },
       {
         id: "iphone",
         heading: "아이폰",
-        figure: { id: "iphone-steps", alt: "휴대폰 화면 세 장. 어두운 곳에서 야간 모드 아이콘이 켜지고, 노출 막대를 끝까지 밀고, 삼각대에 세워 찍어요", caption: "아이폰 카메라에서 누르는 곳을 단순하게 그렸어요. 버전에 따라 아이콘 자리가 조금씩 달라요." },
+        figure: { id: "iphone-steps", alt: "휴대폰 화면 세 장. 어두운 곳에서 야간 모드 아이콘이 켜지고, 노출을 최대로 고르고, 삼각대에 세워 찍어요", caption: "아이폰 카메라에서 누르는 곳을 단순하게 그렸어요. 버전에 따라 아이콘 자리가 조금씩 달라요." },
         blocks: [
           { kind: "steps", items: PHOTO_PHONES.iphone.steps },
           { kind: "table", rows: PHOTO_PHONES.iphone.settings },
           { kind: "note", text: PHOTO_PHONES.iphone.note },
         ],
+        links: [{ href: "/guide/iphone", label: "아이폰으로 별 사진 찍는 법", sub: "노출 시간, 사람과 함께 찍기, 별이 움직이는 영상" }],
+        sources: [SOURCES.nightMode, SOURCES.nightTips],
       },
       {
         id: "after",
@@ -576,10 +636,10 @@ export const GUIDES: readonly Guide[] = [
     slug: "galaxy",
     title: "갤럭시로 별 사진 찍는 법: 천체 사진, 천체 인물 사진, 별 궤적 | 별볼일",
     description:
-      "갤럭시의 Expert RAW 천체 사진과 천체 인물 사진, 하이퍼랩스 별 궤적을 쓰는 법이에요. 되는 기종, 누르는 순서, 짧게와 보통과 길게의 차이, 잘 안 될 때 볼 것까지 적었어요.",
+      "갤럭시의 Expert RAW 천체 사진과 천체 인물 사진, 하이퍼랩스 별 궤적을 쓰는 법이에요. 삼성이 밝힌 기종, 누르는 순서, 짧게와 보통과 길게의 차이, 잘 안 될 때 볼 것까지 적었어요.",
     h1: "갤럭시로 별 사진 찍는 법",
     lead: "갤럭시 카메라에는 별을 찍는 기능이 셋 있어요. 별이 가득한 사진, 사람과 별이 함께 나온 사진, 별이 원을 그리며 도는 영상이에요. 설정은 휴대폰이 거의 다 맞춰서, 삼각대에 세우고 기다리면 돼요.",
-    summary: "천체 사진, 천체 인물 사진, 별 궤적 영상을 찍는 순서와 되는 기종",
+    summary: "천체 사진, 천체 인물 사진, 별 궤적 영상을 찍는 순서와 삼성이 밝힌 기종",
     hero: {
       id: "photo-galaxy-astro",
       alt: "나무와 산 능선 위로 별이 가득한 밤하늘. 갤럭시 S26의 천체 사진으로 찍은 사진",
@@ -596,20 +656,31 @@ export const GUIDES: readonly Guide[] = [
         },
         blocks: [
           {
-            kind: "table",
-            rows: [
-              ["천체 사진", "S21 울트라, S22~S26, Z 폴드3~7, Z 플립6~7"],
-              ["천체 인물 사진", "S25, S26, Z 폴드6, Z 플립6"],
-              ["별 궤적 영상", "S22 시리즈부터, Z 폴드5, Z 플립5"],
-            ],
+            kind: "p",
+            text: "같은 기종이라도 업데이트를 했는지에 따라 되는 기능이 달라요. 먼저 휴대폰과 Expert RAW를 최신으로 업데이트하고, 내 휴대폰에 그 메뉴가 있는지 봐요. 이게 가장 정확해요.",
           },
           {
-            kind: "p",
-            text: "삼성 안내와 써 본 사람들의 후기에서 확인한 기종이에요. 업데이트로 늘기도 해서, 여기에 없는 기종은 휴대폰에 그 메뉴가 있는지 보는 게 가장 정확해요. 먼저 휴대폰과 Expert RAW를 최신으로 업데이트해요.",
+            kind: "steps",
+            items: [
+              "천체 사진과 천체 인물 사진은 Expert RAW 위쪽의 별자리 아이콘을 눌러 봐요",
+              "아이콘이 없으면 Expert RAW 설정의 실험실을 열어 봐요",
+              "별 궤적은 하이퍼랩스의 속도에 야간 300x가 있는지 봐요",
+            ],
+          },
+          { kind: "p", text: "아래는 삼성이 글에 적은 기종을 그대로 옮긴 거예요. 글을 쓴 뒤에 나온 기종이나 업데이트로 늘어난 기종은 빠져 있어요." },
+          {
+            kind: "table",
+            rows: [
+              ["Expert RAW 앱", "S22~S26 시리즈, S25 엣지, S20 울트라, S21 울트라, Z 폴드2~7, Z 폴드 SE, Z 트라이폴드, Z 플립6~7, Z 플립7 FE. 2026년 2월 글"],
+              ["천체 사진", "위 앱 안의 기능이에요. 2024년 7월 글에는 안드로이드 14 이상이라고만 적었어요"],
+              ["천체 인물 사진", "Z 폴드6, Z 플립6. 2024년 7월 글이고, 기종을 늘릴지 검토한다고 적었어요"],
+              ["별 궤적 영상", "S23 시리즈. 2023년 글이고, 다른 기종은 검토한다고 적었어요"],
+            ],
           },
           { kind: "note", text: "메뉴가 없는 기종은 프로 모드에서 ISO와 셔터를 직접 맞춰 찍어요." },
         ],
         links: [{ href: "/guide/phone-photo#galaxy", label: "프로 모드로 찍기", sub: "ISO와 셔터 값, 값마다 달라지는 사진" }],
+        sources: [SOURCES.expertRaw, SOURCES.expertRawHelp, SOURCES.hyperlapse],
       },
       {
         id: "astro-photo",
@@ -648,6 +719,7 @@ export const GUIDES: readonly Guide[] = [
           },
         ],
         links: [TONIGHT],
+        sources: [SOURCES.astro, SOURCES.expertRawHelp],
       },
       {
         id: "capture-time",
@@ -680,6 +752,7 @@ export const GUIDES: readonly Guide[] = [
             ],
           },
         ],
+        sources: [SOURCES.astroPortrait, SOURCES.astroReview1, SOURCES.astroReview2],
       },
       {
         id: "portrait",
@@ -716,6 +789,7 @@ export const GUIDES: readonly Guide[] = [
             ],
           },
         ],
+        sources: [SOURCES.astroPortrait],
       },
       {
         id: "star-trails",
@@ -754,6 +828,7 @@ export const GUIDES: readonly Guide[] = [
             ],
           },
         ],
+        sources: [SOURCES.hyperlapse, SOURCES.hyperlapseNews],
       },
       {
         id: "trouble",
@@ -770,12 +845,226 @@ export const GUIDES: readonly Guide[] = [
               { id: "g-resolution", title: "천체 사진이 안 켜져요", body: "해상도를 12M으로 바꿔요. 실험실 기능은 12M에서만 돼요." },
               { id: "g-bright", title: "너무 밝다고 나와요", body: "가로등이나 달이 없는 쪽으로 돌려요. 맨눈으로 별이 열 개는 보이는 곳이라야 해요." },
               { id: "g-person", title: "사람이 안 나왔어요", body: "너무 멀거나 옷이 어두우면 그래요. 가까이 서서 다시 찍어요." },
-              { id: "g-trail", title: "별 궤적 아이콘이 없어요", body: "속도를 300x로 맞춰야 나와요. 그래도 없으면 그 기종에는 없는 기능이에요." },
+              { id: "g-trail", title: "별 궤적 아이콘이 없어요", body: "속도를 300x로 맞춰야 나와요. 300x가 없으면 휴대폰을 업데이트하고 다시 봐요." },
               { id: "g-blur", title: "별이 번졌어요", body: "찍는 동안 휴대폰이 흔들린 거예요. 타이머를 쓰고 바람을 막아요." },
             ],
           },
         ],
         links: [{ href: "/guide/when-to-go", label: "찍기 좋은 날 고르기", sub: "구름과 달을 보고 밤 고르는 법" }],
+        sources: [SOURCES.expertRawHelp, SOURCES.astro],
+      },
+    ],
+  },
+  {
+    slug: "iphone",
+    title: "아이폰으로 별 사진 찍는 법: 야간 모드, 노출 시간, 타임랩스 | 별볼일",
+    description:
+      "아이폰의 야간 모드로 별과 은하수를 찍는 순서예요. 애플이 밝힌 기종, 노출을 길게 하는 법, 사람과 함께 찍기, 타임랩스, ProRAW와 앱까지 애플 글의 링크와 함께 적었어요.",
+    h1: "아이폰으로 별 사진 찍는 법",
+    lead: "아이폰에서는 야간 모드로 별을 찍어요. 어두운 곳에서 카메라를 열면 저절로 켜져요. 삼각대에 세우고 노출을 최대로 하면 은하수까지 찍혀요.",
+    summary: "야간 모드로 별 찍는 순서, 노출 시간, 사람과 함께 찍기, 애플이 밝힌 기종",
+    hero: {
+      id: "photo-iphone-milky-way",
+      alt: "숲 위로 은하수가 비스듬히 뻗은 밤하늘. 아이폰 17 프로의 야간 모드로 찍은 사진",
+      caption: "캐나다의 밤하늘 보호 구역에서 아이폰 17 프로의 야간 모드로 찍은 은하수예요. 삼각대에 세우고, 넓게 찍는 렌즈를 덧끼웠다고 해요. 맨눈으로는 이보다 흐려요.",
+    },
+    sections: [
+      {
+        id: "models",
+        heading: "내 아이폰으로 되는 것",
+        figure: {
+          id: "iphone-modes",
+          alt: "야간 모드로 찍는 세 가지를 그린 그림. 사진은 별이 가득하고, 사람과 함께 찍으면 별 아래 사람이 서 있고, 타임랩스는 별이 조금씩 옮겨 가요",
+          caption: "셋 다 기본 카메라 앱에 있어요. 어두우면 야간 모드가 저절로 켜져요.",
+        },
+        blocks: [
+          {
+            kind: "p",
+            text: "기종과 iOS 버전에 따라 되는 것과 메뉴 자리가 달라요. 먼저 iOS를 최신으로 업데이트하고, 밤에 카메라를 열어 노란 야간 모드 아이콘이 뜨는지 봐요. 이게 가장 정확해요.",
+          },
+          { kind: "p", text: "아래는 애플이 글에 적은 기종을 그대로 옮긴 거예요." },
+          {
+            kind: "table",
+            rows: [
+              ["야간 모드 사진", "아이폰 11과 그 뒤 모델. 사용 설명서의 목록에 아이폰 SE는 없어요"],
+              ["야간 모드 타임랩스", "아이폰 12~17 시리즈, 아이폰 에어, 아이폰 16e"],
+              ["야간 모드 인물 사진", "아이폰 12~16의 프로와 프로 맥스"],
+              ["셔터 속도 직접 조절", "아이폰 18 프로, 아이폰 18 프로 맥스"],
+            ],
+          },
+          {
+            kind: "note",
+            text: "타임랩스 기종은 애플의 두 글이 서로 달라요. 표는 지원 문서를 따랐어요. 사용 설명서의 목록에는 아이폰 12~15의 기본형이 없고, 아이폰 SE 3세대와 아이폰 17e, 아이폰 18 프로, 아이폰 듀오가 더 있어요.",
+          },
+        ],
+        sources: [SOURCES.nightMode, SOURCES.nightModels, SOURCES.nightSelfieModels, SOURCES.nightPortraitModels, SOURCES.proTools],
+      },
+      {
+        id: "night-mode",
+        heading: "야간 모드로 찍기",
+        figure: {
+          id: "iphone-steps",
+          alt: "휴대폰 화면 세 장. 어두운 곳에서 야간 모드 아이콘이 켜지고, 노출을 최대로 고르고, 삼각대에 세워 찍어요",
+          caption: "누르는 곳을 단순하게 그렸어요. iOS 버전에 따라 메뉴 자리가 달라요.",
+        },
+        blocks: [
+          {
+            kind: "steps",
+            items: [
+              "휴대폰을 삼각대에 세우고 카메라를 열어요",
+              "야간 모드 아이콘이 노란색인지 봐요. 어두우면 저절로 켜져요",
+              "화면 아래의 카메라 모드를 쓸어올리고 야간 모드를 눌러 노출을 최대로 골라요. 예전 iOS에서는 화면 위쪽의 화살표를 누르면 나와요",
+              "같은 메뉴에서 타이머를 3초, 5초, 10초 가운데서 골라요",
+              "셔터를 누르고 남은 시간이 다 줄어들 때까지 건드리지 않아요",
+            ],
+          },
+          {
+            kind: "figure",
+            figure: {
+              id: "photo-iphone-maine",
+              alt: "화면을 비스듬히 가로지르는 은하수와 수많은 별. 아이폰 15 프로 맥스로 찍은 사진",
+              caption: "미국 메인주의 시골에서 아이폰 15 프로 맥스로 찍었어요. 사진에 남은 촬영 정보로는 노출이 10초예요. 맨눈으로는 이보다 흐려요.",
+            },
+          },
+          {
+            kind: "p",
+            text: "ISO는 휴대폰이 알아서 정해요. 고른 노출은 다음 야간 모드 사진에도 그대로 남아요. 찍다가 그만두려면 중단 버튼을 눌러요.",
+          },
+        ],
+        links: [TONIGHT],
+        sources: [SOURCES.nightGuide, SOURCES.nightMode, SOURCES.cameraTools],
+      },
+      {
+        id: "exposure",
+        heading: "노출 시간은 삼각대가 정해요",
+        figure: {
+          id: "iphone-hold",
+          alt: "같은 하늘을 손에 들고 찍은 그림과 삼각대에 세워 찍은 그림. 삼각대에 세우면 빛을 더 오래 모아 별이 훨씬 많이 찍혀요",
+          caption: "흔들리지 않게 세울수록 오래 열어 둘 수 있고, 별이 많이 찍혀요. 그림이에요.",
+        },
+        blocks: [
+          {
+            kind: "p",
+            text: "야간 모드는 어두운 정도를 보고 노출 시간을 정해서 아이콘 옆에 초로 보여 줘요. 애플은 휴대폰을 받쳐 두거나 삼각대를 쓰면 더 오래 찍는다고 적었어요. 손에 들었을 때와 세웠을 때 최대가 몇 초로 바뀌는지 직접 봐요.",
+          },
+          {
+            kind: "figure",
+            figure: {
+              id: "photo-iphone-cottage",
+              alt: "불 켜진 오두막 위로 은하수가 세로로 선 밤하늘. 아이폰 15 프로로 찍은 사진",
+              caption: "아일랜드에서 아이폰 15 프로로 찍었어요. 찍은 사람은 노출을 30초로 적었어요. 맨눈으로는 이보다 흐려요.",
+            },
+          },
+          {
+            kind: "p",
+            text: "애플은 최대가 몇 초인지 적지 않았어요. 삼각대에 세우고 30초로 찍었다는 사람이 많지만, 기종과 주변 밝기에 따라 다르게 나와요.",
+          },
+          {
+            kind: "list",
+            items: [
+              "20초보다 길면 별이 조금 늘어나 보이기도 해요. 또렷한 점이 좋으면 최대보다 짧게도 한 장 찍어요",
+              "주변에 가로등이 있으면 노출이 길수록 불빛이 크게 번져요. 불빛을 등지고 찍어요",
+              "삼각대가 없으면 바위나 가방에 기대 세우고 타이머를 써요",
+            ],
+          },
+        ],
+        sources: [SOURCES.nightMode, SOURCES.nightTips],
+      },
+      {
+        id: "people",
+        heading: "사람과 함께 찍기",
+        figure: {
+          id: "iphone-silhouette",
+          alt: "별 아래의 사람을 찍는 두 가지. 불빛 없이 찍으면 사람이 검은 그림자로 나오고, 약한 빛을 비추면 얼굴과 옷이 보여요",
+          caption: "그림자로 찍는 쪽이 쉬워요. 사람은 찍는 동안 움직이지 않아요. 그림이에요.",
+        },
+        blocks: [
+          {
+            kind: "p",
+            text: "플래시를 켜면 야간 모드가 꺼져요. 그래서 플래시로 사람을 밝히는 방법은 별과 같이 쓰기 어려워요. 별하늘 앞에 선 사람을 그림자로 찍으면 실패가 적어요. 애플이 아이폰 18 프로를 소개할 때 보여 준 야간 모드 사진도 이런 그림자 사진이에요.",
+          },
+          {
+            kind: "steps",
+            items: [
+              "사람이 하늘을 배경으로 서요. 산등성이나 트인 곳이 좋아요",
+              "인물 사진 모드 말고 사진 모드에서 야간 모드로 찍어요",
+              "셔터를 누르고 끝날 때까지 사람도 가만히 있어요. 움직이면 흐리게 나와요",
+            ],
+          },
+          {
+            kind: "note",
+            text: "인물 사진 모드에서도 야간 모드가 되는 기종이 있어요. 배경을 흐리게 하는 모드라 별보다 얼굴을 찍을 때 맞아요.",
+          },
+        ],
+        sources: [SOURCES.nightMode, SOURCES.portraitGuide, SOURCES.iphone18],
+      },
+      {
+        id: "timelapse",
+        heading: "별이 움직이는 영상",
+        figure: {
+          id: "iphone-timelapse",
+          alt: "타임랩스의 장면 세 장. 같은 별자리가 장면마다 서쪽으로 조금씩 옮겨 가요",
+          caption: "오래 둘수록 별이 많이 옮겨 가요. 그림이에요.",
+        },
+        blocks: [
+          {
+            kind: "steps",
+            items: [
+              "카메라를 열고 타임랩스로 넘겨요",
+              "삼각대에 세우고 하늘을 넓게 담아요",
+              "녹화 버튼을 누르고 오래 그대로 둬요. 다 찍으면 다시 눌러요",
+            ],
+          },
+          {
+            kind: "p",
+            text: "야간 모드 타임랩스가 되는 기종은 어두운 곳에서 장면마다 빛을 더 오래 모아요. 별이 점으로 움직이는 영상이 돼요. 별이 선을 그리는 별 궤적은 애플 글에서 찾지 못했어요. 별 궤적을 찍으려면 NightCap 같은 앱을 써요.",
+          },
+          { kind: "note", text: "배터리가 많이 줄어요. 보조 배터리를 꽂아 둬요." },
+        ],
+        sources: [SOURCES.timelapseGuide, SOURCES.nightMode, SOURCES.nightCap],
+      },
+      {
+        id: "more-control",
+        heading: "더 다듬고 싶을 때",
+        figure: {
+          id: "iphone-tools",
+          alt: "직접 바꾸는 세 가지를 크게 그린 그림. 보정하기 좋은 원본 RAW, 셔터 속도 막대, ISO 막대",
+          caption: "기본 카메라로 찍어 보고 아쉬울 때 하나씩 써 봐요.",
+        },
+        blocks: [
+          {
+            kind: "tips",
+            items: [
+              { id: "i-raw", title: "ProRAW로 찍어요", body: "보정하기 좋은 원본이에요. 아이폰 12 프로와 그 뒤의 프로 모델에 있고, 야간 모드에서도 돼요. 파일이 커서 저장 공간을 먼저 봐요." },
+              { id: "i-app", title: "수동 카메라 앱을 써요", body: "Halide는 ISO와 셔터를 직접 정해요. NightCap에는 별과 별 궤적, 유성 모드가 있어요." },
+              { id: "i-pro", title: "아이폰 18 프로는 셔터 속도를 바꿔요", body: "카메라 도구에서 조리개와 셔터 속도를 직접 정해요. 몇 초까지 되는지는 애플 글에 없으니, 별은 야간 모드로 먼저 찍어 봐요." },
+            ],
+          },
+        ],
+        links: [{ href: "/guide/phone-photo#iphone", label: "앱에서 맞출 값", sub: "ISO와 셔터, 초점. 찍은 뒤 보정하는 법" }],
+        sources: [SOURCES.proRaw, SOURCES.proTools, SOURCES.halide, SOURCES.nightCap],
+      },
+      {
+        id: "trouble",
+        heading: "잘 안 될 때",
+        figure: {
+          id: "iphone-cross",
+          alt: "화면 가운데의 십자선 두 개. 어긋나 있으면 휴대폰이 움직인 것이고, 겹치게 맞추면 덜 흔들려요",
+          caption: "손에 들고 찍을 때 십자선 두 개가 보이면 겹치게 맞춰요. 휴대폰이 움직였다는 표시예요.",
+        },
+        blocks: [
+          {
+            kind: "tips",
+            items: [
+              { id: "i-off", title: "야간 모드가 안 켜져요", body: "플래시나 Live Photo를 켜면 야간 모드가 꺼져요. 둘 다 끄고 다시 봐요." },
+              { id: "i-short", title: "노출이 짧게만 나와요", body: "손에 들고 있으면 짧아져요. 삼각대에 세우고 다시 봐요." },
+              { id: "i-blur", title: "별이 번졌어요", body: "찍는 동안 흔들렸거나 렌즈에 김이 서린 거예요. 타이머를 쓰고 렌즈를 닦아요." },
+              { id: "i-few", title: "별이 몇 개 안 나와요", body: "달이 밝거나 주변이 밝으면 그래요. 달 없는 밤에 어두운 곳에서 다시 찍어요." },
+            ],
+          },
+        ],
+        links: [{ href: "/guide/when-to-go", label: "찍기 좋은 날 고르기", sub: "구름과 달을 보고 밤 고르는 법" }],
+        sources: [SOURCES.nightMode, SOURCES.nightGuide],
       },
     ],
   },
