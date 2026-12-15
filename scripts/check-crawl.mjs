@@ -3,6 +3,7 @@
  *
  * - `/robots.txt`, `/sitemap.xml`, `/spots`가 200으로 열리는지, 사이트맵에 `/events`와 `/weekend`가 있는지
  * - `/events`, 그 첫 현상 페이지, `/weekend`가 200이고 대표 주소가 있는지, 현상 페이지의 `<script>` 밖 글에 현상 이름이 있는지
+ * - `/guide`와 안내마다의 페이지가 200이고, `<script>` 밖의 h1이 그 안내의 h1이며, 대표 주소가 있고, 사이트맵에 실렸는지
  * - 사이트맵의 앞 10개 주소가 모두 200인지
  * - 명소 페이지 둘의 HTML에서 `<script>` 밖의 글에 명소 이름과 그 밤의 등급이 있는지, 대표 주소(canonical)가 있는지
  *
@@ -19,6 +20,13 @@ const USER_AGENT = "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)"
 /** 장소 화면의 등급 문구(`lib/tonight/wording.ts`의 LEVEL_TEXT) */
 const LEVEL_TEXTS = ["별 보기 아주 좋아요", "별 보기 좋아요", "별 보기 아쉬워요", "별 보기 어려워요"]
 const SITEMAP_SAMPLE = 10
+/** 별 보기 안내의 주소와 h1(`lib/guides/content.ts`의 GUIDE_INDEX와 GUIDES). 안내를 더하면 여기에도 더한다 */
+const GUIDE_PAGES = [
+  ["/guide", "별 보기 안내"],
+  ["/guide/first-night", "처음 별 보러 간다면"],
+  ["/guide/when-to-go", "별 보기 좋은 날 고르는 법"],
+  ["/guide/phone-photo", "스마트폰으로 별 사진 찍는 법"],
+]
 const SPOT_PAGES = 2
 /** 본문이 있는 명소를 찾느라 받아 보는 명소 주소의 수 */
 const SPOT_TRIES = 10
@@ -160,6 +168,22 @@ if (weekend.status !== 200) fail(`/weekend 응답이 ${weekend.status}예요`)
 else {
   if (!canonicalOf(weekend.body)) fail("/weekend에 대표 주소(canonical)가 없어요")
   if (!visibleText(weekend.body).includes("이번 주말")) fail("/weekend의 본문에 \"이번 주말\"이 없어요")
+}
+
+console.log("\n별 보기 안내")
+for (const [path, h1] of GUIDE_PAGES) {
+  if (sitemap.status === 200 && !paths.includes(path)) fail(`사이트맵에 ${path}가 없어요`)
+  const { status, body } = await get(path)
+  if (status !== 200) {
+    fail(`${path} 응답이 ${status}예요`)
+    continue
+  }
+  const html = body.replace(/<script[\s\S]*?<\/script>/gi, " ")
+  const heading = decode(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1]?.replace(/<[^>]+>/g, "") ?? "").trim()
+  const canonical = canonicalOf(body)
+  if (heading !== h1) fail(`${path}의 h1이 "${h1}"이 아니에요("${heading}")`)
+  if (!canonical || !canonical.endsWith(path)) fail(`${path}의 대표 주소가 맞지 않아요(${canonical})`)
+  else console.log(`  ${h1}: 대표 주소 ${canonical}, 본문 ${visibleText(body).length}자`)
 }
 
 console.log(`\n사이트맵의 앞 ${SITEMAP_SAMPLE}개`)

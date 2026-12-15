@@ -7,6 +7,7 @@
  * 고친다. 백엔드 저장소 docs/decisions.md 2026-12-15 "기능보다 찾아오는 길을 먼저 만든다"와 이슈 #49에 있다.
  */
 import type { Metadata, MetadataRoute } from "next"
+import { GUIDE_INDEX_PATH, GUIDES, guidePath } from "@/lib/guides/content"
 import { knownTags } from "./clean"
 import { joinParts, provinceOf, regionOf } from "./place"
 import { getServerJson, loadSpotWeek, shareCardOf, shareMeta, SITE_DESCRIPTION, SITE_NAME, type ShareCard } from "./share-card"
@@ -197,7 +198,8 @@ export function jsonLdText(data: unknown): string {
 }
 
 /**
- * 사이트맵. 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 다가오는 현상마다의 페이지, 열린 관측지마다의 날짜 없는 명소 주소다.
+ * 사이트맵. 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 별 보기 안내와 안내마다의 페이지, 다가오는 현상마다의 페이지,
+ * 열린 관측지마다의 날짜 없는 명소 주소다.
  * 명소나 현상을 받지 못했으면 그 주소들만 빠진다.
  */
 export function sitemapEntries(
@@ -211,6 +213,8 @@ export function sitemapEntries(
     { url: `${siteUrl}/spots` },
     { url: `${siteUrl}/events` },
     { url: `${siteUrl}/weekend` },
+    { url: `${siteUrl}${GUIDE_INDEX_PATH}` },
+    ...GUIDES.map((guide) => ({ url: `${siteUrl}${guidePath(guide.slug)}` })),
     ...(eventIds ?? []).map((id) => ({ url: `${siteUrl}${eventPath(id)}` })),
     ...open.map((spot) => ({ url: `${siteUrl}/s/${spot.id}` })),
   ]

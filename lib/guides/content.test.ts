@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
@@ -125,6 +125,12 @@ describe("별 보기 안내의 글", () => {
       const numbers = textOf(guide).match(/\d+(?:~\d+)?/g) ?? []
       for (const number of numbers) expect(SOURCED_NUMBERS, `${guide.slug}: ${number}`).toHaveProperty([number])
     }
+  })
+
+  it("검색 로봇 점검(check-crawl)이 안내마다 주소와 h1을 본다", () => {
+    const script = readFileSync(join(ROOT, "scripts", "check-crawl.mjs"), "utf8")
+    expect(script).toContain(`["/guide", "${GUIDE_INDEX.h1}"]`)
+    for (const guide of GUIDES) expect(script).toContain(`["${guidePath(guide.slug)}", "${guide.h1}"]`)
   })
 
   it("다른 안내는 자기를 뺀 나머지다", () => {
