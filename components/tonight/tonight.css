@@ -5983,6 +5983,7 @@ button.review-author {
   min-height: 44px;
   font-size: var(--t-13);
   color: var(--ink-2);
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 /* 다시 보지 않기와 확인 버튼. 스크롤해도 시트 아래에 붙어 있다. 시트의 아래 여백만큼 내려서 바닥까지 덮는다 */
