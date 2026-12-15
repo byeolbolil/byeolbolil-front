@@ -6,11 +6,14 @@
  * 맞춘다. 화면이 새 API를 부르거나 응답 모양이 바뀌면 `--record`로 다시 녹화한다(가볼 만한 곳이 여럿인 밤에).
  *
  * 로그인과 회원, 북마크, 관측 후기(좌표 후기 포함), 알림 API는 녹화하지 않는다. 각 스크립트가 브라우저 안에서 따로 흉내 낸다.
+ * 방문과 화면에서 일어난 일을 세는 요청(`/visits`, `/events`)은 녹화할 때도 백엔드에 보내지 않고 받았다고 답한다.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 
 const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks|spots\/\d+\/reports|reports|push|alerts)(\/|$)/
+/** 방문과 화면에서 일어난 일을 세는 요청. 녹화할 때도 실제 백엔드에 보내지 않고 받았다고만 답한다 */
+const COUNTED = /^\/api\/v1\/(visits|events)$/
 
 /** `detail=false`로 받으면 서버가 빼는 장소의 필드. lib/tonight/api.ts의 DETAIL_FIELDS와 같다 */
 const DETAIL_FIELDS = ["description", "guide", "caution", "links", "points", "videos", "amenities"]
@@ -96,6 +99,11 @@ export function apiTape(file, { record, origin }) {
       if (!record) await context.clock.install({ time: tape.recordedAt })
       await context.route("**/api/v1/**", async (route) => {
         const request = route.request()
+        if (COUNTED.test(new URL(request.url()).pathname)) {
+          const headers = { ...cors, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" }
+          if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+          return route.fulfill({ status: 200, headers, contentType: "application/json", body: '{"success":true,"status":200,"message":"tape","data":null}' })
+        }
         if (NOT_TAPED.test(new URL(request.url()).pathname)) return route.fallback()
         if (record) {
           if (request.method() === "OPTIONS") return route.fallback()

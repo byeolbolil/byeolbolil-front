@@ -1,7 +1,8 @@
 "use client"
 
 import { useToast } from "@/hooks/use-toast"
-import { sharePath } from "@/lib/tonight/share-url"
+import { shareLink } from "@/lib/tonight/share-url"
+import { reportEvent } from "@/lib/tonight/usage-events"
 import type { NightPlace } from "@/lib/tonight/types"
 import { ShareIcon } from "./icons"
 
@@ -21,13 +22,14 @@ interface ShareButtonProps {
 export function ShareButton({ place, date, nightLabel }: ShareButtonProps) {
   const { toast } = useToast()
   const share = async () => {
-    const url = `${window.location.origin}${sharePath(place, date)}`
+    const url = shareLink(window.location.origin, place, date)
     const title = `${place.name} · ${nightLabel}`
     const text = `${title} 별 보기 어때요?`
     const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false
     if (touch && typeof navigator.share === "function") {
       try {
         await navigator.share({ title, text, url })
+        reportEvent("SHARE")
         return
       } catch (error) {
         // 공유 창을 닫은 것은 그대로 둔다. 그 밖의 실패는 복사로 넘어간다
@@ -36,6 +38,7 @@ export function ShareButton({ place, date, nightLabel }: ShareButtonProps) {
     }
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`)
+      reportEvent("SHARE")
       toast({ title: "링크를 복사했어요", description: "메신저에 붙여 넣으면 이 밤의 예보가 함께 보여요." })
     } catch {
       toast({ title: "링크를 복사하지 못했어요", description: url, variant: "destructive" })

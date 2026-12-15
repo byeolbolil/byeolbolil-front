@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { coordsEntry, coordsPath, parseCoords, parseDate, parseSpotId, sharePath, spotEntry, spotPath } from "./share-url"
+import { coordsEntry, coordsPath, parseCoords, parseDate, parseSpotId, shareLink, sharePath, spotEntry, spotPath } from "./share-url"
 
 describe("명소 주소", () => {
   it("날짜가 없으면 오늘 밤이다", () => {
@@ -70,5 +70,21 @@ describe("공유하는 주소", () => {
 
   it("직접 고른 자리는 좌표 주소다", () => {
     expect(sharePath({ latitude: 37.55, longitude: 126.91 }, "2026-11-29")).toBe("/at/37.55,126.91/2026-11-29")
+  })
+})
+
+describe("shareLink", () => {
+  it("공유한 주소로 들어온 방문을 셀 수 있게 ref=share를 붙인다", () => {
+    expect(shareLink("https://www.byeolbolil.com", { spotId: 13, latitude: 37, longitude: 128 }, "2026-11-29")).toBe(
+      "https://www.byeolbolil.com/s/13/2026-11-29?ref=share",
+    )
+    expect(shareLink("http://localhost:3000", { latitude: 37.55, longitude: 126.91 }, "2026-11-29")).toBe(
+      "http://localhost:3000/at/37.55,126.91/2026-11-29?ref=share",
+    )
+  })
+  it("ref가 붙은 주소도 같은 장소와 밤으로 읽는다", () => {
+    const url = new URL(shareLink("https://www.byeolbolil.com", { spotId: 13, latitude: 37, longitude: 128 }, "2026-11-29"))
+    const [, , id, date] = url.pathname.split("/")
+    expect(spotEntry(id, date)).toEqual({ kind: "spot", spotId: 13, date: "2026-11-29" })
   })
 })

@@ -916,6 +916,67 @@ const scenarios = {
   },
 
   /**
+   * 화면에서 일어난 일을 이름으로 센다(lib/tonight/usage-events.ts). 공유 주소로 들어와 장소 화면이 뜨면 PLACE_OPEN, 다른 밤을
+   * 고르면 NIGHT_CHANGE, 길찾기를 누르면 DIRECTIONS, 공유하면 SHARE, 로그인 창을 열면 LOGIN_OPEN이 한 번씩 간다. 같은 탭에서
+   * 다시 해도(새로 고쳐도) 다시 보내지 않는다. 다른 밤으로 옮기면 주소창의 ref는 떨어진다
+   */
+  async usageEvents(browser, kind) {
+    const posted = []
+    const visits = []
+    const record = async (context) => {
+      await captureShare(context, true)
+      await context.route(/\/api\/v1\/(events|visits)$/, (route) => {
+        const request = route.request()
+        const headers = { "access-control-allow-origin": BASE, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" }
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers })
+        const body = request.postDataJSON()
+        if (request.url().endsWith("/events")) posted.push(body.name)
+        else visits.push(body.source)
+        return route.fulfill({ status: 200, headers, contentType: "application/json", body: '{"success":true,"status":200,"message":"ok","data":null}' })
+      })
+      // 길찾기는 카카오맵을 새 창으로 연다. 바깥에 나가지 않게 막는다
+      await context.route("https://map.kakao.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>kakao</p>" }))
+    }
+    const { context, page, errors } = await open(browser, kind, { path: "/s/13/2026-11-29?ref=share", setup: record })
+    await waitHero(page, "제천 덕주산성")
+    await settle(page, 800)
+    check(JSON.stringify(visits) === JSON.stringify(["share"]), `ref=share로 들어온 방문을 공유로 센다: ${JSON.stringify(visits)}`)
+    check(JSON.stringify(posted) === JSON.stringify(["PLACE_OPEN"]), `주소로 연 장소 화면을 센다: ${JSON.stringify(posted)}`)
+    check(page.url() === `${BASE}/s/13/2026-11-29?ref=share`, `들어온 주소의 ref는 그대로다: ${page.url()}`)
+
+    await page.locator(`${PLACE} button`).nth(3).click()
+    await settle(page, 1500)
+    check(page.url() === `${BASE}/s/13/2026-12-01`, `다른 밤으로 옮기면 주소창의 ref를 뗀다: ${page.url()}`)
+    await page.locator(`${PLACE} button`).nth(2).click()
+    await settle(page, 1500)
+    check(posted.filter((name) => name === "NIGHT_CHANGE").length === 1, `다른 밤을 두 번 골라도 한 번만 보낸다: ${JSON.stringify(posted)}`)
+
+    const directions = page.locator('.bb .place-view a[href^="https://map.kakao.com/link/to/"]').first()
+    const popup = context.waitForEvent("page", { timeout: 5_000 }).catch(() => null)
+    await directions.click()
+    const opened = await popup
+    if (opened) await opened.close()
+    await page.getByRole("button", { name: "공유", exact: true }).first().click()
+    await settle(page, 600)
+    await page.getByRole("button", { name: "공유", exact: true }).first().click()
+    await settle(page, 600)
+    check(posted.includes("DIRECTIONS"), `길찾기를 센다: ${JSON.stringify(posted)}`)
+    check(posted.filter((name) => name === "SHARE").length === 1, `두 번 공유해도 한 번만 보낸다: ${JSON.stringify(posted)}`)
+
+    const before = posted.length
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await settle(page, 1500)
+    await page.locator(`${PLACE} button`).nth(1).click()
+    await settle(page, 1500)
+    check(posted.length === before, `새로 고친 같은 탭에서는 다시 보내지 않는다: ${JSON.stringify(posted.slice(before))}`)
+    check(visits.length === 1, `방문도 다시 세지 않는다: ${JSON.stringify(visits)}`)
+    check(!posted.includes("LOGIN_OPEN") && !posted.includes("SAVE"), "하지 않은 일은 보내지 않는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
    * 공유 주소로 들어온다. 그 명소의 그 밤이 장소 화면에 뜨고, 뒤로 가면 사이트를 나가고, 장소 화면을 닫아도 목록은 그 밤에
    * 남는다. 장소 화면의 공유 버튼은 같은 주소를 넘긴다. 휴대폰은 공유 창을 열고, PC는 공유 창이 있어도 글과 주소를 복사한다
    */
@@ -934,7 +995,7 @@ const scenarios = {
     await page.getByRole("button", { name: "공유", exact: true }).first().click()
     await settle(page, 600)
     const shared = await page.evaluate(() => window.__shared)
-    check(shared === `${BASE}/s/13/2026-11-29`, `공유 버튼은 이 명소의 이 밤 주소를 넘긴다: ${shared}`)
+    check(shared === `${BASE}/s/13/2026-11-29?ref=share`, `공유 버튼은 이 명소의 이 밤 주소에 ref=share를 붙여 넘긴다: ${shared}`)
     const via = await page.evaluate(() => window.__sharedVia)
     if (touch) {
       check(via === "share", `휴대폰은 공유 창을 연다: ${via}`)
@@ -942,7 +1003,7 @@ const scenarios = {
       // 버그: PC에서도 윈도의 공유 창이 떠서, 링크 하나 복사하는 데 창을 한 번 더 거쳐야 했다
       check(via === "copy", `PC는 공유 창이 있어도 열지 않고 복사한다: ${via}`)
       const copied = await page.evaluate(() => window.__copied)
-      check(copied === `제천 덕주산성 · 내일 밤 별 보기 어때요?\n${BASE}/s/13/2026-11-29`, `글과 주소를 함께 복사한다: ${copied}`)
+      check(copied === `제천 덕주산성 · 내일 밤 별 보기 어때요?\n${BASE}/s/13/2026-11-29?ref=share`, `글과 주소를 함께 복사한다: ${copied}`)
       check(await page.getByText("링크를 복사했어요").first().isVisible(), "복사했다고 알린다")
     }
 
@@ -952,7 +1013,7 @@ const scenarios = {
     await page.getByRole("button", { name: "공유", exact: true }).first().click()
     await settle(page, 600)
     const later = await page.evaluate(() => window.__shared)
-    check(later === `${BASE}/s/13/2026-12-01`, `다른 밤을 고르고 공유하면 그 밤의 주소다: ${later}`)
+    check(later === `${BASE}/s/13/2026-12-01?ref=share`, `다른 밤을 고르고 공유하면 그 밤의 주소다: ${later}`)
     // 버그: 화면 안에서 밤을 바꿔도 주소창은 들어온 밤에 머물러, 보고 있는 밤과 주소가 달랐다
     check(page.url() === `${BASE}/s/13/2026-12-01`, `밤을 바꾸면 주소창도 그 밤을 따라간다: ${page.url()}`)
 
@@ -1083,7 +1144,7 @@ const scenarios = {
       await page.getByRole("button", { name: "공유", exact: true }).first().click()
       await settle(page, 600)
       const shared = await page.evaluate(() => window.__shared)
-      check(shared === `${BASE}/at/36.4336,126.356/2026-11-29`, `좌표 자리의 공유 주소는 좌표 주소다: ${shared}`)
+      check(shared === `${BASE}/at/36.4336,126.356/2026-11-29?ref=share`, `좌표 자리의 공유 주소는 좌표 주소다: ${shared}`)
       check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
       await context.close()
     }

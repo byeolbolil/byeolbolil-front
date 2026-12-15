@@ -7,6 +7,7 @@
 import { api } from './client';
 import type { paths } from '@/types/openapi';
 import type { AxiosError } from 'axios';
+import { reportEvent } from '@/lib/tonight/usage-events';
 
 /**
  * 북마크 API 클라이언트
@@ -50,6 +51,8 @@ export const bookmarksApi = {
   async addBookmark(data: paths["/api/v1/bookmarks"]["post"]["requestBody"]["content"]["application/json"]): Promise<paths["/api/v1/bookmarks"]["post"]["responses"]["200"]["content"]["*/*"]> {
     try {
       const response = await api.post('/api/v1/bookmarks', data);
+      // 장소를 북마크한 방문을 센다(탭마다 한 번). 명소, 목록의 장소, 지도에서 고른 자리 모두 이 요청을 거친다
+      reportEvent('SAVE');
 
       return response;
     } catch (error) {

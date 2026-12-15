@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 // 백엔드 저장소 docs/decisions.md 2026-11-28 "도메인을 byeolbolil.com으로 옮긴다"에서 이 페이지를 두기로 했다.
 // 받는 항목이나 맡기는 곳이 바뀌면 이 페이지와 시행일을 같이 고친다.
-const EFFECTIVE_DATE = "2026년 11월 29일"
+const EFFECTIVE_DATE = "2026년 12월 15일"
 const CONTACT = "contact@byeolbolil.com"
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -80,6 +80,13 @@ export default function PrivacyPage() {
             <li>
               방문 통계: 호스팅 업체(Vercel)의 통계 도구가 쿠키 없이 페이지 방문 수를 셉니다. 개인을 알아볼 수 없는
               합계만 봅니다.
+            </li>
+            <li>
+              이용 통계: 어느 링크로 들어왔는지(공유 버튼으로 만든 주소, 별볼일을 연결한 AI 도구, 카카오톡, 인스타그램,
+              스레드, 네이버, 카페)와 화면에서 어떤 일이 있었는지(장소 화면 열기, 다른 밤 고르기, 길찾기, 공유, 북마크,
+              알림 켜기, 다음 좋은 밤 안내 누르기, 로그인 창 열기, 가입)를 별볼일 서버가 날짜마다 이름별 합계로 셉니다. 한
+              탭에서 같은 일은 한 번만 세고, 쿠키를 보내지 않으며, 사람이나 기기, 계정을 알아볼 수 있는 값(IP 주소, 브라우저
+              정보, 회원 번호)은 함께 저장하지 않습니다.
             </li>
           </ul>
           <p>
