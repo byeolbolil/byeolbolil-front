@@ -6301,3 +6301,83 @@ button.review-author {
     aspect-ratio: 4 / 3;
   }
 }
+
+/* 별 보기 어려운 밤의 "다음 좋은 밤" 한 줄과 그 옆의 알림 받기. 좁은 화면에서 버튼이 줄에 들어가지 않으면 아래로 내려간다 */
+.bb .next-night {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bb .next-night-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+.bb .next-night-go {
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: var(--r-12);
+  background: var(--night-2);
+  color: var(--ink-2);
+  padding: 12px;
+  text-align: left;
+  font: inherit;
+  font-size: var(--t-13);
+  cursor: pointer;
+}
+.bb .next-night-go > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.bb .next-night-go b {
+  color: var(--ink);
+  font-size: var(--t-15);
+  font-weight: 600;
+}
+.bb .next-night-go small {
+  font-size: var(--t-12);
+  color: var(--ink-3);
+}
+.bb .next-night-go .rating {
+  flex: none;
+}
+.bb .next-night-go > svg:last-child {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  transform: rotate(-90deg);
+  color: var(--ink-3);
+}
+.bb .next-night-none {
+  flex: 1 1 200px;
+  margin: 0;
+  align-self: center;
+  color: var(--ink-2);
+  font-size: var(--t-15);
+}
+.bb .next-night-alert {
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+.bb .next-night-alert svg {
+  width: 16px;
+  height: 16px;
+}
+.bb .next-night-notice {
+  margin: 0;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+@media (hover: hover) {
+  .bb .next-night-go:hover {
+    background: var(--night-3);
+  }
+}

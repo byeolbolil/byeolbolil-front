@@ -31,6 +31,10 @@ import { useMyWeek } from "@/lib/tonight/use-week"
 import { PanelLayerContext, layerDepth, useHistoryLayers, type PanelLayer } from "@/lib/tonight/history-layers"
 import { sharePath, type Entry } from "@/lib/tonight/share-url"
 import { isDirectionsHref, reportEvent } from "@/lib/tonight/usage-events"
+import { nextGoodNight } from "@/lib/tonight/next-night"
+import { pushEnvironment } from "@/lib/tonight/push"
+import type { AlertNotice } from "@/lib/tonight/alerts"
+import { useNightTop } from "@/lib/tonight/use-night-top"
 import { addressWithoutRef } from "@/lib/tonight/visit-ref"
 import { withAbout, type EntryPreview } from "@/lib/tonight/spot-page"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
@@ -88,6 +92,7 @@ import { SettingsSheet } from "./settings-sheet"
 import { Sheet } from "./sheet"
 import { SourcesSheet } from "./sources-sheet"
 import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
+import { NextNightLine } from "./next-night"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
 
@@ -100,7 +105,19 @@ type AfterLogin =
   | { kind: "report"; spotId: number; name: string }
   | { kind: "pointReport"; lat: number; lon: number; name: string }
   | { kind: "alerts" }
+  /** 다음 좋은 밤 줄의 알림 받기. 그 밤의 가장 좋은 곳을 북마크하고 알림을 켠다 */
+  | { kind: "nextNightAlert"; place: AlertTarget | null }
   | { kind: "none" }
+
+/** 다음 좋은 밤 줄에서 알림을 켤 때 북마크할 곳. 소셜 로그인으로 떠났다 돌아와도 남게 값만 든다 */
+interface AlertTarget {
+  name: string
+  spotId?: number
+  latitude: number
+  longitude: number
+  address?: string
+  saved: boolean
+}
 
 /**
  * 소셜 로그인으로 페이지를 떠났다 돌아올 때 이어 갈 것. 떠나기 직전에 sessionStorage에 남기고, 돌아와서 한 번 읽고 지운다.
@@ -383,6 +400,17 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     () => nightLevels(nightSummary.summary, night.stale ? null : data),
     [nightSummary.summary, night.stale, data],
   )
+  // 별 보기 어려운 밤이면 이번 주에서 다음 좋은 밤을 고른다. 밤 요약을 받기 전에는 고르지 않는다(lib/tonight/next-night.ts)
+  const nextNight = useMemo(() => {
+    if (!data || nightSummary.summary === null) return null
+    return nextGoodNight(nightSummary.summary.nights.map((item) => item.date), data.date, levels)
+  }, [data, nightSummary.summary, levels])
+  const nextTop = useNightTop(nextNight?.kind === "found" ? nextNight.date : null, query)
+  /** 다음 좋은 밤 줄의 알림 받기에서 켤 수 없는 사정. 아이폰 사파리 탭이면 홈 화면에 추가하는 법이다 */
+  const [nextAlertNotice, setNextAlertNotice] = useState<AlertNotice | null>(null)
+  const [nextAlertBusy, setNextAlertBusy] = useState(false)
+  /** 다음 좋은 밤 줄에서 알림을 켠 곳(좌표). 그 밤의 추천을 다시 받기 전에도 북마크한 곳으로 보고 버튼을 거둔다 */
+  const [nextAlertedAt, setNextAlertedAt] = useState<string | null>(null)
   // 밤 고르기의 칸에 붙일 유성우와 월식. 밤 요약에 이름만 온다
   const nightEvents = useMemo(() => eventNames(nightSummary.summary?.nights ?? []), [nightSummary.summary])
   /** 내 장소가 바뀌면 후보가 달라지므로 추천과 밤마다의 등급을 함께 다시 받는다 */
@@ -414,7 +442,6 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   // 보고 있는 밤을 받은 뒤에 다른 밤들을 미리 받아 둔다. 요일을 누르면 기다리지 않고 바뀐다
   usePrefetchNights(dates, query, data !== null && !night.loading && !night.stale && !night.error, myRevision)
   const shownDate = selectedDate ?? tonightDate
-  const laterDates = data ? dates.filter((date) => date > data.date) : []
   const listed = data?.places ?? []
   // 북마크를 뺀 곳 가운데 그 밤의 추천에 없는 곳을 그 밤의 값으로 더한다. 그 밤 값을 모르면 아직 그리지 않는다
   const places = data
@@ -982,6 +1009,70 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         // 이번 주를 받지 못하면 뺀 밤에만 표식이 남는다
       })
   }
+  /**
+   * 다음 좋은 밤 줄의 알림 받기. 홈 화면에 추가해야 알림을 받는 기기(아이폰 사파리 탭)나 알림을 받을 수 없는 브라우저면
+   * 로그인부터 시키지 않고 그 사정을 줄 아래에 적는다. 홈 화면 앱은 사파리와 저장소가 따로라 거기서 다시 로그인해야 한다.
+   * 로그인하지 않았으면 로그인 창을 열고, 로그인하면 이어서 한다.
+   */
+  const pressNextAlert = (target: AlertTarget | null) => {
+    const environment = pushEnvironment()
+    if (environment !== "ready") {
+      setNextAlertNotice(environment)
+      return
+    }
+    setNextAlertNotice(null)
+    if (!authStore.getState().isAuthenticated) {
+      askLogin({ kind: "nextNightAlert", place: target })
+      return
+    }
+    void alertForNextNight(target, false)
+  }
+  /**
+   * 그 곳을 북마크하지 않았으면 북마크하고(북마크하면 그곳 알림은 켜진 채로 시작한다) 계정 알림을 켠다. 로그인 창을 거쳐
+   * 왔고 알림 권한을 아직 묻지 않았으면, 누르지 않은 채로 권한을 물으면 브라우저가 막으므로 알림 설정을 열어 켜기를 누르게 한다.
+   * 켜지 못하면 그 사정을 보여 주는 설정 시트를 연다(종 버튼과 같다).
+   */
+  const alertForNextNight = async (target: AlertTarget | null, fromLogin: boolean) => {
+    setNextAlertBusy(true)
+    try {
+      if (target && !target.saved) {
+        try {
+          await bookmarksApi.addBookmark(
+            target.spotId !== undefined
+              ? { type: "SPOT", spotId: target.spotId, name: target.name }
+              : {
+                  type: "CUSTOM",
+                  name: target.name,
+                  address: target.address || `${target.latitude.toFixed(4)}, ${target.longitude.toFixed(4)}`,
+                  latitude: roundPosition(target.latitude),
+                  longitude: roundPosition(target.longitude),
+                },
+          )
+        } catch (error) {
+          if (!isConflict(error)) {
+            toast({ title: "북마크하지 못했어요", description: "잠시 뒤에 다시 시도해 주세요.", variant: "destructive" })
+            return
+          }
+        }
+        reloadNights()
+      }
+      if (alerts.phase !== "on") {
+        const asked = typeof Notification !== "undefined" && Notification.permission !== "default"
+        if (fromLogin && !asked) {
+          showSheet("settings")
+          return
+        }
+        if (!(await alerts.enable())) {
+          showSheet("settings")
+          return
+        }
+      }
+      if (target) setNextAlertedAt(`${target.latitude},${target.longitude}`)
+      toast({ title: "좋은 밤에 알려 드릴게요", description: target?.name })
+    } finally {
+      setNextAlertBusy(false)
+    }
+  }
   /** 다른 페이지로 옮기지 않고 로그인 창을 띄운다. 로그인하면 `after`를 이어서 한다 */
   const askLogin = (after: AfterLogin) => {
     setAfterLogin(after)
@@ -1007,6 +1098,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     if (after?.kind === "alerts") showSheet("settings")
     if (after?.kind === "report") openReport(after)
     if (after?.kind === "pointReport") openPointReport(after)
+    if (after?.kind === "nextNightAlert") void alertForNextNight(after.place, true)
   }
   /**
    * 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다.
@@ -1400,6 +1492,41 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       />
     ) : null
 
+  // 가볼 만한 곳이 없는 밤의 "다음 좋은 밤" 줄. 밤 요약을 받는 동안은 undefined라 찾는 중이라고 적고, 받지 못했으면 두지 않는다.
+  // 알림을 켤 때 북마크할 곳은 다음 좋은 밤의 가장 좋은 곳이고, 그 밤을 아직 받지 못했거나 좋은 밤이 없으면 이 밤의 첫 후보다
+  const alertPlace = nextTop ?? data?.places[0] ?? null
+  const alertTarget: AlertTarget | null = alertPlace
+    ? {
+        name: alertPlace.name,
+        spotId: alertPlace.spotId,
+        latitude: alertPlace.latitude,
+        longitude: alertPlace.longitude,
+        address: alertPlace.address,
+        saved: alertPlace.type === "BOOKMARK",
+      }
+    : null
+  const nextLine =
+    nightSummary.loading && nightSummary.summary === null ? undefined : nextNight && tonightDate ? (
+      <NextNightLine
+        next={nextNight}
+        tonightDate={tonightDate}
+        place={nextTop}
+        onOpen={(date) => {
+          reportEvent("NEXT_NIGHT")
+          selectDate(date)
+          scrollPanelTo(0)
+        }}
+        alert={{
+          hidden:
+            isAuthenticated &&
+            alerts.phase === "on" &&
+            (alertTarget === null || alertTarget.saved || nextAlertedAt === `${alertTarget.latitude},${alertTarget.longitude}`),
+          busy: nextAlertBusy || alerts.busy,
+          onPress: () => pressNextAlert(alertTarget),
+          notice: nextAlertNotice,
+        }}
+      />
+    ) : null
   /** 장소 화면에 띄우는 곳. 고른 곳이 없으면 그 밤의 1위다 */
   const shownPlace = detailPlace ?? topPlace
   // 장소 화면에서 고른 밤은 그 장소와 후보 목록의 밤에 매인다. 둘 중 하나라도 바뀌면 고른 밤을 버리고 목록의 밤으로 돌아간다.
@@ -1663,15 +1790,13 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           <NightCard
             night={data}
             tonightDate={tonightDate}
-            laterDates={laterDates}
-            query={query}
             selected={null}
-            onSelectDate={selectDate}
             extras={heroExtras}
             onOpenMoon={openMoon}
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
             showScore={settings.showScore}
+            nextLine={nextLine}
           />
         )}
       </div>
@@ -1900,7 +2025,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           reason={
             afterLogin?.kind === "saveSpot" || afterLogin?.kind === "savePick"
               ? "save"
-              : afterLogin?.kind === "alerts"
+              : afterLogin?.kind === "alerts" || afterLogin?.kind === "nextNightAlert"
                 ? "alerts"
                 : undefined
           }
