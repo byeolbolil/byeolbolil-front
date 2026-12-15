@@ -19,6 +19,7 @@ export function rng(seed: number): () => number {
 }
 
 const round = (value: number) => Math.round(value * 10) / 10
+const whole = (value: number) => Math.round(value)
 
 /** 별 하나. 자리와, 0~1의 밝기. 대부분의 별은 어둡다 */
 export interface Star {
@@ -29,7 +30,7 @@ export interface Star {
 
 export function scatter(seed: number, count: number, width: number, height: number): Star[] {
   const rand = rng(seed)
-  return Array.from({ length: count }, () => ({ x: round(rand() * width), y: round(rand() * height), b: rand() ** 3 }))
+  return Array.from({ length: count }, () => ({ x: whole(rand() * width), y: whole(rand() * height), b: rand() ** 3 }))
 }
 
 /** 별 무리. `limit`가 1이면 다 보이고, 작을수록 밝은 별만 남는다 */
@@ -39,14 +40,11 @@ export function Stars({ stars, limit = 1, scale = 1 }: { stars: readonly Star[];
     <g fill="var(--star)">
       {stars
         .filter((star) => star.b >= floor)
-        .map((star, index) => {
+        .flatMap((star, index) => {
           const r = round((0.45 + star.b * 1.5) * scale)
-          return (
-            <g key={index}>
-              {star.b > 0.55 ? <circle cx={star.x} cy={star.y} r={round(r * 2.6)} opacity={0.12} /> : null}
-              <circle cx={star.x} cy={star.y} r={r} opacity={round(0.35 + star.b * 0.65)} />
-            </g>
-          )
+          const dot = <circle key={index} cx={star.x} cy={star.y} r={r} opacity={round(0.35 + star.b * 0.65)} />
+          // 밝은 별만 둘레에 옅은 빛을 둔다. 별마다 두면 페이지가 무거워진다
+          return star.b > 0.6 ? [<circle key={`${index}g`} cx={star.x} cy={star.y} r={round(r * 2.6)} opacity={0.12} />, dot] : [dot]
         })}
     </g>
   )
@@ -189,7 +187,7 @@ export function SkyScene({
   className,
 }: SkySceneProps) {
   const stars = scatter(seed, count, w, h * 0.9)
-  const band = scatter(seed + 1000, Math.round(160 * milkyWay), w, h).map((star) => {
+  const band = scatter(seed + 1000, Math.round(110 * milkyWay), w, h).map((star) => {
     // 은하수 띠 안으로 옮긴다. 띠는 왼쪽 아래에서 오른쪽 위로 비스듬히 지난다
     const t = star.x / w
     const cx = w * (0.12 + t * 0.62)
@@ -279,7 +277,7 @@ export function SkyScene({
       ) : null}
       {noise > 0 ? (
         <g fill="var(--ink-3)">
-          {scatter(seed + 2000, Math.round(noise * 260), w, h).map((dot, index) => (
+          {scatter(seed + 2000, Math.round(noise * 140), w, h).map((dot, index) => (
             <rect key={index} x={dot.x} y={dot.y} width={0.8} height={0.8} opacity={round(0.15 + dot.b * 0.5)} />
           ))}
         </g>
