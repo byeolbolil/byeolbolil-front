@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
+import { FIRST_NIGHT_BEFORE, FIRST_NIGHT_THERE, PHONE_SCREEN_TIP, type GuideTip } from "@/lib/guides/content"
 import { firstGuideHidden, setFirstGuideHidden } from "@/lib/tonight/first-visit"
 import { Sheet } from "./sheet"
 
@@ -151,74 +152,32 @@ function MatArt() {
   )
 }
 
-interface Tip {
-  art: ReactNode
-  title: string
-  body: string
+/** 안내마다의 그림. 글은 `lib/guides/content.ts`에 있고 `/guide/first-night` 페이지도 같은 글을 쓴다 */
+const TIP_ART: Record<string, ReactNode> = {
+  reference: <ReferenceArt />,
+  reviews: <LampArt />,
+  roadview: <ParkingArt />,
+  layers: <ColdArt />,
+  mat: <MatArt />,
+  car: <CarArt />,
+  torch: <TorchArt />,
+  eyes: <EyeArt />,
+  quiet: <BagArt />,
 }
 
-const BEFORE: Tip[] = [
-  {
-    art: <ReferenceArt />,
-    title: "추천은 참고만 하세요",
-    body: "예보가 빗나가는 날도 있고, 명소 정보가 지금 현장과 다를 수도 있어요.",
-  },
-  {
-    art: <LampArt />,
-    title: "최근 후기와 사진을 꼭 찾아보세요",
-    body: "블로그나 카페에서 최근 글을 몇 개 보고 가세요. 그사이 가로등이 생겼거나 출입이 막힌 곳도 있어요.",
-  },
-  {
-    art: <ParkingArt />,
-    title: "로드뷰로 주차장과 화장실을 확인하세요",
-    body: "밤에 가면 입구 찾기도 어려워요. 차 댈 곳과 화장실, 들어가는 길을 미리 봐 두면 편해요.",
-  },
-  {
-    art: <ColdArt />,
-    title: "옷은 한 겹 더 챙기세요",
-    body: "산 위는 여름밤에도 쌀쌀해요. 가만히 앉아 있으면 생각보다 금방 추워져요.",
-  },
-  {
-    art: <MatArt />,
-    title: "돗자리나 캠핑 의자가 있으면 좋아요",
-    body: "서서 올려다보면 목이 금방 아파요. 누워서 보는 게 제일 편해요.",
-  },
-]
-
-/**
- * 관측지에서 지킬 것. 눈이 어둠에 적응하는 데 걸리는 시간은 숫자로 적지 않는다. 흰 불빛보다 빨간빛이 덜 방해하고
+/*
+ * 관측지에서 지킬 것. 눈이 어둠에 적응하는 데 걸리는 시간은 시트에는 숫자로 적지 않는다. 흰 불빛보다 빨간빛이 덜 방해하고
  * 밝은 빛을 본 뒤 다시 적응하는 데 수십 분이 걸린다는 것은 Lamb & Pugh, "Dark adaptation and the retinoid cycle of vision",
- * Progress in Retinal and Eye Research 23 (2004)에 있다. 화면에 "몇 분"을 적으려면 그 값을 여기서 다시 확인한다
+ * Progress in Retinal and Eye Research 23 (2004)에 있다. 화면에 "몇 분"을 적으려면 그 값을 여기서 다시 확인한다.
+ * 페이지(`/guide/first-night`)는 "추천 기준과 출처"에 있는 Webvision의 5~8분과 40분을 적는다
  */
-const THERE: Tip[] = [
-  {
-    art: <CarArt />,
-    title: "주차장에는 미등만 켜고 천천히 들어가세요",
-    body: "전조등 불빛 한 번에 옆 사람이 찍던 사진이 날아가요. 오는 길에는 당연히 켜고, 관측지에 다 와서만 줄이면 돼요. 주차하면 시동과 실내등도 꺼 주세요.",
-  },
-  {
-    art: <TorchArt />,
-    title: "손전등에는 빨간 셀로판을 붙이세요",
-    body: "흰 불빛을 보면 한동안 별이 안 보여요. 빨간빛은 덜해요. 그래도 발밑만 비추고 사람 쪽으로는 들지 마세요.",
-  },
-  {
-    art: <EyeArt />,
-    title: "눈이 어둠에 익을 때까지 기다리세요",
-    body: "처음엔 별이 몇 개 안 보여도, 불빛을 안 보고 있으면 점점 많이 보여요. 휴대폰을 한 번 보면 다시 기다려야 해요.",
-  },
-  {
-    art: <BagArt />,
-    title: "쓰레기는 되가져가고 조용히 있다 오세요",
-    body: "근처에 사는 분들이 있어요. 민원이 쌓이면 출입이 막히기도 해요.",
-  },
-]
 
-function Tips({ items }: { items: Tip[] }) {
+function Tips({ items }: { items: readonly GuideTip[] }) {
   return (
     <ul className="fg-tips">
       {items.map((tip) => (
-        <li key={tip.title} className="fg-tip">
-          <span className="fg-art">{tip.art}</span>
+        <li key={tip.id} className="fg-tip">
+          <span className="fg-art">{TIP_ART[tip.id]}</span>
           <span className="fg-text">
             <b>{tip.title}</b>
             <span>{tip.body}</span>
@@ -259,18 +218,18 @@ export function FirstGuideSheet({ redScreen, onRedScreen, onClose }: FirstGuideS
       <div className="fg">
         <section>
           <h3>가기 전에</h3>
-          <Tips items={BEFORE} />
+          <Tips items={FIRST_NIGHT_BEFORE} />
         </section>
         <section>
           <h3>도착해서</h3>
-          <Tips items={THERE} />
+          <Tips items={FIRST_NIGHT_THERE} />
           <div className="fg-tip fg-phone">
             <span className="fg-art">
               <PhoneArt />
             </span>
             <span className="fg-text">
-              <b>휴대폰 밝기는 최대한 낮추세요</b>
-              <span>화면 불빛도 옆 사람에게는 눈부셔요. 여기서 화면을 붉게 바꿔 두세요.</span>
+              <b>{PHONE_SCREEN_TIP.title}</b>
+              <span>{PHONE_SCREEN_TIP.body} 여기서 화면을 붉게 바꿔 두세요.</span>
               <button type="button" className="btn" aria-pressed={redScreen} onClick={() => onRedScreen(!redScreen)}>
                 {redScreen ? "적색 화면 끄기" : "적색 화면 켜기"}
               </button>
