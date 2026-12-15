@@ -215,6 +215,15 @@ export function CalendarIcon() {
   )
 }
 
+/** 펼친 책. 별 보기 안내 페이지로 가는 링크 */
+export function BookIcon() {
+  return (
+    <svg {...STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 6.5C10 5 7.5 4.5 4 4.5v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-14c-3.5 0-6 .5-8 2zM12 6.5v14" />
+    </svg>
+  )
+}
+
 /** 실험 기능 표시(삼각 플라스크) */
 export function FlaskIcon() {
   return (

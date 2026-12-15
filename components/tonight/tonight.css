@@ -5975,6 +5975,16 @@ button.review-author {
   align-self: flex-start;
   margin-top: 8px;
 }
+/* 안내 페이지로 가는 한 줄. 시트를 다 읽은 사람만 보는 자리라 버튼이 아니라 글자 링크로 둔다 */
+.bb .fg-more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+  text-underline-offset: 3px;
+}
 /* 다시 보지 않기와 확인 버튼. 스크롤해도 시트 아래에 붙어 있다. 시트의 아래 여백만큼 내려서 바닥까지 덮는다 */
 .bb .fg-foot {
   position: sticky;

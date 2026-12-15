@@ -169,3 +169,86 @@
   font-size: var(--t-12);
   color: var(--ink-3);
 }
+
+/* 별 보기 안내. 글을 읽는 페이지라 본문은 15px에 줄 간격을 넉넉히 둔다. 표와 목록은 별 사진 찍기 시트의 것(.guide-*)을 쓴다 */
+.bb.seo-page .gd {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.bb.seo-page .gd-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bb.seo-page .gd-lead {
+  margin: 0;
+  font-size: var(--t-17);
+  line-height: 1.6;
+  color: var(--ink);
+}
+.bb.seo-page .gd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: 16px;
+}
+.bb.seo-page .gd-section h2 {
+  font-size: var(--t-20);
+  font-weight: 700;
+}
+.bb.seo-page .gd-p {
+  margin: 0;
+  font-size: var(--t-15);
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.bb.seo-page .gd-list {
+  margin: 0;
+  padding-left: 24px;
+  list-style: disc;
+  font-size: var(--t-15);
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.bb.seo-page ol.gd-list {
+  list-style: decimal;
+}
+.bb.seo-page .guide-table {
+  margin: 0;
+  font-size: var(--t-15);
+}
+.bb.seo-page .guide-note {
+  margin: 0;
+  line-height: 1.6;
+}
+.bb.seo-page .gd-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bb.seo-page .gd-tips li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: var(--r-12);
+  background: var(--night-1);
+  font-size: var(--t-15);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.bb.seo-page .gd-tips b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.bb.seo-page .gd-links {
+  margin-top: 4px;
+}
+.bb.seo-page .gd-more {
+  padding-top: 24px;
+  border-top: 1px solid var(--hair);
+}
