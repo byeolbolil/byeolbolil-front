@@ -780,6 +780,64 @@ function OnTripod({ uid }: { uid: string }) {
   )
 }
 
+/** 갤럭시의 세 기능이 만드는 것. 별 점, 별 아래의 사람, 별이 그리는 원 */
+function GalaxyModes() {
+  return (
+    <div className="gd-panels" data-columns={3}>
+      <Panel label="천체 사진" sub="별이 가득한 사진">
+        <SkyScene uid="galaxy-modes-0" className="gd-sky" seed={151} count={190} milkyWay={0.8} ground="hills" />
+      </Panel>
+      <Panel label="천체 인물 사진" sub="사람과 별을 함께">
+        <SkyScene uid="galaxy-modes-1" className="gd-sky" seed={151} count={150} ground="hills">
+          <Standing x={80} y={112} lit />
+        </SkyScene>
+      </Panel>
+      <Panel label="별 궤적" sub="별이 도는 영상">
+        <SkyScene uid="galaxy-modes-2" className="gd-sky" count={0} ground="hills">
+          <StarArcs cx={96} cy={62} sweep={38} />
+        </SkyScene>
+      </Panel>
+    </div>
+  )
+}
+
+/** 서 있는 사람. `lit`이면 플래시를 받아 밝고, 아니면 어두운 그림자다. 발끝이 (x, y)다 */
+function Standing({ x, y, lit = false }: { x: number; y: number; lit?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y})`} fill={lit ? "var(--ink)" : "var(--shade)"}>
+      <circle cx={0} cy={-41} r={5.5} />
+      <path d="M-8 -20v-7a8 8 0 0 1 16 0v7l-3 2V0h-4v-15h-2V0h-4v-18Z" />
+    </g>
+  )
+}
+
+/** 북극성(cx, cy)을 가운데 두고 별이 그린 선. `sweep`은 도는 각도다. 30분에 7.5도쯤 돌지만 그림은 알아보기 좋게 키운다 */
+function StarArcs({ cx, cy, sweep, count = 46 }: { cx: number; cy: number; sweep: number; count?: number }) {
+  const point = (radius: number, degree: number) => {
+    const angle = (degree * Math.PI) / 180
+    return `${(cx + radius * Math.cos(angle)).toFixed(1)} ${(cy + radius * Math.sin(angle)).toFixed(1)}`
+  }
+  return (
+    <g>
+      <g stroke="var(--star)" fill="none" strokeLinecap="round">
+        {scatter(163, count, 360, 110).map((star, index) => {
+          const radius = star.y + 5
+          return (
+            <path
+              key={index}
+              d={`M${point(radius, star.x)} A${radius} ${radius} 0 0 0 ${point(radius, star.x - sweep)}`}
+              strokeWidth={Number((0.6 + star.b * 1.2).toFixed(1))}
+              opacity={Number((0.4 + star.b * 0.6).toFixed(1))}
+            />
+          )
+        })}
+      </g>
+      <circle cx={cx} cy={cy} r={1.8} fill="var(--star)" />
+      <path d="M0 106q40 -14 80 -6t80 -4v24H0Z" fill="var(--shade)" />
+    </g>
+  )
+}
+
 function GalaxySteps() {
   return (
     <Screens
@@ -803,21 +861,183 @@ function GalaxySteps() {
           ),
         },
         {
-          label: "위쪽의 천체 사진 켜기",
+          label: "위쪽의 별자리 아이콘",
           screen: (
             <g>
               <Viewfinder uid="galaxy-2" />
               <rect x={5} y={6} width={50} height={14} fill="var(--night-0)" />
-              {[12, 22, 32, 42].map((x) => (
-                <circle key={x} cx={x} cy={13} r={2.6} fill={x === 42 ? "var(--star)" : "var(--ink-3)"} />
+              {[12, 21, 30].map((x) => (
+                <circle key={x} cx={x} cy={13} r={2.4} fill="var(--ink-3)" />
               ))}
-              <Ring x={42} y={13} r={6.5} />
+              <ConstellationIcon x={38.5} y={8.5} size={9} />
+              <Ring x={43} y={13} r={7} />
             </g>
           ),
         },
-        { label: "삼각대에 세우고 찍기", screen: <OnTripod uid="galaxy-3" /> },
+        {
+          label: "촬영 시간을 고르고 찍기",
+          screen: (
+            <g>
+              <Viewfinder uid="galaxy-3" />
+              <rect x={8} y={58} width={44} height={22} rx={5} fill="var(--night-3)" />
+              {[0, 1, 2].map((index) => (
+                <rect key={index} x={11.5 + index * 13} y={66} width={11} height={7} rx={3.5} fill={index === 2 ? "var(--star)" : "var(--night-1)"} />
+              ))}
+              <Ring x={30} y={100} r={9.5} />
+            </g>
+          ),
+        },
       ]}
     />
+  )
+}
+
+/** Expert RAW의 별자리 아이콘. 점 다섯을 이은 선과 작은 별 */
+function ConstellationIcon({ x, y, size, color = "var(--star)" }: { x: number; y: number; size: number; color?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${size / 24})`} stroke={color} strokeWidth={2} strokeLinecap="round" fill="none">
+      <path d="M4 5l7 4 1 9 8-2" />
+      {[
+        [4, 5],
+        [11, 9],
+        [12, 18],
+        [20, 16],
+      ].map(([cx, cy]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} fill={color} />
+      ))}
+      <path d="M19 2v6M16 5h6" />
+    </g>
+  )
+}
+
+/** Expert RAW 위쪽 줄을 크게 그린 것. 해상도와 별자리 아이콘을 짚는다 */
+function GalaxyTopbar() {
+  return (
+    <svg className="gd-wide" viewBox="0 0 340 132" aria-hidden="true">
+      <rect width={340} height={132} rx={14} fill="var(--night-0)" />
+      <g fill="none" stroke="var(--ink-3)" strokeWidth={2}>
+        <circle cx={44} cy={44} r={11} />
+        <path d="M44 38v6l4 3" strokeLinecap="round" />
+        <circle cx={212} cy={44} r={11} />
+        <circle cx={212} cy={44} r={4} />
+      </g>
+      <text x={108} y={50} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--ink)">
+        12M
+      </text>
+      <text x={163} y={50} textAnchor="middle" fontSize={14} fill="var(--ink-3)">
+        RAW
+      </text>
+      <ConstellationIcon x={270} y={30} size={28} />
+      <rect x={80} y={26} width={56} height={36} rx={18} fill="none" stroke="var(--star)" strokeWidth={2} />
+      <Ring x={284} y={44} r={23} />
+      <g stroke="var(--star)" strokeWidth={1.5}>
+        <path d="M108 64v18M284 69v13" />
+      </g>
+      <text x={108} y={102} textAnchor="middle" fontSize={14} fill="var(--ink)">
+        해상도는 12M
+      </text>
+      <text x={276} y={102} textAnchor="middle" fontSize={14} fill="var(--ink)">
+        별자리 아이콘
+      </text>
+    </svg>
+  )
+}
+
+/** 겹치기. 거친 사진 여러 장이 깨끗한 한 장이 된다 */
+function Stacking() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="짧게 찍은 여러 장" sub="별이 적고 거칠어요">
+        <span className="gd-stack">
+          {[0, 1, 2].map((index) => (
+            <SkyScene key={index} uid={`stacking-${index}`} className="gd-sky" seed={173} count={200} limit={0.45} noise={1} wash={0.25} ground="mountain" />
+          ))}
+        </span>
+      </Panel>
+      <Panel label="별에 맞춰 합친 한 장" sub="희미한 별도 살아나요">
+        <SkyScene uid="stacking-done" className="gd-sky" seed={173} count={200} milkyWay={0.8} ground="mountain" />
+      </Panel>
+    </div>
+  )
+}
+
+/** 가로 막대로 견주는 시간. `part`는 칸에서 차지하는 비율이다 */
+function TimeBars({ rows }: { rows: ReadonlyArray<{ label: string; value: string; part: number; dim?: boolean }> }) {
+  return (
+    <div className="gd-bars">
+      {rows.map((row) => (
+        <div key={row.label} className="gd-bar">
+          <span>{row.label}</span>
+          <svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true">
+            <rect width={200} height={20} rx={4} fill="var(--night-2)" />
+            <rect width={200 * row.part} height={20} rx={4} fill={row.dim ? "var(--ink-3)" : "var(--star)"} />
+          </svg>
+          <b>{row.value}</b>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CaptureTime() {
+  return (
+    <>
+      <Scenes
+        id="capture-time"
+        items={[
+          { label: "별이 쏟아지는 곳", seed: 181, count: 170, milkyWay: 0.7 },
+          { label: "불빛이 많은 곳", seed: 181, count: 170, limit: 0.25, wash: 0.7, glow: 0.9, ground: "city" },
+        ]}
+      />
+      <TimeBars
+        rows={[
+          { label: "어두운 곳", value: "12분", part: 1 },
+          { label: "밝은 곳", value: "3분", part: 0.25, dim: true },
+        ]}
+      />
+    </>
+  )
+}
+
+function PortraitSteps() {
+  return (
+    <div className="gd-panels" data-columns={3}>
+      <Panel label="플래시 3초" sub="가만히 서 있어요">
+        <SkyScene uid="portrait-steps-0" className="gd-sky" seed={191} count={60} limit={0.3} ground="hills">
+          <circle cx={80} cy={90} r={44} fill="var(--star)" opacity={0.12} />
+          <circle cx={80} cy={90} r={30} fill="var(--star)" opacity={0.2} />
+          <Standing x={80} y={112} lit />
+        </SkyScene>
+      </Panel>
+      <Panel label="사람은 나가고" sub="별만 이어 찍어요">
+        <SkyScene uid="portrait-steps-1" className="gd-sky" seed={191} count={170} milkyWay={0.6} ground="hills">
+          <path d="M92 92h26m0 0l-7-6m7 6l-7 6" stroke="var(--star)" strokeWidth={2.5} strokeLinecap="round" fill="none" />
+        </SkyScene>
+      </Panel>
+      <Panel label="합친 사진" sub="휴대폰이 합쳐요">
+        <SkyScene uid="portrait-steps-2" className="gd-sky" seed={191} count={170} milkyWay={0.6} ground="hills">
+          <Standing x={80} y={112} lit />
+        </SkyScene>
+      </Panel>
+    </div>
+  )
+}
+
+function TrailTime() {
+  return (
+    <div className="gd-panels" data-columns={3}>
+      {[
+        { label: "30분 찍으면", sub: "영상 6초", sweep: 12 },
+        { label: "1시간 찍으면", sub: "영상 12초", sweep: 24 },
+        { label: "2시간 찍으면", sub: "영상 24초", sweep: 48 },
+      ].map((item, index) => (
+        <Panel key={item.label} label={item.label} sub={item.sub}>
+          <SkyScene uid={`trail-time-${index}`} className="gd-sky" count={0} ground="hills">
+            <StarArcs cx={96} cy={62} sweep={item.sweep} />
+          </SkyScene>
+        </Panel>
+      ))}
+    </div>
   )
 }
 
@@ -1032,6 +1252,12 @@ const DRAWINGS: Record<Exclude<GuideFigureId, GuidePhotoId | "checks">, () => Re
   "milky-way-height": MilkyWayHeight,
   "camera-gear": PhotoGear,
   "galaxy-steps": GalaxySteps,
+  "galaxy-modes": GalaxyModes,
+  "galaxy-topbar": GalaxyTopbar,
+  stacking: Stacking,
+  "capture-time": CaptureTime,
+  "portrait-steps": PortraitSteps,
+  "trail-time": TrailTime,
   "iphone-steps": IphoneSteps,
   "setting-effects": SettingEffects,
   "edit-before-after": EditBeforeAfter,
@@ -1045,7 +1271,9 @@ function Credit({ id }: { id: GuidePhotoId }) {
       사진: {photo.credit}
     </a>
   ) : (
-    <span className="gd-credit">그림: {photo.credit}</span>
+    <span className="gd-credit">
+      {photo.video ? "영상" : id === "photo-light-map" ? "그림" : "사진"}: {photo.credit}
+    </span>
   )
 }
 
@@ -1070,13 +1298,28 @@ export function Photo({ id, alt, hero = false, sizes }: { id: GuidePhotoId; alt:
   )
 }
 
+/** 소리 없는 짧은 영상. 누르기 전에는 마지막 장면만 보이고 영상은 받지 않는다 */
+function Clip({ id, src, alt }: { id: GuidePhotoId; src: string; alt: string }) {
+  const photo = GUIDE_PHOTOS[id]
+  return (
+    <video className="gd-photo gd-clip" poster={photo.src} width={photo.width} height={photo.height} controls muted playsInline preload="none" aria-label={alt}>
+      <source src={src} type="video/mp4" />
+    </video>
+  )
+}
+
 /** 그림 하나와 그 설명. 그리는 그림은 통째로 한 장의 그림(`role="img"`)으로 읽힌다 */
 export function Figure({ figure, hero = false, local = false }: { figure: GuideFigure; hero?: boolean; local?: boolean }) {
   const { id } = figure
   let visual: ReactNode
   if (isGuidePhoto(id)) {
     const portrait = GUIDE_PHOTOS[id].height > GUIDE_PHOTOS[id].width
-    visual = <Photo id={id} alt={figure.alt} hero={hero} sizes={hero ? "(min-width: 1080px) 1040px, 100vw" : portrait ? "(min-width: 1080px) 360px, 80vw" : "(min-width: 1080px) 520px, 100vw"} />
+    const video = GUIDE_PHOTOS[id].video
+    visual = video ? (
+      <Clip id={id} src={video} alt={figure.alt} />
+    ) : (
+      <Photo id={id} alt={figure.alt} hero={hero} sizes={hero ? "(min-width: 1080px) 1040px, 100vw" : portrait ? "(min-width: 1080px) 360px, 80vw" : "(min-width: 1080px) 520px, 100vw"} />
+    )
   } else if (id === "checks") {
     visual = <Checks local={local} />
   } else {

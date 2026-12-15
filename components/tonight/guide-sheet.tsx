@@ -1,13 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { PHOTO_AFTER, PHOTO_BRING, PHOTO_MISTAKES, PHOTO_PHONES, type Phone } from "@/lib/guides/content"
+import { PHOTO_AFTER, PHOTO_BRING, PHOTO_MISTAKES, PHOTO_PHONES, guidePath, type Phone } from "@/lib/guides/content"
 import { Sheet } from "./sheet"
 
 /**
  * 휴대폰으로 별 사진 찍기. 기종을 골라 그 기종의 순서와 설정만 보여 준다.
- * 글은 `lib/guides/content.ts`에 있고 `/guide/phone-photo` 페이지도 같은 글을 쓴다. 페이지는 두 기종을 다 적을 뿐 내용이 같아서
- * 시트에서 페이지로 가는 링크는 두지 않는다
+ * 글은 `lib/guides/content.ts`에 있고 `/guide/phone-photo` 페이지도 같은 글을 쓴다. 갤럭시에는
+ * 시트에 없는 기능(천체 인물 사진, 별 궤적)이 있어서 갤럭시를 고르면 `/guide/galaxy`로 가는 줄을 둔다
  */
 export function GuideSheet({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState<Phone>("galaxy")
@@ -36,6 +36,7 @@ export function GuideSheet({ onClose }: { onClose: () => void }) {
               <li key={step}>{step}</li>
             ))}
           </ol>
+          {guide.intro ? <p className="guide-note">{guide.intro}</p> : null}
           <dl className="guide-table">
             {guide.settings.map(([key, value]) => (
               <div key={key}>
@@ -45,6 +46,11 @@ export function GuideSheet({ onClose }: { onClose: () => void }) {
             ))}
           </dl>
           <p className="guide-note">{guide.note}</p>
+          {phone === "galaxy" ? (
+            <a className="fg-more" href={guidePath("galaxy")}>
+              사람과 함께 찍기, 별 궤적 영상
+            </a>
+          ) : null}
         </section>
         <section>
           <h3>찍고 나서</h3>
