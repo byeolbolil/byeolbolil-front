@@ -209,17 +209,26 @@ describe("사이트맵과 명소 모음", () => {
   const spots = unwrapSpots(spotsBody)
 
   it("열린 관측지만 번호순으로 싣는다", () => {
-    expect(sitemapEntries("https://x.test", spots).map((entry) => entry.url)).toEqual([
+    expect(sitemapEntries("https://x.test", spots, ["2027-quadrantids", "2027-perseids"]).map((entry) => entry.url)).toEqual([
       "https://x.test/",
       "https://x.test/spots",
+      "https://x.test/events",
+      "https://x.test/weekend",
+      "https://x.test/events/2027-quadrantids",
+      "https://x.test/events/2027-perseids",
       "https://x.test/s/1",
       "https://x.test/s/4",
       "https://x.test/s/9",
     ])
   })
 
-  it("명소를 받지 못해도 첫 화면과 명소 모음은 싣는다", () => {
-    expect(sitemapEntries("https://x.test", null).map((entry) => entry.url)).toEqual(["https://x.test/", "https://x.test/spots"])
+  it("명소와 현상을 받지 못해도 첫 화면과 모음 페이지는 싣는다", () => {
+    expect(sitemapEntries("https://x.test", null, null).map((entry) => entry.url)).toEqual([
+      "https://x.test/",
+      "https://x.test/spots",
+      "https://x.test/events",
+      "https://x.test/weekend",
+    ])
   })
 
   it("시도별로 묶고 묶음 안은 이름순이며 하늘 밝기를 모르면 그 말을 뺀다", () => {

@@ -11,6 +11,7 @@ import { knownTags } from "./clean"
 import { joinParts, provinceOf, regionOf } from "./place"
 import { getServerJson, loadSpotWeek, shareCardOf, shareMeta, SITE_DESCRIPTION, SITE_NAME, type ShareCard } from "./share-card"
 import { spotPath, type Entry } from "./share-url"
+import { eventPath } from "./sky-events"
 import { skyName, skyRankText } from "./sky"
 import { nightDates } from "./time"
 import type { NightPlace, SkyClass, SpotTag } from "./types"
@@ -195,10 +196,24 @@ export function jsonLdText(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c")
 }
 
-/** 사이트맵. 첫 화면과 명소 모음, 열린 관측지마다의 날짜 없는 명소 주소다. 명소를 받지 못했으면 앞의 둘만 싣는다 */
-export function sitemapEntries(siteUrl: string, spots: readonly Spot[] | null): MetadataRoute.Sitemap {
+/**
+ * 사이트맵. 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 다가오는 현상마다의 페이지, 열린 관측지마다의 날짜 없는 명소 주소다.
+ * 명소나 현상을 받지 못했으면 그 주소들만 빠진다.
+ */
+export function sitemapEntries(
+  siteUrl: string,
+  spots: readonly Spot[] | null,
+  eventIds: readonly string[] | null = null,
+): MetadataRoute.Sitemap {
   const open = (spots ?? []).filter((spot) => spot.kind === "OPEN_SITE").sort((a, b) => a.id - b.id)
-  return [{ url: `${siteUrl}/` }, { url: `${siteUrl}/spots` }, ...open.map((spot) => ({ url: `${siteUrl}/s/${spot.id}` }))]
+  return [
+    { url: `${siteUrl}/` },
+    { url: `${siteUrl}/spots` },
+    { url: `${siteUrl}/events` },
+    { url: `${siteUrl}/weekend` },
+    ...(eventIds ?? []).map((id) => ({ url: `${siteUrl}${eventPath(id)}` })),
+    ...open.map((spot) => ({ url: `${siteUrl}/s/${spot.id}` })),
+  ]
 }
 
 /** 시도를 나열하는 순서. 수도권, 강원, 충청, 호남, 영남, 제주 순이다 */
