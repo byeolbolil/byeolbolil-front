@@ -6,7 +6,8 @@
  * - 구름 30%, 20%, 맑은 시간 3시간과 2시간, 새벽 2시, 달 25%와 반달 약 9%, 태양 고도 12°와 18°, 하늘 밝기 10배,
  *   습도 80%, 예보 오차 73%에서 58%: `lib/tonight/sources.ts`("추천 기준과 출처")와 SCORING.md의 같은 항목
  * - 눈이 어둠에 익는 5~8분과 40분: 같은 파일의 "눈이 어둠에 익는 시간"(Kalloniatis & Luu, Webvision)
- * - 촬영 설정(ISO, 셔터, 색온도, 노출, 타이머): 별 사진 찍기 시트에 있던 값. 시트는 예전 촬영 가이드 페이지에서 옮겼다
+ * - 촬영 설정(ISO, 셔터, 색온도, 노출, 타이머): 별 사진 찍기 시트에 있던 값. 시트는 예전 촬영 가이드 페이지에서 옮겼다.
+ *   셔터를 20초까지로 둔 것과 ISO를 높이면 주변 불빛이 크게 번진다는 설명은 직접 찍어 본 경험이고, 문헌에서 온 값이 아니다
  * - 달빛 달력의 6주: 달빛 달력 시트(백엔드 `/moon`이 여섯 주를 준다)
  * 바깥에서 새로 찾아 넣은 숫자는 없다. 근거가 없는 숫자(기온, 밤길 시간 같은)는 숫자 없이 적었다.
  */
@@ -109,7 +110,7 @@ export const PHOTO_PHONES: Readonly<Record<Phone, PhonePhotoGuide>> = {
       ["화이트밸런스", "3800 ~ 4500K"],
       ["파일", "RAW"],
     ],
-    note: "천체 사진 모드가 없는 기종은 프로 모드에서 위 값으로 찍어요. 셔터를 20초 넘게 열면 별이 길게 늘어나요.",
+    note: "천체 사진 모드가 없는 기종은 프로 모드에서 위 값으로 찍어요. 주변 불빛이 너무 크게 찍히면 ISO를 낮추고, 셔터는 20초를 넘기지 않아요. 더 길면 별이 움직인 궤적까지 찍혀요.",
   },
   iphone: {
     label: "아이폰",
@@ -117,7 +118,7 @@ export const PHOTO_PHONES: Readonly<Record<Phone, PhonePhotoGuide>> = {
     settings: [
       ["노출", "최대 30초 (삼각대)"],
       ["앱", "Halide, ProCamera, NightCap"],
-      ["앱 설정", "ISO 1600 ~ 3200, 15 ~ 30초, 초점 무한대, RAW"],
+      ["앱 설정", "ISO 1600 ~ 3200, 15 ~ 20초, 초점 무한대, RAW"],
     ],
     note: "기본 카메라로도 충분히 찍혀요. 더 다듬고 싶을 때 앱을 써요.",
   },
@@ -126,7 +127,7 @@ export const PHOTO_PHONES: Readonly<Record<Phone, PhonePhotoGuide>> = {
 export const PHOTO_BRING: readonly string[] = [
   "삼각대. 없으면 바닥에 휴대폰을 세워 둬도 돼요",
   "2~10초 타이머. 누를 때 휴대폰이 흔들려요",
-  "휴대폰 케이스는 빼요. 렌즈 가장자리를 가리기도 해요",
+  "케이스나 스트랩이 렌즈를 가리지 않는지 봐요. 가리면 사진 가장자리가 어두워져요",
 ]
 
 export const PHOTO_AFTER =
@@ -236,8 +237,8 @@ export const GUIDE_CHECKS: ReadonlyArray<{ id: "cloud" | "moon" | "place" | "tim
 
 /** 촬영 설정 표의 이름 옆에 붙이는 풀이. 페이지에만 쓰고 시트에는 없다 */
 export const PHOTO_SETTING_GLOSS: Readonly<Record<string, string>> = {
-  ISO: "빛을 얼마나 예민하게 받을지예요. 높을수록 밝지만 자글자글해져요",
-  셔터: "빛을 받는 시간이에요. 길수록 별이 많이 찍혀요",
+  ISO: "빛을 얼마나 예민하게 받을지예요. 높이면 별이 많이 찍히지만 주변 불빛도 아주 크게 번져요. 낮추면 불빛은 작아지고 별도 덜 찍혀요",
+  셔터: "빛을 받는 시간이에요. 길수록 별이 많이 찍혀요. 20초까지가 알맞고, 더 길면 별이 움직인 궤적까지 찍혀요",
   초점: "선명하게 맞출 거리예요. 무한대는 아주 먼 곳이에요",
   화이트밸런스: "사진의 색 기준이에요. 값이 낮을수록 푸르게 찍혀요",
   파일: "RAW는 보정하기 좋게 손대지 않은 원본이에요",
@@ -501,7 +502,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "bring",
         heading: "챙길 것",
-        figure: { id: "camera-gear", alt: "휴대폰을 세우는 방법 네 가지 그림. 삼각대에 세운 휴대폰, 바닥에 돌을 받쳐 세운 휴대폰, 타이머 화면, 케이스를 뺀 휴대폰", caption: "찍는 동안 휴대폰이 조금도 흔들리지 않게 세우는 게 가장 중요해요." },
+        figure: { id: "camera-gear", alt: "찍기 전에 챙길 것 네 가지 그림. 삼각대에 세운 휴대폰, 바닥에 돌을 받쳐 세운 휴대폰, 타이머 화면, 케이스를 끼웠지만 렌즈 앞은 트인 휴대폰", caption: "찍는 동안 휴대폰이 조금도 흔들리지 않게 세우는 게 가장 중요해요." },
         blocks: [{ kind: "list", items: PHOTO_BRING }],
       },
       {
@@ -511,7 +512,7 @@ export const GUIDES: readonly Guide[] = [
         blocks: [
           { kind: "steps", items: PHOTO_PHONES.galaxy.steps },
           { kind: "table", rows: PHOTO_PHONES.galaxy.settings },
-          { kind: "figure", figure: { id: "setting-effects", alt: "같은 별을 설정만 바꿔 찍은 그림 네 쌍. ISO가 낮으면 어둡고 높으면 밝지만 거칠어요. 셔터를 너무 오래 열면 별이 선으로 늘어나요. 초점이 안 맞으면 별이 뿌연 원이 돼요. 화이트밸런스 값이 낮으면 푸르고 높으면 누래요", caption: "설정마다 사진이 이렇게 달라져요. 그림이에요." } },
+          { kind: "figure", figure: { id: "setting-effects", alt: "같은 별을 설정만 바꿔 찍은 그림 네 쌍. ISO가 낮으면 불빛이 작고 별도 적어요. 높으면 별이 많지만 불빛이 크게 번져요. 셔터를 20초 넘게 열면 별이 선으로 늘어나요. 초점이 안 맞으면 별이 뿌연 원이 돼요. 화이트밸런스 값이 낮으면 푸르고 높으면 누래요", caption: "설정마다 사진이 이렇게 달라져요. 그림이에요." } },
           { kind: "note", text: PHOTO_PHONES.galaxy.note },
         ],
       },

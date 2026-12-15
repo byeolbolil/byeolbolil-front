@@ -67,7 +67,7 @@ const SOURCED_NUMBERS: Record<string, string> = {
   "5~8": "눈이 어둠에 익는 시간(sources.ts, Webvision)",
   "40": "눈이 어둠에 익는 시간(sources.ts, Webvision)",
   "30": "구름 30%(sources.ts), 아이폰 노출 최대 30초(촬영 시트)",
-  "20": "구름 20%(sources.ts), 셔터 20초(촬영 시트)",
+  "20": "구름 20%(sources.ts), 셔터 20초(촬영 시트, 직접 찍어 본 값)",
   "25": "달 25%(sources.ts, 정책)",
   "9": "반달 약 9%(sources.ts, Krisciunas & Schaefer)",
   "6": "달빛 달력 6주(moon-sheet)",
@@ -140,9 +140,9 @@ describe("별 보기 안내의 글", () => {
     }
   })
 
-  it("숫자는 촬영 설정의 풀이와 확인할 네 가지에도 새로 쓰지 않는다", () => {
+  it("촬영 설정의 풀이와 확인할 네 가지에도 출처가 있는 숫자만 쓴다", () => {
     const text = [...Object.values(PHOTO_SETTING_GLOSS), ...GUIDE_CHECKS.flatMap((check) => [check.label, check.sub])].join("\n")
-    expect(text.match(/\d+/g) ?? []).toEqual([])
+    for (const number of text.match(/\d+/g) ?? []) expect(SOURCED_NUMBERS, number).toHaveProperty([number])
   })
 
   it("절마다 머리에 그림이 있고, 한 페이지에 같은 그림을 두 번 두지 않는다", () => {

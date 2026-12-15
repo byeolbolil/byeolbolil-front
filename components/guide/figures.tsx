@@ -723,12 +723,14 @@ function PhotoGear() {
           <path d="M50 28a28 28 0 0 1 24 14" stroke="var(--star)" strokeWidth={4} fill="none" strokeLinecap="round" />
         </svg>
       </Panel>
-      <Panel label="케이스는 빼요">
+      <Panel label="렌즈는 안 가리게">
         <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
-          <rect x={18} y={16} width={34} height={66} rx={7} fill="none" stroke="var(--ink-3)" strokeWidth={2} strokeDasharray="4 3" />
-          <rect x={46} y={20} width={30} height={60} rx={5} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={2} />
-          <circle cx={56} cy={30} r={4} fill="var(--night-0)" stroke="var(--star)" strokeWidth={1.5} />
-          <path d="M36 50h-10m0 0l5-4m-5 4l5 4" stroke="var(--star)" strokeWidth={2} strokeLinecap="round" fill="none" />
+          {/* 케이스를 끼운 뒷면. 렌즈 둘레가 넉넉히 뚫려 있고 앞이 트여 있다 */}
+          <rect x={22} y={14} width={42} height={74} rx={9} fill="var(--ink-3)" opacity={0.35} />
+          <rect x={22} y={14} width={42} height={74} rx={9} fill="none" stroke="var(--ink-2)" strokeWidth={2} />
+          <rect x={29} y={21} width={22} height={22} rx={7} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={1.5} />
+          <circle cx={40} cy={32} r={6} fill="var(--night-0)" stroke="var(--star)" strokeWidth={2} />
+          <path d="M56 28l24-12M57 33h27M56 38l24 12" stroke="var(--star)" strokeWidth={2} strokeLinecap="round" fill="none" />
         </svg>
       </Panel>
     </div>
@@ -857,17 +859,33 @@ function IphoneSteps() {
   )
 }
 
+/** 땅 위의 가로등 둘. `spread`는 불빛이 번진 반지름(그림 단위)이고, ISO를 높인 사진일수록 크다 */
+function Lamps({ spread }: { spread: number }) {
+  return (
+    <g fill="var(--warn)">
+      {[34, 122].map((x) => (
+        <g key={x}>
+          <path d={`M${x} 90v16`} stroke="var(--ink-3)" strokeWidth={1.5} />
+          <circle cx={x} cy={89} r={spread * 2} opacity={0.14} />
+          <circle cx={x} cy={89} r={spread * 1.3} opacity={0.3} />
+          <circle cx={x} cy={89} r={spread * 0.7} fill="var(--star)" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
 function SettingEffects() {
   const pairs: ReadonlyArray<{ term: string; a: SceneItem; b: SceneItem }> = [
     {
       term: "ISO",
-      a: { label: "낮게, 어둡지만 깨끗해요", limit: 0.25 },
-      b: { label: "높게, 밝지만 거칠어요", limit: 0.9, noise: 1, wash: 0.25 },
+      a: { label: "낮게, 불빛도 별도 적게", limit: 0.4, children: <Lamps spread={3} /> },
+      b: { label: "높게, 별은 많고 불빛은 크게", limit: 0.9, noise: 1, wash: 0.25, children: <Lamps spread={15} /> },
     },
     {
       term: "셔터",
-      a: { label: "알맞게, 별이 점으로", limit: 0.8 },
-      b: { label: "너무 길게, 별이 선으로", limit: 0.8, trails: 9 },
+      a: { label: "20초까지, 별이 점으로", limit: 0.8 },
+      b: { label: "더 길게, 별이 궤적으로", limit: 0.8, trails: 9 },
     },
     {
       term: "초점",
@@ -886,12 +904,13 @@ function SettingEffects() {
         <div key={pair.term} className="gd-effect">
           <b className="gd-effect-term">{pair.term}</b>
           <div className="gd-panels" data-columns={2}>
-            {[pair.a, pair.b].map(({ label, ...scene }, index) => (
+            {[pair.a, pair.b].map(({ label, children, ...scene }, index) => (
               <Panel key={label} label={label}>
                 <SkyScene {...scene} uid={`effects-${row}-${index}`} className="gd-sky" seed={113} count={110} ground="hills">
                   {pair.term === "화이트밸런스" ? (
                     <rect width={160} height={120} fill={index === 0 ? "var(--sky-clear)" : "var(--warn)"} opacity={0.22} />
                   ) : null}
+                  {children}
                 </SkyScene>
               </Panel>
             ))}
