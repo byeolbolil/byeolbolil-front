@@ -142,6 +142,8 @@ interface NightCandidatesProps {
   onLogin: () => void
   /** 목록 제목 아래에 두는 밤 고르기 */
   picker?: ReactNode
+  /** 별 보기 안내 칸. 목록이 카드 아래에 놓이는 화면에서만 여기에 온다 */
+  guides?: ReactNode
   /** 목록 아래에 덧붙이는 내용 */
   footer?: ReactNode
 }
@@ -163,6 +165,7 @@ export function NightCandidates({
   onOpenOrigin,
   onLogin,
   picker,
+  guides,
   footer,
 }: NightCandidatesProps) {
   const [showAll, setShowAll] = useState(false)
@@ -274,6 +277,7 @@ export function NightCandidates({
         </p>
       ) : null}
       <FacilityList origin={origin} />
+      {guides}
       <ForecastCredit places={night.places} />
       {footer}
     </>

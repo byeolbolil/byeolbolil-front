@@ -6400,3 +6400,74 @@ button.review-author {
     background: var(--night-3);
   }
 }
+
+/* 첫 화면의 별 보기 안내 세 칸. 좁은 화면에서는 후보 줄처럼 옆으로 넘기고, 넓어지면 나란히 놓는다 */
+.bb .guide-links {
+  gap: 12px;
+}
+.bb .guide-links ul {
+  display: flex;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+.bb .guide-links ul::-webkit-scrollbar {
+  display: none;
+}
+.bb .guide-links li {
+  flex: 0 0 200px;
+  display: flex;
+  scroll-snap-align: start;
+}
+.bb .guide-links a {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-12);
+  overflow: hidden;
+  background: var(--night-1);
+  color: var(--ink);
+  text-decoration: none;
+}
+/* 사진은 자르지 않는다. 세로 사진은 칸 가운데에 통째로 보인다 */
+.bb .guide-links img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  background: var(--night-1);
+}
+.bb .guide-links b {
+  padding: 12px;
+  font-size: var(--t-15);
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+@media (min-width: 720px) {
+  .bb .guide-links ul {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .bb .guide-links li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+@media (hover: hover) {
+  .bb .guide-links a:hover {
+    background: var(--night-2);
+  }
+}
+:root[data-red="1"] .bb .guide-links img {
+  filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-40deg) brightness(0.6);
+}
