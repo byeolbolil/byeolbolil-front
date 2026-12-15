@@ -124,6 +124,15 @@ export const SOURCES: readonly SourceEntry[] = [
     status: "정책",
   },
   {
+    title: "맑은 시간이 짧은 틈이면 등급을 낮춰요",
+    body: "밤의 절반도 맑지 않거나 추천 시간의 앞뒤가 모두 구름이면 \"별 보기 좋아요\"까지, 둘 다면 \"별 보기 아쉬워요\"까지만 줘요. 3시간 넘게 맑다고 한 예보 2,731밤을 기상 관측소 열 곳의 기록과 맞춰 보니, 추천 시간 내내 흐렸던 밤이 절반 넘게 맑은 날은 7%였는데 앞뒤가 구름인 짧은 틈은 52%였어요. 절반이라는 경계는 별볼일이 정했어요.",
+    links: [
+      { label: "Open-Meteo, 지난 예보", url: "https://open-meteo.com/en/docs/previous-runs-api" },
+      { label: "NOAA, 시간별 기상 관측", url: "https://noaa-global-hourly-pds.s3.amazonaws.com/index.html" },
+    ],
+    status: "정책",
+  },
+  {
     title: '2시간 이상 맑으면 "별 보기 좋아요"',
     body: "추천 시간이 2시간보다 짧으면 \"별 보기 아쉬워요\"로 낮춰요. 별볼일이 정한 값이에요.",
     links: [],

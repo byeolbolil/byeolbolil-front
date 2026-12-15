@@ -4,7 +4,7 @@
  */
 import type { NightNote, SkyClass, SkyGrade, SpotTag } from "./types"
 
-const NOTES: readonly string[] = ["CLEARS_LATE", "BRIGHT_MOON", "CITY_LIGHTS", "LIGHTS_IN_VIEW", "DEW"] satisfies NightNote[]
+const NOTES: readonly string[] = ["CLOUDY_REST", "CLEARS_LATE", "BRIGHT_MOON", "CITY_LIGHTS", "LIGHTS_IN_VIEW", "DEW"] satisfies NightNote[]
 const SKY_CLASSES: readonly string[] = ["NATURAL", "DARK", "RURAL", "SUBURBAN", "URBAN"] satisfies SkyClass[]
 const SKY_GRADES: readonly string[] = ["DARKEST", "DARKER", "OTHER"] satisfies SkyGrade[]
 const TAGS: readonly string[] = ["DATE", "PHOTO", "NIGHT_VIEW", "CAMPING", "SEA", "EASY_ACCESS"] satisfies SpotTag[]
