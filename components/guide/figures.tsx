@@ -1,0 +1,1081 @@
+/**
+ * 별 보기 안내의 그림들. 글은 `lib/guides/content.ts`에 있고, 그림은 이름(`GuideFigureId`)으로 고른다.
+ * 그림마다 낯선 말 하나가 무엇인지를 보여 주는 것이 목적이다. 이름표는 SVG 글자 대신 HTML로 달아서 좁은 화면에서도 읽히게 한다.
+ * 모두 서버에서 그리고 브라우저 스크립트는 쓰지 않는다. 숫자는 글에 이미 있는(출처가 있는) 값만 이름표에 쓴다.
+ */
+import type { ReactNode } from "react"
+import { Rating } from "@/components/tonight/rating"
+import { StarIcon } from "@/components/tonight/icons"
+import { GUIDE_CHECKS, guidePath, type GuideFigure, type GuideFigureId } from "@/lib/guides/content"
+import { CLEAR_MAX, CLEAR_RUN_HOURS, GRADE_NIGHTS } from "@/lib/guides/example-nights"
+import { GUIDE_PHOTOS, isGuidePhoto, type GuidePhotoId } from "@/lib/guides/photos"
+import { moonLitPath } from "@/lib/tonight/moon"
+import type { RecommendationLevel } from "@/lib/tonight/types"
+import { ART, MatArt, TorchArt } from "./tip-art"
+import { PhoneFrame, Ring, SkyScene, scatter, Stars, type SkySceneProps } from "./art"
+
+/** 그림 한 칸과 그 아래 이름표 두 줄 */
+function Panel({ children, label, sub }: { children: ReactNode; label: string; sub?: string }) {
+  return (
+    <div className="gd-panel">
+      {children}
+      <span className="gd-label">
+        <b>{label}</b>
+        {sub ? <span>{sub}</span> : null}
+      </span>
+    </div>
+  )
+}
+
+/** 나란히 놓는 밤하늘 한 장과 이름표 */
+type SceneItem = Omit<SkySceneProps, "uid"> & { label: string; sub?: string }
+
+function Scenes({ id, items, columns }: { id: string; items: readonly SceneItem[]; columns?: number }) {
+  return (
+    <div className="gd-panels" data-columns={columns ?? items.length}>
+      {items.map(({ label, sub, ...scene }, index) => (
+        <Panel key={label} label={label} sub={sub}>
+          <SkyScene {...scene} uid={`${id}-${index}`} className="gd-sky" />
+        </Panel>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 구름
+
+function CloudAmounts() {
+  return (
+    <Scenes
+      id="cloud-amounts"
+      items={[
+        { label: "구름 거의 없음", sub: "20% 미만, 맑은 시간", clouds: 0.1, seed: 11 },
+        { label: "구름 조금", sub: "30% 이하, 맑은 시간", clouds: 0.3, seed: 11 },
+        { label: "구름 많음", sub: "30% 넘게, 맑지 않은 시간", clouds: 0.9, seed: 11 },
+      ]}
+    />
+  )
+}
+
+function ClearRun() {
+  const RUN = CLEAR_RUN_HOURS
+  const w = 340
+  const cell = 28
+  const left = 58
+  const chartTop = 14
+  const chartH = 90
+  const y = (cover: number) => chartTop + chartH * (1 - cover / 100)
+  const line = y(30)
+  const bandTop = chartTop + chartH + 14
+  const clear = RUN.map((cover) => cover <= CLEAR_MAX)
+  const first = clear.indexOf(true)
+  const last = clear.lastIndexOf(true)
+  return (
+    <svg className="gd-wide" viewBox={`0 0 ${w} 184`} aria-hidden="true">
+      {RUN.map((cover, index) => (
+        <rect
+          key={index}
+          x={left + index * cell + 5}
+          y={y(cover)}
+          width={cell - 10}
+          height={chartTop + chartH - y(cover)}
+          rx={3}
+          fill="var(--cloud)"
+          opacity={clear[index] ? 0.35 : 0.7}
+        />
+      ))}
+      <line x1={left} x2={left + RUN.length * cell} y1={line} y2={line} stroke="var(--star)" strokeWidth={1.5} strokeDasharray="5 4" />
+      <text x={0} y={line + 4} fontSize={13} fill="var(--star)">
+        구름 30%
+      </text>
+      <rect x={left} y={bandTop} width={RUN.length * cell} height={40} rx={10} fill="var(--night-2)" />
+      {RUN.map((cover, index) => {
+        const cx = left + index * cell + cell / 2
+        const cy = bandTop + 20
+        return clear[index] ? (
+          <g key={index} fill="var(--star)">
+            <circle cx={cx - 5} cy={cy - 5} r={1.8} />
+            <circle cx={cx + 6} cy={cy - 1} r={1.3} />
+            <circle cx={cx - 1} cy={cy + 7} r={1.5} />
+          </g>
+        ) : (
+          <g key={index} transform={`translate(${cx} ${cy + 2}) scale(${(0.5 + cover / 200).toFixed(2)})`} fill="var(--cloud)" opacity={0.75}>
+            <circle cx={-6} cy={2} r={5} />
+            <circle cx={1} cy={-3} r={7} />
+            <circle cx={8} cy={2} r={5} />
+            <rect x={-11} y={2} width={24} height={6} rx={3} />
+          </g>
+        )
+      })}
+      <rect
+        x={left + first * cell + 1.5}
+        y={bandTop + 1.5}
+        width={(last - first + 1) * cell - 3}
+        height={37}
+        rx={9}
+        fill="none"
+        stroke="var(--star)"
+        strokeWidth={2}
+      />
+      <text x={left + ((first + last + 1) / 2) * cell} y={bandTop + 58} textAnchor="middle" fontSize={13} fill="var(--ink)">
+        맑은 시간
+      </text>
+    </svg>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 달
+
+/** 한 달 동안의 달. 빛나는 면의 비율과, 그 밤 하늘이 얼마나 밝아지는지(그림의 값) */
+const MONTH: ReadonlyArray<{ fraction: number; waxing: boolean; light: number; label?: string }> = [
+  { fraction: 0.02, waxing: true, light: 0, label: "그믐 무렵" },
+  { fraction: 0.22, waxing: true, light: 0.08 },
+  { fraction: 0.5, waxing: true, light: 0.25, label: "반달" },
+  { fraction: 0.8, waxing: true, light: 0.6 },
+  { fraction: 1, waxing: true, light: 1, label: "보름" },
+  { fraction: 0.8, waxing: false, light: 0.6 },
+  { fraction: 0.5, waxing: false, light: 0.25, label: "반달" },
+  { fraction: 0.22, waxing: false, light: 0.08 },
+]
+
+function MoonMonth() {
+  const w = 400
+  const h = 150
+  const col = w / MONTH.length
+  const stars = scatter(31, 220, w, 96)
+  return (
+    <div className="gd-month">
+      <svg className="gd-wide" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+        <defs>
+          <linearGradient id="moon-month-wash" x1="0" x2="1">
+            {MONTH.map((day, index) => (
+              <stop key={index} offset={((index + 0.5) / MONTH.length).toFixed(3)} stopColor="var(--cloud)" stopOpacity={(day.light * 0.4).toFixed(2)} />
+            ))}
+          </linearGradient>
+        </defs>
+        <rect width={w} height={104} rx={12} fill="var(--night-0)" />
+        <rect width={w} height={104} rx={12} fill="url(#moon-month-wash)" />
+        {MONTH.map((day, index) => (
+          <g key={index}>
+            <Stars stars={stars.filter((star) => star.x >= index * col && star.x < (index + 1) * col)} limit={1 - day.light * 0.93} />
+          </g>
+        ))}
+        {MONTH.map((day, index) => {
+          const cx = index * col + col / 2
+          return (
+            <g key={index}>
+              {day.light > 0.5 ? <circle cx={cx} cy={128} r={18} fill="var(--ink)" opacity={0.1 * day.light} /> : null}
+              <circle cx={cx} cy={128} r={12} fill="var(--night-3)" />
+              <path d={moonLitPath(cx, 128, 12, day.fraction, day.waxing)} fill="var(--ink)" />
+            </g>
+          )
+        })}
+      </svg>
+      <div className="gd-month-labels" aria-hidden="true">
+        {MONTH.map((day, index) => (
+          <span key={index}>{day.label ?? ""}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function MoonDisc({ fraction, glow }: { fraction: number; glow: number }) {
+  return (
+    <svg className="gd-sky" viewBox="0 0 160 120" aria-hidden="true">
+      <defs>
+        <radialGradient id={`half-moon-${fraction}`}>
+          <stop offset="0.25" stopColor="var(--ink)" stopOpacity={0.55 * glow} />
+          <stop offset="1" stopColor="var(--ink)" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <rect width={160} height={120} fill="var(--night-0)" />
+      <circle cx={80} cy={60} r={16 + glow * 44} fill={`url(#half-moon-${fraction})`} />
+      <circle cx={80} cy={60} r={16} fill="var(--night-3)" />
+      <path d={moonLitPath(80, 60, 16, fraction, true)} fill="var(--ink)" />
+    </svg>
+  )
+}
+
+function HalfMoon() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="반달" sub="보름달의 약 9%만큼 밝아요">
+        <MoonDisc fraction={0.5} glow={0.18} />
+      </Panel>
+      <Panel label="보름달" sub="하늘 전체가 환해져요">
+        <MoonDisc fraction={1} glow={1} />
+      </Panel>
+    </div>
+  )
+}
+
+function MoonPair() {
+  return (
+    <Scenes
+      id="moon-pair"
+      items={[
+        { label: "밝은 달이 뜬 밤", sub: "밝은 별만 보여요", seed: 23, count: 150, limit: 0.12, wash: 0.55, moon: { x: 118, y: 30, r: 9, glow: 1 } },
+        { label: "달 없는 밤", sub: "희미한 별까지 보여요", seed: 23, count: 150, milkyWay: 0.8 },
+      ]}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 하늘 밝기
+
+function Horizons() {
+  return (
+    <Scenes
+      id="horizons"
+      items={[
+        { label: "도시", sub: "밝은 별만", seed: 41, count: 150, limit: 0.08, glow: 1, wash: 0.5, ground: "city" },
+        { label: "도시 근교", sub: "별자리까지", seed: 41, count: 150, limit: 0.35, glow: 0.6, glowX: 0.15, wash: 0.2, ground: "town" },
+        { label: "산속", sub: "은하수까지", seed: 41, count: 150, milkyWay: 0.9, glow: 0.25, glowX: 0.9, ground: "mountain" },
+      ]}
+    />
+  )
+}
+
+const SKY_CLASS_SCENES: readonly SceneItem[] = [
+  { label: "은하수가 또렷한 하늘", milkyWay: 1, count: 160 },
+  { label: "은하수가 잘 보이는 하늘", milkyWay: 0.75, count: 160, limit: 0.7, glow: 0.25, glowX: 0.1 },
+  { label: "은하수가 보이는 하늘", milkyWay: 0.4, count: 160, limit: 0.4, glow: 0.5, wash: 0.15 },
+  { label: "은하수가 안 보이는 하늘", count: 160, limit: 0.2, glow: 0.75, wash: 0.3, ground: "town" },
+  { label: "밝은 별만 보이는 하늘", count: 160, limit: 0.06, glow: 1, wash: 0.5, ground: "city" },
+]
+
+function SkyClasses() {
+  return <Scenes id="sky-classes" columns={5} items={SKY_CLASS_SCENES.map((scene) => ({ ...scene, seed: 53 }))} />
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 어두워지는 시간
+
+function Twilight() {
+  const w = 480
+  const horizon = 132
+  const stars = scatter(61, 260, w, horizon - 8)
+  // 해의 깊이는 각도에 비례해서 그린다(12°와 18°). 그림 단위 4가 1°다
+  const suns = [
+    { x: 60, depth: 0 },
+    { x: 240, depth: 12 * 4 },
+    { x: 410, depth: 18 * 4 },
+  ]
+  return (
+    <div className="gd-twilight">
+      <svg className="gd-wide" viewBox={`0 0 ${w} 220`} aria-hidden="true">
+        <defs>
+          <linearGradient id="twilight-sky" x1="0" x2="1">
+            <stop offset="0" stopColor="var(--dusk)" />
+            <stop offset="0.38" stopColor="var(--night-2)" />
+            <stop offset="0.75" stopColor="var(--night-0)" />
+          </linearGradient>
+          <linearGradient id="twilight-glow" x1="0" x2="1">
+            <stop offset="0" stopColor="var(--warn)" stopOpacity={0.55} />
+            <stop offset="0.45" stopColor="var(--warn)" stopOpacity={0.08} />
+            <stop offset="0.7" stopColor="var(--warn)" stopOpacity={0} />
+          </linearGradient>
+          <linearGradient id="twilight-fade" x1="0" x2="0" y1="1" y2="0">
+            <stop offset="0" stopColor="var(--warn)" stopOpacity={1} />
+            <stop offset="0.35" stopColor="var(--warn)" stopOpacity={0} />
+          </linearGradient>
+          <mask id="twilight-mask">
+            <rect width={w} height={horizon} fill="url(#twilight-fade)" />
+          </mask>
+          <filter id="twilight-blur" x="-20%" y="-50%" width="140%" height="200%">
+            <feGaussianBlur stdDeviation={14} />
+          </filter>
+        </defs>
+        <rect width={w} height={horizon} rx={12} fill="url(#twilight-sky)" />
+        <rect width={w} height={horizon} fill="url(#twilight-glow)" mask="url(#twilight-mask)" />
+        <Stars stars={stars.filter((star) => star.x > 170 && star.x <= 330)} limit={0.12} />
+        <Stars stars={stars.filter((star) => star.x > 330)} limit={1} />
+        <path d={`M335 ${horizon} L372 0 L428 0 L395 ${horizon}Z`} fill="var(--ink)" opacity={0.12} filter="url(#twilight-blur)" />
+        {/* 지평선 아래를 잘라 보여 주는 단면 */}
+        <rect y={horizon} width={w} height={220 - horizon} fill="var(--night-1)" />
+        <line x1={0} x2={w} y1={horizon} y2={horizon} stroke="var(--ink-3)" strokeWidth={1.5} />
+        {suns.map((sun, index) => (
+          <g key={sun.x}>
+            {sun.depth > 0 ? (
+              <>
+                <line x1={sun.x} x2={sun.x} y1={horizon} y2={horizon + sun.depth} stroke="var(--ink-3)" strokeDasharray="3 3" />
+                <text x={sun.x + 16} y={horizon + sun.depth / 2 + 7} fontSize={20} fill="var(--ink-2)">
+                  {index === 1 ? "12°" : "18°"}
+                </text>
+              </>
+            ) : null}
+            <circle cx={sun.x} cy={horizon + sun.depth} r={10} fill="var(--warn)" opacity={sun.depth > 0 ? 0.55 : 0.95} />
+          </g>
+        ))}
+      </svg>
+      <div className="gd-panels gd-steps3" data-columns={3}>
+        <span className="gd-label">
+          <b>해 진 직후</b>
+          <span>하늘이 아직 밝아요</span>
+        </span>
+        <span className="gd-label">
+          <b>지평선 아래 12°</b>
+          <span>밝은 별과 별자리</span>
+        </span>
+        <span className="gd-label">
+          <b>지평선 아래 18°</b>
+          <span>은하수까지</span>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 챙길 것
+
+function ThermosArt() {
+  return (
+    <svg {...ART}>
+      <rect x={20} y={12} width={16} height={31} rx={4} />
+      <path d="M22 12V8h12v4" />
+      <path d="M20 22h16" />
+      <g className="lit">
+        <path d="M42 18c2 2 2 4 0 6s-2 4 0 6" />
+      </g>
+    </svg>
+  )
+}
+
+function SheetArt() {
+  return (
+    <svg {...ART}>
+      <path d="M8 36l10-12h30l-10 12Z" />
+      <path d="M14 30h30" strokeDasharray="3 3" />
+      <g className="lit">
+        <path d="M18 9c-2 3-3 5-3 6.500a3 3 0 0 0 6 0c0-1.500-1-3.500-3-6.500Z" />
+        <path d="M36 12c-1.500 2.200-2.200 3.700-2.200 4.800a2.200 2.200 0 0 0 4.400 0c0-1.100-.7-2.600-2.200-4.800Z" />
+      </g>
+    </svg>
+  )
+}
+
+function ClothArt() {
+  return (
+    <svg {...ART}>
+      <circle cx={22} cy={26} r={12} />
+      <circle cx={22} cy={26} r={6} />
+      <path d="M34 34l12-6 4 10-12 6Z" />
+      <g className="lit">
+        <path d="M42 8l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z" />
+      </g>
+    </svg>
+  )
+}
+
+function JacketArt() {
+  return (
+    <svg {...ART}>
+      <path d="M22 6l6 5 6-5 10 5 4 12-6 2v18H14V25l-6-2 4-12Z" />
+      <path d="M28 11v32" />
+      <path d="M20 30h5M31 30h5" />
+    </svg>
+  )
+}
+
+const PACKING: ReadonlyArray<{ label: string; art: ReactNode }> = [
+  { label: "겉옷 한 겹 더", art: <JacketArt /> },
+  { label: "돗자리나 캠핑 의자", art: <MatArt /> },
+  { label: "빨간 셀로판 붙인 손전등", art: <TorchArt /> },
+  { label: "따뜻한 마실 것", art: <ThermosArt /> },
+  { label: "깔개 밑에 깔 비닐", art: <SheetArt /> },
+  { label: "렌즈 닦을 천", art: <ClothArt /> },
+]
+
+function Packing() {
+  return (
+    <ul className="gd-pack">
+      {PACKING.map((item) => (
+        <li key={item.label}>
+          <span className="gd-art">{item.art}</span>
+          <span>{item.label}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Dew() {
+  const drops = scatter(71, 26, 150, 60)
+  return (
+    <div className="gd-dew">
+      <svg className="gd-wide" viewBox="0 0 340 130" aria-hidden="true">
+        <rect width={340} height={130} rx={12} fill="var(--night-1)" />
+        {/* 돗자리 */}
+        <path d="M20 108l36-48h120l-36 48Z" fill="var(--night-3)" />
+        <path d="M60 108l36-48M100 108l36-48" stroke="var(--night-2)" strokeWidth={4} />
+        <g fill="var(--sky-clear)">
+          {drops.map((drop, index) => (
+            <circle key={index} cx={38 + drop.x * 0.9 + (60 - drop.y) * 0.55} cy={64 + drop.y * 0.72} r={1 + drop.b * 2.2} opacity={0.75} />
+          ))}
+        </g>
+        {/* 렌즈 */}
+        <circle cx={262} cy={66} r={42} fill="var(--night-3)" />
+        <circle cx={262} cy={66} r={28} fill="var(--night-0)" />
+        <circle cx={262} cy={66} r={42} fill="none" stroke="var(--ink-3)" strokeWidth={2} />
+        <g fill="var(--sky-clear)">
+          {drops.slice(0, 16).map((drop, index) => (
+            <circle key={index} cx={240 + (drop.x % 46)} cy={46 + (drop.y % 40)} r={1 + drop.b * 1.8} opacity={0.8} />
+          ))}
+        </g>
+      </svg>
+      <span className="gd-chip">이슬 주의</span>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 눈과 불빛
+
+function DarkAdapt() {
+  return (
+    <Scenes
+      id="dark-adapt"
+      items={[
+        { label: "도착했을 때", sub: "밝은 별 몇 개", seed: 83, count: 170, limit: 0.08 },
+        { label: "5~8분 뒤", sub: "별이 늘어요", seed: 83, count: 170, limit: 0.4 },
+        { label: "40분 뒤", sub: "희미한 별과 은하수", seed: 83, count: 170, limit: 1, milkyWay: 0.8 },
+      ]}
+    />
+  )
+}
+
+/** 손전등을 든 사람의 옆모습. 손은 (x+12, y-28) 언저리에 있다 */
+function Person({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} fill="var(--shade)" stroke="var(--ink-3)" strokeWidth={1}>
+      <circle cx={0} cy={-52} r={6} />
+      <path d="M-6 -44h12l2 22h-4l-1 22h-3l-1-18-1 18h-3l-1-22h-4Z" />
+      <path d="M5 -40l9 10" strokeWidth={3} stroke="var(--shade)" />
+    </g>
+  )
+}
+
+function RedLight() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="흰 불빛" sub="눈이 부시고 별이 묻혀요">
+        <SkyScene uid="red-light-0" className="gd-sky" seed={91} count={150} limit={0.1} wash={0.35} ground="none">
+          <rect y={104} width={160} height={16} fill="var(--shade)" />
+          <path d="M62 78L160 50V112L62 82Z" fill="var(--ink)" opacity={0.28} />
+          <path d="M62 78L160 64V100L62 82Z" fill="var(--ink)" opacity={0.3} />
+          <Person x={52} y={106} />
+        </SkyScene>
+      </Panel>
+      <Panel label="빨간 불빛을 발밑으로" sub="별이 그대로 보여요">
+        <SkyScene uid="red-light-1" className="gd-sky" seed={91} count={150} ground="none" milkyWay={0.6}>
+          <rect y={104} width={160} height={16} fill="var(--shade)" />
+          <path d="M63 79L58 106H84Z" fill="var(--lamp-red)" opacity={0.45} />
+          <ellipse cx={71} cy={106} rx={14} ry={2.5} fill="var(--lamp-red)" opacity={0.5} />
+          <Person x={52} y={106} />
+        </SkyScene>
+      </Panel>
+    </div>
+  )
+}
+
+/** 앱 화면을 단순하게 옮긴 것. 위의 하늘 사진, 등급 한 줄, 글 몇 줄 */
+function AppScreen({ red }: { red: boolean }) {
+  const ink = red ? "var(--lamp-red)" : "var(--ink)"
+  const ink2 = red ? "var(--lamp-red)" : "var(--ink-3)"
+  const accent = red ? "var(--lamp-red)" : "var(--star)"
+  const sky = red ? "var(--lamp-red)" : "var(--sky-clear)"
+  return (
+    <g opacity={red ? 0.7 : 1}>
+      <rect x={5} y={6} width={50} height={108} fill={red ? "var(--shade)" : "var(--night-1)"} />
+      <rect x={8} y={14} width={44} height={30} rx={3} fill={sky} opacity={red ? 0.35 : 0.45} />
+      <circle cx={42} cy={22} r={2.5} fill={accent} />
+      <rect x={8} y={50} width={24} height={4} rx={2} fill={accent} />
+      <rect x={8} y={60} width={40} height={3} rx={1.5} fill={ink} />
+      <rect x={8} y={67} width={34} height={3} rx={1.5} fill={ink2} />
+      <rect x={8} y={74} width={38} height={3} rx={1.5} fill={ink2} />
+      <rect x={8} y={88} width={44} height={14} rx={4} fill={accent} opacity={red ? 0.6 : 0.9} />
+    </g>
+  )
+}
+
+function RedScreen() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="보통 화면">
+        <svg className="gd-phone" viewBox="0 0 60 120" aria-hidden="true">
+          <PhoneFrame uid="red-screen-0">
+            <AppScreen red={false} />
+          </PhoneFrame>
+        </svg>
+      </Panel>
+      <Panel label="적색 화면">
+        <svg className="gd-phone" viewBox="0 0 60 120" aria-hidden="true">
+          <PhoneFrame uid="red-screen-1">
+            <AppScreen red />
+          </PhoneFrame>
+        </svg>
+      </Panel>
+    </div>
+  )
+}
+
+function Parking() {
+  return (
+    <>
+      <SkyScene uid="parking" className="gd-wide" w={480} h={220} seed={97} count={300} milkyWay={0.7} ground="none">
+      <path d="M0 176 Q120 160 240 170 T480 166 V220 H0Z" fill="var(--night-1)" />
+      <rect y={188} width={480} height={32} fill="var(--shade)" />
+      {/* 차. 전조등은 끄고 앞뒤의 작은 등(미등)만 켰다 */}
+      <g transform="translate(40 150)">
+        <path d="M0 40V28l14-4 12-16h46l20 16 16 4v12Z" fill="var(--night-3)" stroke="var(--ink-3)" />
+        <path d="M30 22l9-11h18v11ZM62 22V11h8l13 11Z" fill="var(--night-1)" />
+        <circle cx={26} cy={40} r={9} fill="var(--shade)" stroke="var(--ink-3)" />
+        <circle cx={90} cy={40} r={9} fill="var(--shade)" stroke="var(--ink-3)" />
+        <circle cx={105} cy={30} r={2.6} fill="var(--warn)" />
+        <circle cx={105} cy={30} r={7} fill="var(--warn)" opacity={0.18} />
+        <circle cx={2.5} cy={30} r={2.6} fill="var(--lamp-red)" />
+        <circle cx={2.5} cy={30} r={7} fill="var(--lamp-red)" opacity={0.2} />
+      </g>
+      {/* 빨간 손전등으로 발밑만 비추며 걷는 사람 */}
+      <path d="M246 172L240 190H266Z" fill="var(--lamp-red)" opacity={0.45} />
+      <Person x={234} y={190} />
+      {/* 돗자리에 누워 하늘을 보는 사람과 삼각대 */}
+      <path d="M330 190l10-8h96l-10 8Z" fill="var(--night-3)" />
+      <g fill="var(--shade)" stroke="var(--ink-3)">
+        <circle cx={352} cy={180} r={5} />
+        <path d="M357 177h48l3 6h-51Z" />
+      </g>
+      <g stroke="var(--ink-3)" strokeWidth={1.5}>
+        <path d="M446 150v12M446 162l-8 26M446 162l8 26M446 162v26" />
+        <rect x={439} y={142} width={14} height={9} rx={2} fill="var(--night-3)" />
+      </g>
+    </SkyScene>
+      <div className="gd-panels" data-columns={3}>
+        <span className="gd-label">
+          <b>미등만 켠 차</b>
+          <span>전조등은 꺼요</span>
+        </span>
+        <span className="gd-label">
+          <b>빨간 불빛은 발밑으로</b>
+          <span>사람 쪽으로 들지 않아요</span>
+        </span>
+        <span className="gd-label">
+          <b>누워서 보는 사람</b>
+          <span>삼각대와 카메라</span>
+        </span>
+      </div>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 등급과 예보
+
+function MiniBand({ hours, best, uid }: { hours: readonly number[]; best?: readonly [number, number]; uid: string }) {
+  const cell = 26
+  const w = hours.length * cell
+  return (
+    <svg className="gd-band" viewBox={`0 0 ${w} 40`} aria-hidden="true">
+      <defs>
+        <linearGradient id={uid} x1="0" x2="1">
+          <stop offset="0" stopColor="var(--dusk)" />
+          <stop offset="0.12" stopColor="var(--night-2)" />
+          <stop offset="0.88" stopColor="var(--night-2)" />
+          <stop offset="1" stopColor="var(--dusk)" />
+        </linearGradient>
+      </defs>
+      <rect width={w} height={40} rx={10} fill={`url(#${uid})`} />
+      {hours.map((value, index) => {
+        const cx = index * cell + cell / 2
+        if (value <= CLEAR_MAX) {
+          return (
+            <g key={index} fill="var(--star)">
+              <circle cx={cx - 4} cy={15} r={1.7} />
+              <circle cx={cx + 5} cy={19} r={1.2} />
+              <circle cx={cx - 1} cy={27} r={1.4} />
+            </g>
+          )
+        }
+        return (
+          <g key={index} transform={`translate(${cx} 22) scale(${(0.4 + value / 220).toFixed(2)})`} fill="var(--cloud)" opacity={(0.1 + value / 125).toFixed(2)}>
+            <circle cx={-6} cy={2} r={5} />
+            <circle cx={1} cy={-3} r={7} />
+            <circle cx={8} cy={2} r={5} />
+            <rect x={-11} y={2} width={24} height={6} rx={3} />
+          </g>
+        )
+      })}
+      {best ? (
+        <rect x={best[0] * cell + 1.5} y={1.5} width={(best[1] - best[0] + 1) * cell - 3} height={37} rx={9} fill="none" stroke="var(--star)" strokeWidth={2} />
+      ) : null}
+    </svg>
+  )
+}
+
+function GradeNights() {
+  return (
+    <ul className="gd-grades">
+      {GRADE_NIGHTS.map((night) => (
+        <li key={night.level}>
+          <Rating level={night.level} />
+          <MiniBand hours={night.hours} best={night.best} uid={`grade-${night.level}`} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const WEEK = ["오늘", "내일", "모레", "사흘 뒤", "나흘 뒤", "닷새 뒤", "엿새 뒤"] as const
+
+function ForecastWeek() {
+  return (
+    <div className="gd-week">
+      <ol className="gd-week-days">
+        {WEEK.map((day, index) => (
+          <li key={day} data-far={index >= 4 ? "" : undefined} data-note={index === 2 || index === 3 ? "" : undefined}>
+            <span>{day}</span>
+            <span className="gd-week-mark" style={{ opacity: index >= 4 ? 0.85 - index * 0.12 : 1 }}>
+              <StarIcon filled />
+              <StarIcon filled />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="gd-week-notes" aria-hidden="true">
+        <span />
+        <span className="gd-week-note">예보는 바뀔 수 있어요</span>
+        <span className="gd-week-note">별을 흐리게</span>
+      </div>
+    </div>
+  )
+}
+
+function MilkyWayHeight() {
+  const scene = (uid: string, coreY: number) => (
+    <SkyScene uid={uid} className="gd-sky" seed={101} count={150} ground="none">
+      <defs>
+        <filter id={`${uid}-mw`} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation={6} />
+        </filter>
+      </defs>
+      <path d={`M30 ${coreY + 30} L60 ${coreY + 30} L140 -10 L110 -10Z`} fill="var(--ink)" opacity={0.16} filter={`url(#${uid}-mw)`} />
+      <ellipse cx={52} cy={coreY} rx={16} ry={11} fill="var(--star)" opacity={0.4} filter={`url(#${uid}-mw)`} />
+      <ellipse cx={52} cy={coreY} rx={7} ry={5} fill="var(--star)" opacity={0.35} />
+      <line x1={0} x2={160} y1={92} y2={92} stroke="var(--star)" strokeDasharray="4 4" strokeWidth={1.2} />
+      <text x={154} y={87} textAnchor="end" fontSize={12} fill="var(--star)">
+        10°
+      </text>
+      <rect y={104} width={160} height={16} fill="var(--shade)" />
+    </SkyScene>
+  )
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="중심이 아직 낮을 때" sub="지평선 근처라 흐려요">
+        {scene("mw-low", 99)}
+      </Panel>
+      <Panel label="은하수 보여요" sub="중심이 10°보다 높이 떴어요">
+        {scene("mw-high", 64)}
+      </Panel>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 별 사진
+
+function Tripod({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} stroke="var(--ink-3)" strokeWidth={2} strokeLinecap="round" fill="none">
+      <path d="M0 0v10M0 10l-14 34M0 10l14 34M0 10v34" />
+    </g>
+  )
+}
+
+function PhotoGear() {
+  return (
+    <div className="gd-panels" data-columns={4}>
+      <Panel label="삼각대">
+        <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
+          <rect x={36} y={12} width={28} height={46} rx={5} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={2} />
+          <circle cx={50} cy={22} r={4} fill="var(--night-0)" stroke="var(--ink-3)" />
+          <Tripod x={50} y={58} />
+          <path d="M44 58h12" stroke="var(--ink-2)" strokeWidth={3} />
+        </svg>
+      </Panel>
+      <Panel label="없으면 바닥에">
+        <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M10 88h80" stroke="var(--ink-3)" strokeWidth={2} />
+          <path d="M28 88c0-10 8-16 18-16s14 8 14 16Z" fill="var(--night-3)" />
+          <rect x={52} y={36} width={22} height={40} rx={4} transform="rotate(-18 63 56)" fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={2} />
+        </svg>
+      </Panel>
+      <Panel label="타이머">
+        <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx={50} cy={56} r={28} fill="none" stroke="var(--ink-2)" strokeWidth={2.5} />
+          <path d="M50 56V38" stroke="var(--star)" strokeWidth={3} strokeLinecap="round" />
+          <path d="M50 56l12 8" stroke="var(--ink-2)" strokeWidth={2.5} strokeLinecap="round" />
+          <path d="M44 20h12M50 20v8" stroke="var(--ink-2)" strokeWidth={2.5} strokeLinecap="round" />
+          <path d="M50 28a28 28 0 0 1 24 14" stroke="var(--star)" strokeWidth={4} fill="none" strokeLinecap="round" />
+        </svg>
+      </Panel>
+      <Panel label="케이스는 빼요">
+        <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
+          <rect x={18} y={16} width={34} height={66} rx={7} fill="none" stroke="var(--ink-3)" strokeWidth={2} strokeDasharray="4 3" />
+          <rect x={46} y={20} width={30} height={60} rx={5} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={2} />
+          <circle cx={56} cy={30} r={4} fill="var(--night-0)" stroke="var(--star)" strokeWidth={1.5} />
+          <path d="M36 50h-10m0 0l5-4m-5 4l5 4" stroke="var(--star)" strokeWidth={2} strokeLinecap="round" fill="none" />
+        </svg>
+      </Panel>
+    </div>
+  )
+}
+
+/** 카메라 앱 화면의 바탕. 어두운 밤 풍경과 아래쪽 셔터 단추 */
+function Viewfinder({ uid }: { uid: string }) {
+  const stars = scatter(uid.length * 13, 26, 50, 60)
+  return (
+    <g>
+      <rect x={5} y={20} width={50} height={64} fill="var(--night-1)" />
+      <g transform="translate(5 20)">
+        <Stars stars={stars} limit={0.6} scale={0.6} />
+      </g>
+      <path d="M5 76q12-6 24-2t26-2v12H5Z" fill="var(--shade)" />
+      <circle cx={30} cy={100} r={7} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} />
+      <circle cx={30} cy={100} r={5} fill="var(--ink-2)" />
+    </g>
+  )
+}
+
+function Screens({ id, items }: { id: string; items: ReadonlyArray<{ label: string; screen: ReactNode }> }) {
+  return (
+    <div className="gd-panels gd-screens" data-columns={items.length}>
+      {items.map((item, index) => (
+        <div key={item.label} className="gd-panel">
+          <svg className="gd-phone" viewBox="0 0 60 120" aria-hidden="true">
+            <PhoneFrame uid={`${id}-${index}`}>{item.screen}</PhoneFrame>
+          </svg>
+          <span className="gd-label">
+            <span className="gd-step">{["첫째", "둘째", "셋째"][index]}</span>
+            <b>{item.label}</b>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function OnTripod({ uid }: { uid: string }) {
+  return (
+    <g>
+      <Viewfinder uid={uid} />
+      <circle cx={30} cy={100} r={9} fill="none" stroke="var(--star)" strokeWidth={2} strokeDasharray="40 20" />
+    </g>
+  )
+}
+
+function GalaxySteps() {
+  return (
+    <Screens
+      id="galaxy-steps"
+      items={[
+        {
+          label: "더보기에서 Expert RAW",
+          screen: (
+            <g>
+              <rect x={5} y={6} width={50} height={108} fill="var(--night-1)" />
+              {[0, 1, 2].map((row) =>
+                [0, 1, 2].map((col) => (
+                  <rect key={`${row}-${col}`} x={10 + col * 15} y={26 + row * 17} width={11} height={11} rx={3} fill="var(--night-3)" />
+                )),
+              )}
+              <rect x={10} y={77} width={11} height={11} rx={3} fill="var(--star)" />
+              <Ring x={15.5} y={82.5} r={9} />
+              <rect x={5} y={98} width={50} height={16} fill="var(--night-0)" />
+              <rect x={40} y={104} width={12} height={4} rx={2} fill="var(--star)" />
+            </g>
+          ),
+        },
+        {
+          label: "위쪽의 천체 사진 켜기",
+          screen: (
+            <g>
+              <Viewfinder uid="galaxy-2" />
+              <rect x={5} y={6} width={50} height={14} fill="var(--night-0)" />
+              {[12, 22, 32, 42].map((x) => (
+                <circle key={x} cx={x} cy={13} r={2.6} fill={x === 42 ? "var(--star)" : "var(--ink-3)"} />
+              ))}
+              <Ring x={42} y={13} r={6.5} />
+            </g>
+          ),
+        },
+        { label: "삼각대에 세우고 찍기", screen: <OnTripod uid="galaxy-3" /> },
+      ]}
+    />
+  )
+}
+
+function IphoneSteps() {
+  return (
+    <Screens
+      id="iphone-steps"
+      items={[
+        {
+          label: "어두우면 야간 모드가 켜져요",
+          screen: (
+            <g>
+              <Viewfinder uid="iphone-1" />
+              <rect x={5} y={6} width={50} height={14} fill="var(--night-0)" />
+              <circle cx={13} cy={13} r={4.5} fill="var(--star)" />
+              <circle cx={15} cy={11.5} r={3.6} fill="var(--night-0)" />
+              <Ring x={13} y={13} r={7} />
+            </g>
+          ),
+        },
+        {
+          label: "노출을 가장 길게",
+          screen: (
+            <g>
+              <Viewfinder uid="iphone-2" />
+              <rect x={5} y={6} width={50} height={14} fill="var(--night-0)" />
+              <path d="M12 78h32" stroke="var(--ink-3)" strokeWidth={1.5} />
+              {[12, 20, 28, 36, 44].map((x) => (
+                <path key={x} d={`M${x} 75v6`} stroke="var(--ink-3)" />
+              ))}
+              <path d="M44 73v10" stroke="var(--star)" strokeWidth={2.5} strokeLinecap="round" />
+              <Ring x={44} y={78} r={8} />
+            </g>
+          ),
+        },
+        { label: "삼각대에 세우고 찍기", screen: <OnTripod uid="iphone-3" /> },
+      ]}
+    />
+  )
+}
+
+function SettingEffects() {
+  const pairs: ReadonlyArray<{ term: string; a: SceneItem; b: SceneItem }> = [
+    {
+      term: "ISO",
+      a: { label: "낮게, 어둡지만 깨끗해요", limit: 0.25 },
+      b: { label: "높게, 밝지만 거칠어요", limit: 0.9, noise: 1, wash: 0.25 },
+    },
+    {
+      term: "셔터",
+      a: { label: "알맞게, 별이 점으로", limit: 0.8 },
+      b: { label: "너무 길게, 별이 선으로", limit: 0.8, trails: 9 },
+    },
+    {
+      term: "초점",
+      a: { label: "안 맞으면 뿌연 원", limit: 0.6, defocus: 1 },
+      b: { label: "무한대면 또렷한 점", limit: 0.8 },
+    },
+    {
+      term: "화이트밸런스",
+      a: { label: "값이 낮으면 푸르게", limit: 0.8 },
+      b: { label: "값이 높으면 누렇게", limit: 0.8 },
+    },
+  ]
+  return (
+    <div className="gd-effects">
+      {pairs.map((pair, row) => (
+        <div key={pair.term} className="gd-effect">
+          <b className="gd-effect-term">{pair.term}</b>
+          <div className="gd-panels" data-columns={2}>
+            {[pair.a, pair.b].map(({ label, ...scene }, index) => (
+              <Panel key={label} label={label}>
+                <SkyScene {...scene} uid={`effects-${row}-${index}`} className="gd-sky" seed={113} count={110} ground="hills">
+                  {pair.term === "화이트밸런스" ? (
+                    <rect width={160} height={120} fill={index === 0 ? "var(--sky-clear)" : "var(--warn)"} opacity={0.22} />
+                  ) : null}
+                </SkyScene>
+              </Panel>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function EditBeforeAfter() {
+  return (
+    <Scenes
+      id="edit"
+      items={[
+        { label: "보정 전", sub: "흐리고 누래요", seed: 127, count: 170, limit: 0.35, milkyWay: 0.25, wash: 0.6, glow: 0.9, noise: 0.8, children: <rect width={160} height={120} fill="var(--warn)" opacity={0.14} /> },
+        { label: "보정 후", sub: "하늘이 깊고 별이 또렷해요", seed: 127, count: 170, limit: 0.85, milkyWay: 0.85, noise: 0.15 },
+      ]}
+    />
+  )
+}
+
+function PhotoMistakes() {
+  return (
+    <Scenes
+      id="mistakes"
+      items={[
+        { label: "초점이 안 맞았을 때", sub: "별이 뿌연 원이에요", seed: 131, count: 120, limit: 0.6, defocus: 1.2 },
+        { label: "렌즈에 김이 서렸을 때", sub: "빛이 번져요", seed: 131, count: 120, limit: 0.35, defocus: 0.6, wash: 0.55 },
+        { label: "달이 밝을 때", sub: "희미한 별이 묻혀요", seed: 131, count: 120, limit: 0.12, wash: 0.5, moon: { x: 120, y: 28, r: 8, glow: 1 } },
+      ]}
+    />
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 확인할 네 가지
+
+function CheckIcon({ id }: { id: (typeof GUIDE_CHECKS)[number]["id"] }) {
+  switch (id) {
+    case "cloud":
+      return (
+        <svg {...ART}>
+          <path d="M16 36h22a8 8 0 0 0 1-15.900A11 11 0 0 0 18 19.500a7.500 7.500 0 0 0-2 16.500Z" />
+          <g className="lit">
+            <path d="M44 6l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z" />
+          </g>
+        </svg>
+      )
+    case "moon":
+      return (
+        <svg {...ART}>
+          <path d="M33 8a16 16 0 1 0 12 26A13 13 0 0 1 33 8Z" />
+          <g className="lit">
+            <path d="M46 10v.1M50 20v.1" />
+          </g>
+        </svg>
+      )
+    case "place":
+      return (
+        <svg {...ART}>
+          <path d="M4 42l14-20 8 10 10-16 16 26Z" />
+          <g className="lit">
+            <path d="M12 8l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z" />
+            <path d="M40 6v.1M30 10v.1" />
+          </g>
+        </svg>
+      )
+    case "time":
+      return (
+        <svg {...ART}>
+          <path d="M6 32h44" />
+          <path d="M18 32a10 10 0 0 1 20 0" strokeDasharray="3 3" />
+          <path d="M22 40h12" />
+          <g className="lit">
+            <path d="M42 8l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z" />
+          </g>
+        </svg>
+      )
+  }
+}
+
+/** 확인할 네 가지. 누르면 처음 가는 날 안내의 그 절로 간다 */
+export function Checks({ local }: { local: boolean }) {
+  return (
+    <nav className="gd-checks" aria-label="확인할 네 가지">
+      {GUIDE_CHECKS.map((check) => (
+        <a key={check.id} href={`${local ? "" : guidePath("first-night")}#${check.section}`}>
+          <span className="gd-art">
+            <CheckIcon id={check.id} />
+          </span>
+          <b>{check.label}</b>
+          <span>{check.sub}</span>
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+const DRAWINGS: Record<Exclude<GuideFigureId, GuidePhotoId | "checks">, () => ReactNode> = {
+  "cloud-amounts": CloudAmounts,
+  "clear-run": ClearRun,
+  "moon-month": MoonMonth,
+  "half-moon": HalfMoon,
+  "moon-pair": MoonPair,
+  horizons: Horizons,
+  twilight: Twilight,
+  packing: Packing,
+  dew: Dew,
+  "dark-adapt": DarkAdapt,
+  "red-light": RedLight,
+  "red-screen": RedScreen,
+  parking: Parking,
+  "grade-nights": GradeNights,
+  "sky-classes": SkyClasses,
+  "forecast-week": ForecastWeek,
+  "milky-way-height": MilkyWayHeight,
+  "camera-gear": PhotoGear,
+  "galaxy-steps": GalaxySteps,
+  "iphone-steps": IphoneSteps,
+  "setting-effects": SettingEffects,
+  "edit-before-after": EditBeforeAfter,
+  "camera-mistakes": PhotoMistakes,
+}
+
+function Credit({ id }: { id: GuidePhotoId }) {
+  const photo = GUIDE_PHOTOS[id]
+  return photo.url ? (
+    <a className="gd-credit" href={photo.url} target="_blank" rel="noopener noreferrer">
+      사진: {photo.credit}
+    </a>
+  ) : (
+    <span className="gd-credit">그림: {photo.credit}</span>
+  )
+}
+
+/** 사진. 맨 위의 큰 사진만 먼저 받고 나머지는 화면에 다가올 때 받는다. 크기를 적어 두어 받기 전에도 자리가 잡혀 있다 */
+export function Photo({ id, alt, hero = false, sizes }: { id: GuidePhotoId; alt: string; hero?: boolean; sizes: string }) {
+  const photo = GUIDE_PHOTOS[id]
+  const srcSet = photo.small.src === photo.src ? undefined : `${photo.small.src} ${photo.small.width}w, ${photo.src} ${photo.width}w`
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="gd-photo"
+      src={photo.src}
+      srcSet={srcSet}
+      sizes={srcSet ? sizes : undefined}
+      width={photo.width}
+      height={photo.height}
+      alt={alt}
+      loading={hero ? "eager" : "lazy"}
+      fetchPriority={hero ? "high" : undefined}
+      decoding={hero ? undefined : "async"}
+    />
+  )
+}
+
+/** 그림 하나와 그 설명. 그리는 그림은 통째로 한 장의 그림(`role="img"`)으로 읽힌다 */
+export function Figure({ figure, hero = false, local = false }: { figure: GuideFigure; hero?: boolean; local?: boolean }) {
+  const { id } = figure
+  let visual: ReactNode
+  if (isGuidePhoto(id)) {
+    const portrait = GUIDE_PHOTOS[id].height > GUIDE_PHOTOS[id].width
+    visual = <Photo id={id} alt={figure.alt} hero={hero} sizes={hero ? "(min-width: 1080px) 1040px, 100vw" : portrait ? "(min-width: 1080px) 360px, 80vw" : "(min-width: 1080px) 520px, 100vw"} />
+  } else if (id === "checks") {
+    visual = <Checks local={local} />
+  } else {
+    const Drawing = DRAWINGS[id]
+    visual = (
+      <div className="gd-vis" role="img" aria-label={figure.alt}>
+        <Drawing />
+      </div>
+    )
+  }
+  return (
+    <figure className={`gd-fig${hero ? " gd-hero" : ""}`} data-figure={id} data-portrait={isGuidePhoto(id) && GUIDE_PHOTOS[id].height > GUIDE_PHOTOS[id].width ? "" : undefined}>
+      {visual}
+      <figcaption className="gd-cap">
+        {figure.caption}
+        {isGuidePhoto(id) ? <Credit id={id} /> : null}
+      </figcaption>
+    </figure>
+  )
+}
+
