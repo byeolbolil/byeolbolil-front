@@ -723,12 +723,14 @@ function PhotoGear() {
           <path d="M50 28a28 28 0 0 1 24 14" stroke="var(--star)" strokeWidth={4} fill="none" strokeLinecap="round" />
         </svg>
       </Panel>
-      <Panel label="케이스는 빼요">
+      <Panel label="렌즈는 안 가리게">
         <svg className="gd-icon" viewBox="0 0 100 100" aria-hidden="true">
-          <rect x={18} y={16} width={34} height={66} rx={7} fill="none" stroke="var(--ink-3)" strokeWidth={2} strokeDasharray="4 3" />
-          <rect x={46} y={20} width={30} height={60} rx={5} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={2} />
-          <circle cx={56} cy={30} r={4} fill="var(--night-0)" stroke="var(--star)" strokeWidth={1.5} />
-          <path d="M36 50h-10m0 0l5-4m-5 4l5 4" stroke="var(--star)" strokeWidth={2} strokeLinecap="round" fill="none" />
+          {/* 케이스를 끼운 뒷면. 렌즈 둘레가 넉넉히 뚫려 있고 앞이 트여 있다 */}
+          <rect x={22} y={14} width={42} height={74} rx={9} fill="var(--ink-3)" opacity={0.35} />
+          <rect x={22} y={14} width={42} height={74} rx={9} fill="none" stroke="var(--ink-2)" strokeWidth={2} />
+          <rect x={29} y={21} width={22} height={22} rx={7} fill="var(--night-3)" stroke="var(--ink-2)" strokeWidth={1.5} />
+          <circle cx={40} cy={32} r={6} fill="var(--night-0)" stroke="var(--star)" strokeWidth={2} />
+          <path d="M56 28l24-12M57 33h27M56 38l24 12" stroke="var(--star)" strokeWidth={2} strokeLinecap="round" fill="none" />
         </svg>
       </Panel>
     </div>

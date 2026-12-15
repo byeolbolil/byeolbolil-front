@@ -126,7 +126,7 @@ export const PHOTO_PHONES: Readonly<Record<Phone, PhonePhotoGuide>> = {
 export const PHOTO_BRING: readonly string[] = [
   "삼각대. 없으면 바닥에 휴대폰을 세워 둬도 돼요",
   "2~10초 타이머. 누를 때 휴대폰이 흔들려요",
-  "휴대폰 케이스는 빼요. 렌즈 가장자리를 가리기도 해요",
+  "케이스나 스트랩이 렌즈를 가리지 않는지 봐요. 가리면 사진 가장자리가 어두워져요",
 ]
 
 export const PHOTO_AFTER =
@@ -501,7 +501,7 @@ export const GUIDES: readonly Guide[] = [
       {
         id: "bring",
         heading: "챙길 것",
-        figure: { id: "camera-gear", alt: "휴대폰을 세우는 방법 네 가지 그림. 삼각대에 세운 휴대폰, 바닥에 돌을 받쳐 세운 휴대폰, 타이머 화면, 케이스를 뺀 휴대폰", caption: "찍는 동안 휴대폰이 조금도 흔들리지 않게 세우는 게 가장 중요해요." },
+        figure: { id: "camera-gear", alt: "찍기 전에 챙길 것 네 가지 그림. 삼각대에 세운 휴대폰, 바닥에 돌을 받쳐 세운 휴대폰, 타이머 화면, 케이스를 끼웠지만 렌즈 앞은 트인 휴대폰", caption: "찍는 동안 휴대폰이 조금도 흔들리지 않게 세우는 게 가장 중요해요." },
         blocks: [{ kind: "list", items: PHOTO_BRING }],
       },
       {
