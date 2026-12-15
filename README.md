@@ -22,8 +22,9 @@
 | 명소 모음 | `/spots`. 열린 관측지를 시도별로 묶어 이름, 차를 대는 곳, 하늘 밝기 등급을 적고 명소 주소로 잇는다. 서버가 다 그리는 페이지이고, 설정 아래의 "지역별 명소"로 연다 |
 | 천문 현상 | `/events`는 다가오는 유성우와 월식의 모음, `/events/{현상 ID}`(예: `/events/2027-quadrantids`)는 현상 하나의 페이지다. 보는 밤, 가장 많이 떨어지는 때, 유성이 나오는 쪽이 떠 있는 때, 달, 달 없이 보는 때, ZHR, 출처를 적는다. 시각은 남한 가운데쯤에서 본 값이다. 그 밤이 예보 안이면 맑을 곳을 순서대로 그 밤의 명소 주소로 잇고 "그 밤 후보 모두 보기"로 앱의 그 밤을 연다. 예보 밖이면 하늘이 어두운 열린 관측지 다섯 곳과 예보가 나오는 날(그 밤의 6일 전)을 적는다. 지난 현상은 다음 같은 현상과 모음으로 잇고 색인하지 않으며, 없는 현상은 404다. 설정 아래의 "천문 현상", 장소 카드의 현상 칸, 달빛 달력의 현상 이름으로 연다 |
 | 이번 주말 | `/weekend`. 다가오는 금요일과 토요일 밤마다 별 보기 좋은 곳 세 곳을 그 밤의 명소 주소로 잇는다. 일요일부터 목요일은 다가오는 금요일과 토요일, 금요일은 오늘과 내일 밤, 토요일은 오늘 밤과 다음 금요일이다(새벽 4시 전은 전날 밤). 가볼 만한 곳이 없는 밤은 첫 화면과 같은 말로 사정과 다음 좋은 밤을 적는다. 설정 아래의 "이번 주말"로 연다 |
+| 별 보기 안내 | `/guide`는 안내 모음이고, `/guide/first-night`(처음 별 보러 간다면), `/guide/when-to-go`(별 보기 좋은 날 고르는 법), `/guide/phone-photo`(스마트폰으로 별 사진 찍는 법)는 안내 하나씩이다. 글은 `lib/guides/content.ts`에 있고 앱의 "처음 별 보러 간다면" 시트와 "별 사진 찍기" 시트가 같은 글을 쓴다. 절마다 끝에 그 물음에 답하는 앱 화면이나 둘러보기 페이지로 가는 줄을 둔다. 백엔드에 묻지 않아서 빌드할 때 다 그려 두고, 없는 안내는 404다. 설정 아래의 "별 보기 안내"와 처음 별 보러 간다면 시트의 맨 끝 링크로 연다 |
 
-명소 모음, 천문 현상, 이번 주말은 서버가 다 그리고 같은 틀(`components/seo/`)을 쓴다. 아래의 링크 줄로 서로와 첫 화면을 잇는다.
+명소 모음, 천문 현상, 이번 주말, 별 보기 안내는 서버가 다 그리고 같은 틀(`components/seo/`)을 쓴다. 아래의 링크 줄로 서로와 첫 화면을 잇는다.
 순서는 출발 위치를 모르는 사람의 첫 화면과 같다. 기본 기준(맑은 시간 3시간, 새벽 2시 전)으로 출발지 없이 매긴다.
 
 장소와 밤은 주소로도 연다. `/s/{명소 ID}/{yyyy-MM-dd}`는 그 명소의 그 밤, `/at/{위도},{경도}/{yyyy-MM-dd}`는 그 자리의
@@ -130,12 +131,13 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 `NEXT_PUBLIC_API_URL`의 백엔드에 묻는다). 천문 현상 모음에서 첫 현상의 페이지로 가서 그 밤의 후보나 하늘이 어두운 곳으로 앱에
 들어가는 흐름과, 이번 주말에서 장소를 눌러 그 장소의 그 밤을 여는 흐름도 본다. 이 두 페이지도 서버 쪽은 실제 백엔드와 실제 시계로
 그리므로, 고른 명소의 이번 주는 녹화본의 명소 13을 그 명소의 번호, 이름, 좌표로 바꿔 답하고 장소 화면이 그 명소로 뜨는지만 본다.
+별 보기 안내에서 처음 가는 날 안내를 거쳐 첫 절의 "오늘 밤 추천"으로 첫 화면에 들어가는 흐름도 본다(안내는 백엔드에 묻지 않는다).
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다.
 별 보기 어려운 밤에 들어와 다음 좋은 밤 줄로 그 밤의 목록을 열고, 알림 받기에서 로그인해 그 밤의 가장 좋은 곳이 북마크되고 알림이
 켜지는지, 아이폰 사파리 탭에서는 홈 화면에 추가하는 법을 먼저 알리는지도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex, eventPages, weekendPage)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex, eventPages, weekendPage, guidePages)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -146,7 +148,7 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 `pnpm crawl --base http://localhost:3000`은 네이버 로봇(Yeti)의 이름으로 `/robots.txt`, `/sitemap.xml`, `/spots`와
 사이트맵의 앞 10개 주소를 받아 200인지 보고, 명소 페이지 두 곳의 `<script>` 밖 글에 명소 이름과 그 밤의 등급이 있는지,
 대표 주소가 있는지 본다. `/events`, 그 첫 현상 페이지, `/weekend`도 받아 200인지, 대표 주소가 있는지, 현상 페이지 본문에 현상
-이름이 있는지 본다. 운영 주소에도 쓸 수 있고(`--base https://www.byeolbolil.com`), `--spot 1,19`로 볼 명소를 고른다.
+이름이 있는지 본다. `/guide`와 안내마다의 페이지는 200인지, `<script>` 밖의 h1과 대표 주소가 맞는지, 사이트맵에 있는지 본다. 운영 주소에도 쓸 수 있고(`--base https://www.byeolbolil.com`), `--spot 1,19`로 볼 명소를 고른다.
 
 화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm lint:css`, `pnpm lint:copy`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
 글자 크기, 간격, 모서리, 그림자, 색은 [`docs/DESIGN.md`](docs/DESIGN.md)의 토큰으로만 쓴다.
