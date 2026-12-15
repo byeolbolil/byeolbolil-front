@@ -1234,7 +1234,7 @@ const scenarios = {
       check((await page.locator(`.bb.guide-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
     }
     // 안내마다 사진이 다 뜨고, 그림이 화면 옆으로 넘치지 않는다. 사진은 화면에 다가올 때 받으므로 끝까지 내려 본다
-    for (const slug of ["first-night", "when-to-go", "phone-photo"]) {
+    for (const slug of ["first-night", "when-to-go", "phone-photo", "galaxy"]) {
       await page.goto(`${BASE}/guide/${slug}`)
       await page.waitForSelector(".bb.guide-page h1")
       const height = await page.evaluate(() => document.documentElement.scrollHeight)
@@ -1250,6 +1250,24 @@ const scenarios = {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       check(wide <= 0, `${slug}: 옆으로 넘치지 않는다 (${wide}px)`)
     }
+    // 별 궤적 영상은 누르기 전에는 받지 않고, 누르면 돈다
+    const clip = page.locator(".bb.guide-page video.gd-clip")
+    check((await clip.count()) === 1, "갤럭시 안내에 별 궤적 영상이 있다")
+    check((await clip.evaluate((video) => video.readyState)) === 0, "누르기 전에는 영상을 받지 않는다")
+    const played = await clip.evaluate(async (video) => {
+      await video.play()
+      await new Promise((done) => setTimeout(done, 800))
+      return video.currentTime
+    })
+    check(played > 0, `별 궤적 영상이 돈다 (${played}초)`)
+    // 별 사진 안내의 갤럭시 절에서 갤럭시 안내로 가고, 거기서 프로 모드 값으로 돌아온다
+    await page.goto(`${BASE}/guide/phone-photo`)
+    await page.locator('.bb.guide-page #galaxy a.row[href="/guide/galaxy"]').click()
+    await page.waitForURL(`${BASE}/guide/galaxy`, { timeout: 60_000 })
+    check((await page.locator(".bb.guide-page h1").innerText()).trim() === "갤럭시로 별 사진 찍는 법", "별 사진 안내에서 갤럭시 안내로 간다")
+    await page.locator('.bb.guide-page #models a.row[href="/guide/phone-photo#galaxy"]').click()
+    await page.waitForURL(`${BASE}/guide/phone-photo#galaxy`, { timeout: 60_000 })
+    check(await page.locator("#galaxy .guide-table").isVisible(), "프로 모드 줄은 ISO와 셔터 표가 있는 절로 간다")
     await page.goto(`${BASE}/guide`)
     await page.waitForSelector(".bb.guide-page h1")
     await page.locator('.bb.guide-page .gd-cards a[href="/guide/first-night"]').click()
@@ -1269,7 +1287,7 @@ const scenarios = {
     await placeNightsSettled(page)
     check((await heroName(page)) === "평창 육백마지기", `첫 화면의 가장 좋은 곳이 뜬다: ${await heroName(page)}`)
     check((await page.locator(".bb .side .row.ranked").count()) > 0, "첫 화면에 그 밤 후보 목록이 있다")
-    // 첫 화면에도 안내 세 칸이 있다. 넓은 화면은 장소 카드 아래, 좁은 화면은 후보 목록 아래 한 곳에만 둔다
+    // 첫 화면에도 안내 칸들이 있다. 넓은 화면은 장소 카드 아래, 좁은 화면은 후보 목록 아래 한 곳에만 둔다
     const homeGuides = page.locator(".bb .guide-links")
     check((await homeGuides.count()) === 1, `첫 화면에 별 보기 안내가 한 번 있다: ${await homeGuides.count()}`)
     check((await page.locator(kind === "mobile" ? ".bb .side .guide-links" : ".bb main .guide-links").count()) === 1, "안내가 화면 폭에 맞는 자리에 있다")
