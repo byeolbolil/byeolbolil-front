@@ -6,8 +6,8 @@ import { Sheet } from "./sheet"
 
 /**
  * 휴대폰으로 별 사진 찍기. 기종을 골라 그 기종의 순서와 설정만 보여 준다.
- * 글은 `lib/guides/content.ts`에 있고 `/guide/phone-photo` 페이지도 같은 글을 쓴다. 갤럭시에는
- * 시트에 없는 기능(천체 인물 사진, 별 궤적)이 있어서 갤럭시를 고르면 `/guide/galaxy`로 가는 줄을 둔다
+ * 글은 `lib/guides/content.ts`에 있고 `/guide/phone-photo` 페이지도 같은 글을 쓴다. 시트에 없는
+ * 것(사람과 함께 찍기, 별이 움직이는 영상)은 고른 휴대폰의 안내(`/guide/galaxy`, `/guide/iphone`)로 잇는다
  */
 export function GuideSheet({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState<Phone>("galaxy")
@@ -46,11 +46,9 @@ export function GuideSheet({ onClose }: { onClose: () => void }) {
             ))}
           </dl>
           <p className="guide-note">{guide.note}</p>
-          {phone === "galaxy" ? (
-            <a className="fg-more" href={guidePath("galaxy")}>
-              사람과 함께 찍기, 별 궤적 영상
-            </a>
-          ) : null}
+          <a className="fg-more" href={guidePath(phone)}>
+            {phone === "galaxy" ? "사람과 함께 찍기, 별 궤적 영상" : "노출 시간, 사람과 함께 찍기"}
+          </a>
         </section>
         <section>
           <h3>찍고 나서</h3>

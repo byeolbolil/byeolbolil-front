@@ -1234,7 +1234,7 @@ const scenarios = {
       check((await page.locator(`.bb.guide-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
     }
     // 안내마다 사진이 다 뜨고, 그림이 화면 옆으로 넘치지 않는다. 사진은 화면에 다가올 때 받으므로 끝까지 내려 본다
-    for (const slug of ["first-night", "when-to-go", "phone-photo", "galaxy"]) {
+    for (const slug of ["first-night", "when-to-go", "phone-photo", "iphone", "galaxy"]) {
       await page.goto(`${BASE}/guide/${slug}`)
       await page.waitForSelector(".bb.guide-page h1")
       const height = await page.evaluate(() => document.documentElement.scrollHeight)
@@ -1268,6 +1268,15 @@ const scenarios = {
     await page.locator('.bb.guide-page #models a.row[href="/guide/phone-photo#galaxy"]').click()
     await page.waitForURL(`${BASE}/guide/phone-photo#galaxy`, { timeout: 60_000 })
     check(await page.locator("#galaxy .guide-table").isVisible(), "프로 모드 줄은 ISO와 셔터 표가 있는 절로 간다")
+    // 아이폰 절에서 아이폰 안내로 간다. 기종을 적은 절에는 만든 회사의 글이 새 창 링크로 있다
+    await page.locator('.bb.guide-page #iphone a.row[href="/guide/iphone"]').click()
+    await page.waitForURL(`${BASE}/guide/iphone`, { timeout: 60_000 })
+    check((await page.locator(".bb.guide-page h1").innerText()).trim() === "아이폰으로 별 사진 찍는 법", "별 사진 안내에서 아이폰 안내로 간다")
+    for (const [slug, host] of [["iphone", "apple.com"], ["galaxy", "samsung.com"]]) {
+      await page.goto(`${BASE}/guide/${slug}`)
+      const links = await page.locator(".bb.guide-page #models .gd-sources a").evaluateAll((items) => items.map((item) => ({ host: new URL(item.href).host, target: item.target })))
+      check(links.length > 0 && links.every((link) => link.host.endsWith(host) && link.target === "_blank"), `${slug}: 기종 절에 ${host} 출처가 있다 (${links.length}개)`)
+    }
     await page.goto(`${BASE}/guide`)
     await page.waitForSelector(".bb.guide-page h1")
     await page.locator('.bb.guide-page .gd-cards a[href="/guide/first-night"]').click()

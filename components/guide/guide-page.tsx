@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react"
 import { SeoPage, SeoRow } from "@/components/seo/seo-page"
-import { GUIDE_INDEX, GUIDES, PHOTO_SETTING_GLOSS, guidePath, otherGuides, type Guide, type GuideBlock } from "@/lib/guides/content"
+import { GUIDE_INDEX, GUIDES, PHOTO_SETTING_GLOSS, SOURCES_CHECKED, guidePath, otherGuides, type Guide, type GuideBlock, type GuideSource } from "@/lib/guides/content"
 import { GUIDE_PHOTOS, isGuidePhoto } from "@/lib/guides/photos"
 import { jsonLdText } from "@/lib/tonight/spot-page"
 import { guideJsonLd } from "@/lib/guides/meta"
@@ -70,6 +70,26 @@ function Block({ block, local }: { block: GuideBlock; local: boolean }) {
   }
 }
 
+/** 절의 출처. 만든 회사의 글과 그 밖의 글을 나눠 적어서 어디까지가 공식 안내인지 보이게 한다 */
+function Sources({ sources }: { sources: readonly GuideSource[] }) {
+  return (
+    <div className="gd-sources">
+      <b>출처</b>
+      <ul>
+        {sources.map((source) => (
+          <li key={source.href}>
+            <a href={source.href} target="_blank" rel="noopener noreferrer">
+              {source.label}
+            </a>
+            {source.official ? null : <span> 공식 글 아님</span>}
+          </li>
+        ))}
+      </ul>
+      <span>{SOURCES_CHECKED}에 확인했어요. 그 뒤에 바뀌었을 수 있어요.</span>
+    </div>
+  )
+}
+
 /** 안내 칸. 그 안내의 머리 사진과 제목, 한 줄 요약 */
 function GuideCards({ guides }: { guides: readonly Guide[] }) {
   return (
@@ -122,6 +142,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
                   ))}
                 </ul>
               ) : null}
+              {section.sources && section.sources.length > 0 ? <Sources sources={section.sources} /> : null}
             </div>
           </section>
         ))}
