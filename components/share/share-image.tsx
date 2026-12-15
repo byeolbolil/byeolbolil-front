@@ -15,13 +15,13 @@ import { levelStars } from "@/lib/tonight/wording"
 
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 }
 
-const BG = "#030511"
-const INK = "#f4f1e8"
-const INK_2 = "#c3c7d9"
-const INK_3 = "#8d92aa"
-const STAR = "#f2d77a"
+export const BG = "#030511"
+export const INK = "#f4f1e8"
+export const INK_2 = "#c3c7d9"
+export const INK_3 = "#8d92aa"
+export const STAR = "#f2d77a"
 
-const LEVEL_COLOR: Record<RecommendationLevel, string> = {
+export const LEVEL_COLOR: Record<RecommendationLevel, string> = {
   STRONG: STAR,
   GOOD: "#d9cf9a",
   MAYBE: INK_2,
@@ -31,7 +31,7 @@ const LEVEL_COLOR: Record<RecommendationLevel, string> = {
 type FontWeight = 400 | 700
 
 /** Google Fonts에서 `text`의 글자만 담은 Noto Sans KR을 받는다. 오래된 브라우저처럼 물으면 TTF 주소를 준다 */
-async function loadFont(text: string, weight: FontWeight): Promise<ArrayBuffer | null> {
+export async function loadFont(text: string, weight: FontWeight): Promise<ArrayBuffer | null> {
   try {
     const css = await fetch(
       `https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@${weight}&text=${encodeURIComponent(text)}`,
@@ -46,21 +46,21 @@ async function loadFont(text: string, weight: FontWeight): Promise<ArrayBuffer |
   }
 }
 
-function Moon({ fraction, waxing }: { fraction: number; waxing: boolean }) {
+export function Moon({ fraction, waxing, size = 44 }: { fraction: number; waxing: boolean; size?: number }) {
   return (
-    <svg width="44" height="44" viewBox="0 0 44 44">
+    <svg width={size} height={size} viewBox="0 0 44 44">
       <circle cx="22" cy="22" r="20" fill="#2a2f45" />
       <path d={moonLitPath(22, 22, 20, fraction, waxing)} fill="#e9e4cf" />
     </svg>
   )
 }
 
-function Stars({ level }: { level: RecommendationLevel }) {
+export function Stars({ level, size = 34 }: { level: RecommendationLevel; size?: number }) {
   const filled = levelStars(level)
   return (
-    <div style={{ display: "flex", gap: 6 }}>
+    <div style={{ display: "flex", gap: Math.round(size / 6) }}>
       {[0, 1, 2].map((index) => (
-        <svg key={index} width="34" height="34" viewBox="0 0 24 24">
+        <svg key={index} width={size} height={size} viewBox="0 0 24 24">
           <path
             d="M12,1 L14.7,8.3 L22.5,8.6 L16.4,13.4 L18.5,21 L12,16.6 L5.5,21 L7.6,13.4 L1.5,8.6 L9.3,8.3 Z"
             fill={index < filled ? STAR : "#2a2f45"}
@@ -69,6 +69,38 @@ function Stars({ level }: { level: RecommendationLevel }) {
       ))}
     </div>
   )
+}
+
+/** 카드 맨 위의 별과 서비스 이름 */
+export function CardBrand() {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 30, fontWeight: 700, color: STAR }}>
+      <svg width="34" height="34" viewBox="-10 -10 20 20">
+        <path d="M0,-9 L2.2,-2.2 L9,0 L2.2,2.2 L0,9 L-2.2,2.2 L-9,0 L-2.2,-2.2 Z" fill={STAR} />
+      </svg>
+      {SITE_NAME}
+    </div>
+  )
+}
+
+/** 카드의 배경. 오른쪽 위가 조금 밝은 밤하늘이다 */
+export const CARD_BACKGROUND = `radial-gradient(circle at 80% 0%, #1b2246 0%, ${BG} 60%)`
+
+/** 다 그린 카드만 한 시간 캐시한다. 덜 그린 카드(값이나 글꼴을 받지 못한 카드)는 캐시하지 않는다 */
+export function cardCacheControl(complete: boolean): string {
+  return complete ? `public, max-age=${SHARE_REVALIDATE_SECONDS}, s-maxage=${SHARE_REVALIDATE_SECONDS}` : "no-store"
+}
+
+/** 카드의 글꼴. 굵은 글자와 보통 글자를 따로, 카드에 쓰는 글자만 받는다. 받지 못한 것은 빠진다 */
+export async function cardFonts(bold: string, regular: string) {
+  const [boldFont, regularFont] = await Promise.all([loadFont(bold, 700), loadFont(regular, 400)])
+  return {
+    complete: Boolean(boldFont && regularFont),
+    fonts: [
+      ...(boldFont ? [{ name: "Noto Sans KR", data: boldFont, weight: 700 as const, style: "normal" as const }] : []),
+      ...(regularFont ? [{ name: "Noto Sans KR", data: regularFont, weight: 400 as const, style: "normal" as const }] : []),
+    ],
+  }
 }
 
 export async function shareImage(card: ShareCard): Promise<ImageResponse> {

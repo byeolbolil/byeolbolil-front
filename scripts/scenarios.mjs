@@ -691,6 +691,34 @@ async function captureShare(context, native) {
     })
   }, native)
 }
+/**
+ * 실제 백엔드가 고른 명소(서버가 그린 현상 페이지와 이번 주말의 줄)를 앱이 이어받을 때의 응답. 녹화본에는 그 명소가 없으므로
+ * 녹화한 명소 13(제천 덕주산성)의 이번 주와 달력을 그 명소의 번호, 이름, 좌표로 바꿔 답한다. 좌표는 서버가 그린 명소 페이지의
+ * 구조화 데이터에서 읽는다. 좌표를 바꾸지 않으면 앱이 녹화본 목록의 명소 13과 같은 곳으로 알아본다
+ */
+async function weekAs(context, spotId, name) {
+  const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+  const html = await (await context.request.get(`${BASE}/s/${spotId}`)).text()
+  const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)
+  const geo = ld ? JSON.parse(ld[1]).geo : null
+  if (!geo) return
+  const lat = geo.latitude.toFixed(5)
+  const lon = geo.longitude.toFixed(5)
+  const responses = JSON.parse(readFileSync("scripts/fixtures/scenarios-api.json", "utf8")).responses
+  const taped = (key) => JSON.parse(fromTape(responses, key).body)
+  const moved = (body) => {
+    for (const place of body.data.places ?? [body.data]) Object.assign(place, { latitude: geo.latitude, longitude: geo.longitude })
+    return body
+  }
+  const week = moved(taped("GET /api/v1/recommendations/week?spotId=13&minClearHours=3&preferBefore=02%3A00"))
+  Object.assign(week.data.places[0], { id: spotId, spotId, ...(name ? { name } : {}) })
+  const weekAt = moved(taped("GET /api/v1/recommendations/week?lat=36.86206&lon=128.09643&minClearHours=3&preferBefore=02%3A00"))
+  const moon = moved(taped("GET /api/v1/recommendations/moon?lat=36.86206&lon=128.09643"))
+  await context.route(new RegExp(`/api/v1/recommendations/week\\?spotId=${spotId}&`), (route) => route.fulfill({ json: week, headers: cors }))
+  await context.route(new RegExp(`/api/v1/recommendations/week\\?lat=${lat}&lon=${lon}&`), (route) => route.fulfill({ json: weekAt, headers: cors }))
+  await context.route(new RegExp(`/api/v1/recommendations/moon\\?lat=${lat}&lon=${lon}$`), (route) => route.fulfill({ json: moon, headers: cors }))
+}
+
 /** 장소 화면의 이름이 `name`이 될 때까지 기다린다 */
 const waitHero = (page, name) =>
   page.waitForFunction((expected) => document.querySelector(".bb .tonight .sky-text h1")?.textContent?.trim() === expected, name, { timeout: 60_000 }).catch(() => {})
@@ -1092,6 +1120,102 @@ const scenarios = {
     await page.goBack()
     await page.waitForSelector(".bb.spots-page .row", { timeout: 30_000 })
     check(page.url() === `${BASE}/spots`, `뒤로 가면 명소 모음으로 돌아온다: ${page.url()}`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 천문 현상 모음에서 첫 현상의 페이지로 가고, 거기서 앱으로 들어간다. 그 밤이 예보 안이면 "그 밤 후보 모두 보기"로 그 밤의
+   * 1위 장소 화면을, 예보 밖이면 하늘이 어두운 곳의 첫 줄로 그 명소를 연다. 두 페이지의 서버 쪽은 녹화본이 아니라 실제 백엔드와
+   * 실제 시계로 그리므로 어느 쪽일지, 어느 명소일지는 그날에 달렸다. 그래서 고른 명소의 이번 주는 녹화본의 명소 13을 그 명소의
+   * 번호와 이름으로 바꿔 답하고, 장소 화면이 그 이름으로 뜨는지와 주소가 그 명소인지만 본다.
+   */
+  async eventPages(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { path: "/events", ready: ".bb.events-page h1", placeView: false })
+    check((await page.locator(".bb.events-page h1").innerText()).trim() === "천문 현상", "현상 모음이 열린다")
+    for (const href of ["/", "/spots", "/weekend"]) {
+      check((await page.locator(`.bb.events-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
+    }
+    const rows = page.locator(".bb.events-page a.row")
+    if ((await rows.count()) === 0) {
+      check((await page.locator(".bb.events-page .calm").count()) === 1, "다가오는 현상이 없으면 그렇다고 적는다")
+      await context.close()
+      return
+    }
+    const eventName = (await rows.first().locator(".row-name").innerText()).trim()
+    await rows.first().click()
+    await page.waitForURL(/\/events\/[^/]+$/, { timeout: 60_000 })
+    await page.waitForSelector(".bb.event-page h1")
+    check((await page.locator(".bb.event-page h1").innerText()).trim() === eventName, `누른 현상의 페이지가 열린다: ${eventName}`)
+    check((await page.locator(".bb.event-page .ev-facts li").count()) >= 2, "현상 페이지에 언제와 얼마나가 적혀 있다")
+    const go = page.locator(".bb.event-page .ev-go")
+    const forecast = (await go.count()) > 0
+    const firstRow = page.locator(".bb.event-page .ev-section a.row").first()
+    const hasRow = (await firstRow.count()) > 0
+    check(forecast || hasRow, `그 밤의 후보나 하늘이 어두운 곳으로 가는 길이 있다(${forecast ? "예보 안" : "예보 밖"})`)
+    if (!forecast && !hasRow) {
+      await context.close()
+      return
+    }
+    const link = forecast ? go : firstRow
+    const href = await link.getAttribute("href")
+    const spotId = Number(/^\/s\/(\d+)/.exec(href ?? "")?.[1])
+    check(Number.isInteger(spotId), `앱으로 가는 길은 명소 주소다: ${href}`)
+    if (forecast) check(/^\/s\/\d+\/\d{4}-\d{2}-\d{2}$/.test(href ?? ""), `예보 안이면 그 밤의 주소다: ${href}`)
+    // 예보 안에서 "모두 보기"는 첫 줄의 명소다. 맑을 곳이 없는 밤이면 이름을 모르므로 장소 화면이 뜨는지만 본다
+    const name = hasRow ? (await firstRow.locator(".row-name").innerText()).trim() : null
+    await weekAs(context, spotId, name)
+    await link.click()
+    await page.waitForURL(new RegExp(`/s/${spotId}(/|$)`), { timeout: 60_000 })
+    if (name) {
+      await waitHero(page, name)
+      check((await heroName(page)) === name, `그 명소의 장소 화면이 뜬다: ${await heroName(page).catch(() => "")}`)
+    } else {
+      await page.waitForSelector(".bb .place-view", { timeout: 60_000 })
+    }
+    // 앱이 이어받으면 주소창은 녹화한 날의 밤으로 바뀐다(실제 날짜의 밤은 녹화본의 일곱 밤 밖이라 오늘 밤을 연다)
+    await page.waitForURL(new RegExp(`/s/${spotId}/\\d{4}-\\d{2}-\\d{2}$`), { timeout: 60_000 }).catch(() => {})
+    check(page.url().startsWith(`${BASE}/s/${spotId}/`), `앱이 그 명소를 이어받는다: ${page.url()}`)
+    check((await page.locator(".bb .place-view").count()) === 1, "장소 화면은 하나만 있다")
+    await page.goBack()
+    await page.waitForSelector(".bb.event-page h1", { timeout: 30_000 })
+    check(/\/events\/[^/]+$/.test(page.url()), `뒤로 가면 현상 페이지로 돌아온다: ${page.url()}`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 이번 주말에서 장소를 눌러 그 장소의 그 밤을 연다. 페이지의 서버 쪽은 실제 백엔드와 실제 시계로 그리므로, 두 밤이 금요일과
+   * 토요일(토요일에 열면 토요일과 다음 금요일)인지와 누른 곳이 장소 화면에 뜨는지만 본다. 가볼 만한 곳이 없는 주말이면 그 사정을
+   * 적었는지만 본다.
+   */
+  async weekendPage(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, { path: "/weekend", ready: ".bb.weekend-page h1", placeView: false })
+    const nights = await page.locator(".bb.weekend-page .wk-night").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label") ?? ""))
+    check(nights.length === 2, `두 밤을 보여 준다: ${nights.join(", ")}`)
+    const weekdays = nights.map((label) => /(금|토)요일 밤$/.exec(label)?.[1]).sort()
+    check(weekdays.join("") === "금토", `금요일과 토요일 밤이다: ${nights.join(", ")}`)
+    const row = page.locator(".bb.weekend-page a.row").first()
+    if ((await row.count()) === 0) {
+      check((await page.locator(".bb.weekend-page .wk-empty").count()) === 2, "가볼 만한 곳이 없으면 두 밤 모두 그 사정을 적는다")
+      await context.close()
+      return
+    }
+    const href = await row.getAttribute("href")
+    const match = /^\/s\/(\d+)\/(\d{4}-\d{2}-\d{2})$/.exec(href ?? "")
+    check(match !== null, `줄은 그 명소의 그 밤 주소다: ${href}`)
+    const spotId = Number(match?.[1])
+    const name = (await row.locator(".row-name").innerText()).trim()
+    await weekAs(context, spotId, name)
+    await row.click()
+    await page.waitForURL(new RegExp(`/s/${spotId}(/|$)`), { timeout: 60_000 })
+    await waitHero(page, name)
+    check((await heroName(page)) === name, `누른 곳의 장소 화면이 뜬다: ${await heroName(page).catch(() => "")}`)
+    await page.waitForURL(new RegExp(`/s/${spotId}/\\d{4}-\\d{2}-\\d{2}$`), { timeout: 60_000 }).catch(() => {})
+    check(page.url().startsWith(`${BASE}/s/${spotId}/`), `앱이 그 명소를 이어받는다: ${page.url()}`)
+    await page.goBack()
+    await page.waitForSelector(".bb.weekend-page h1", { timeout: 30_000 })
+    check(page.url() === `${BASE}/weekend`, `뒤로 가면 이번 주말로 돌아온다: ${page.url()}`)
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

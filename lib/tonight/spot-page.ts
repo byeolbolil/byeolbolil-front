@@ -11,6 +11,7 @@ import { knownTags } from "./clean"
 import { joinParts, provinceOf, regionOf } from "./place"
 import { getServerJson, loadSpotWeek, shareCardOf, shareMeta, SITE_DESCRIPTION, SITE_NAME, type ShareCard } from "./share-card"
 import { spotPath, type Entry } from "./share-url"
+import { eventPath } from "./sky-events"
 import { skyName, skyRankText } from "./sky"
 import { nightDates } from "./time"
 import type { NightPlace, SkyClass, SpotTag } from "./types"
@@ -195,10 +196,24 @@ export function jsonLdText(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c")
 }
 
-/** 사이트맵. 첫 화면과 명소 모음, 열린 관측지마다의 날짜 없는 명소 주소다. 명소를 받지 못했으면 앞의 둘만 싣는다 */
-export function sitemapEntries(siteUrl: string, spots: readonly Spot[] | null): MetadataRoute.Sitemap {
+/**
+ * 사이트맵. 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 다가오는 현상마다의 페이지, 열린 관측지마다의 날짜 없는 명소 주소다.
+ * 명소나 현상을 받지 못했으면 그 주소들만 빠진다.
+ */
+export function sitemapEntries(
+  siteUrl: string,
+  spots: readonly Spot[] | null,
+  eventIds: readonly string[] | null = null,
+): MetadataRoute.Sitemap {
   const open = (spots ?? []).filter((spot) => spot.kind === "OPEN_SITE").sort((a, b) => a.id - b.id)
-  return [{ url: `${siteUrl}/` }, { url: `${siteUrl}/spots` }, ...open.map((spot) => ({ url: `${siteUrl}/s/${spot.id}` }))]
+  return [
+    { url: `${siteUrl}/` },
+    { url: `${siteUrl}/spots` },
+    { url: `${siteUrl}/events` },
+    { url: `${siteUrl}/weekend` },
+    ...(eventIds ?? []).map((id) => ({ url: `${siteUrl}${eventPath(id)}` })),
+    ...open.map((spot) => ({ url: `${siteUrl}/s/${spot.id}` })),
+  ]
 }
 
 /** 시도를 나열하는 순서. 수도권, 강원, 충청, 호남, 영남, 제주 순이다 */
@@ -253,17 +268,28 @@ export async function loadSpots(): Promise<Spot[] | null> {
 /** 한 번에 묻는 하늘 밝기 요청의 수. 명소가 백 곳이 넘어 한꺼번에 보내지 않는다 */
 const SKY_CONCURRENCY = 8
 
-/** 명소마다의 하늘 밝기 등급. 받지 못한 곳은 값이 없다 */
-export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number, SkyClass | undefined>> {
-  const result = new Map<number, SkyClass | undefined>()
+/** 한 명소의 하늘 밝기(`GET /recommendations/sky`). 모르는 값은 빠진다 */
+export interface SpotSky {
+  skyClass?: SkyClass
+  skyRank?: number
+  skyBrightness?: number
+}
+
+/** 명소마다의 하늘 밝기. 받지 못한 곳은 값이 없다 */
+export async function loadSkies(spots: readonly Spot[]): Promise<Map<number, SpotSky | undefined>> {
+  const result = new Map<number, SpotSky | undefined>()
   const queue = [...spots]
   const worker = async () => {
     for (let spot = queue.shift(); spot; spot = queue.shift()) {
       const path = `/api/v1/recommendations/sky?lat=${spot.latitude.toFixed(5)}&lon=${spot.longitude.toFixed(5)}`
       try {
         const body = await getServerJson(path, SPOTS_REVALIDATE_SECONDS)
-        const skyClass = isRecord(body) && isRecord(body.data) ? body.data.skyClass : undefined
-        result.set(spot.id, typeof skyClass === "string" ? (skyClass as SkyClass) : undefined)
+        const data = isRecord(body) && isRecord(body.data) ? body.data : {}
+        result.set(spot.id, {
+          ...(typeof data.skyClass === "string" ? { skyClass: data.skyClass as SkyClass } : {}),
+          ...(isFiniteNumber(data.skyRank) ? { skyRank: data.skyRank } : {}),
+          ...(isFiniteNumber(data.skyBrightness) ? { skyBrightness: data.skyBrightness } : {}),
+        })
       } catch {
         result.set(spot.id, undefined)
       }
@@ -271,6 +297,12 @@ export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number
   }
   await Promise.all(Array.from({ length: SKY_CONCURRENCY }, worker))
   return result
+}
+
+/** 명소마다의 하늘 밝기 등급. 받지 못한 곳은 값이 없다 */
+export async function loadSkyClasses(spots: readonly Spot[]): Promise<Map<number, SkyClass | undefined>> {
+  const skies = await loadSkies(spots)
+  return new Map([...skies.entries()].map(([id, sky]) => [id, sky?.skyClass]))
 }
 
 /** 명소 페이지 하나에 필요한 값. 제목과 본문이 함께 쓴다 */

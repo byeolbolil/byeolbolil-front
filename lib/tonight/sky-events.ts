@@ -4,6 +4,7 @@
  */
 import { koreanTime } from "./moon"
 import { daysBetween } from "./time"
+import type { NightMoon } from "./types"
 
 const EVENTS_PATH = "/api/v1/recommendations/events"
 
@@ -43,7 +44,23 @@ export interface UpcomingEvent {
   /** 그 밤이 예보가 닿는 7일 안인지. 참이면 그 밤의 추천을 열 수 있다 */
   withinForecast: boolean
   event: SkyEvent
+  /** 자리를 보내 물었을 때만. 그 자리에서 본 그 밤의 달 */
+  moon?: NightMoon
+  /** 값을 옮겨 온 자료. 천문연 발표 전에 IMO 달력만으로 실은 현상은 "잠정"으로 시작한다 */
+  source?: string
 }
+
+/** 다가오는 현상의 응답. `startDate`는 서버가 정한 오늘 밤이다(새벽 4시 전이면 전날) */
+export interface UpcomingEvents {
+  startDate: string
+  events: UpcomingEvent[]
+}
+
+/**
+ * 자리를 모를 때 현상의 시각을 계산하는 곳. 달빛 달력이 장소도 출발지도 없을 때 쓰는 자리와 같다. 국내에서는 어디서 보든
+ * 그믐이 드는 날은 같고 시각만 수십 분 안에서 달라진다.
+ */
+export const KOREA_MIDDLE = { lat: 36.5, lon: 127.8, name: "남한 가운데쯤" } as const
 
 /**
  * 은하수가 보이지 않는 하늘의 밝기. 하늘 밝기(ALR)가 이보다 밝으면 은하수 줄을 숨긴다. 시간만 알려 주면 거짓말이 된다.
@@ -96,19 +113,50 @@ export function eventsUrl(position?: { lat: number; lon: number } | null): strin
   return `${EVENTS_PATH}?lat=${position.lat.toFixed(5)}&lon=${position.lon.toFixed(5)}`
 }
 
+function knownMoon(value: unknown): NightMoon | undefined {
+  if (!isRecord(value) || typeof value.illuminatedFraction !== "number" || typeof value.waxing !== "boolean") return undefined
+  const moon: NightMoon = { illuminatedFraction: value.illuminatedFraction, waxing: value.waxing }
+  if (typeof value.rise === "string") moon.rise = value.rise
+  if (typeof value.set === "string") moon.set = value.set
+  return moon
+}
+
+/** 공통 응답 봉투에서 오늘 밤과 다가오는 현상을 꺼낸다. 모양이 맞지 않는 항목은 버린다 */
+export function unwrapEventList(body: unknown): UpcomingEvents {
+  if (
+    !isRecord(body) ||
+    body.success !== true ||
+    !isRecord(body.data) ||
+    typeof body.data.startDate !== "string" ||
+    !Array.isArray(body.data.events)
+  ) {
+    throw new Error("천문 현상 응답의 형식이 올바르지 않습니다.")
+  }
+  const events: UpcomingEvent[] = []
+  for (const item of body.data.events) {
+    if (!isRecord(item) || typeof item.night !== "string") continue
+    const event = knownEvent(item.event)
+    if (!event) continue
+    const upcoming: UpcomingEvent = { night: item.night, withinForecast: item.withinForecast === true, event }
+    const moon = knownMoon(item.moon)
+    if (moon) upcoming.moon = moon
+    if (typeof item.source === "string" && item.source.trim()) upcoming.source = item.source.trim()
+    events.push(upcoming)
+  }
+  return { startDate: body.data.startDate, events }
+}
+
 /** 공통 응답 봉투에서 다가오는 현상을 꺼낸다. 모양이 맞지 않는 항목은 버린다 */
 export function unwrapEvents(body: unknown): UpcomingEvent[] {
   if (!isRecord(body) || body.success !== true || !isRecord(body.data) || !Array.isArray(body.data.events)) {
     throw new Error("천문 현상 응답의 형식이 올바르지 않습니다.")
   }
-  const items: UpcomingEvent[] = []
-  for (const item of body.data.events) {
-    if (!isRecord(item) || typeof item.night !== "string") continue
-    const event = knownEvent(item.event)
-    if (!event) continue
-    items.push({ night: item.night, withinForecast: item.withinForecast === true, event })
-  }
-  return items
+  return unwrapEventList({ ...body, data: { startDate: "", ...body.data } }).events
+}
+
+/** 현상 페이지의 주소 */
+export function eventPath(id: string): string {
+  return `/events/${encodeURIComponent(id)}`
 }
 
 /** 다가오는 현상을 받는다. 예보를 보지 않는 가벼운 요청이다 */

@@ -1,7 +1,8 @@
 /**
  * 검색 로봇의 눈으로 사이트를 받아 본다(`pnpm crawl`). 스크립트를 돌리지 않는 네이버 로봇(Yeti)처럼 HTML만 받는다.
  *
- * - `/robots.txt`, `/sitemap.xml`, `/spots`가 200으로 열리는지
+ * - `/robots.txt`, `/sitemap.xml`, `/spots`가 200으로 열리는지, 사이트맵에 `/events`와 `/weekend`가 있는지
+ * - `/events`, 그 첫 현상 페이지, `/weekend`가 200이고 대표 주소가 있는지, 현상 페이지의 `<script>` 밖 글에 현상 이름이 있는지
  * - 사이트맵의 앞 10개 주소가 모두 200인지
  * - 명소 페이지 둘의 HTML에서 `<script>` 밖의 글에 명소 이름과 그 밤의 등급이 있는지, 대표 주소(canonical)가 있는지
  *
@@ -125,6 +126,40 @@ else {
   if (links.size === 0) fail("/spots에 명소 링크가 없어요")
   if (!canonicalOf(spotsPage.body)) fail("/spots에 대표 주소(canonical)가 없어요")
   console.log(`  명소 링크 ${links.size}개`)
+}
+
+if (sitemap.status === 200) {
+  for (const path of ["/events", "/weekend"]) if (!paths.includes(path)) fail(`사이트맵에 ${path}가 없어요`)
+}
+
+console.log("\n천문 현상과 이번 주말")
+const eventsPage = await get("/events")
+let firstEvent = null
+if (eventsPage.status !== 200) fail(`/events 응답이 ${eventsPage.status}예요`)
+else {
+  if (!canonicalOf(eventsPage.body)) fail("/events에 대표 주소(canonical)가 없어요")
+  firstEvent = /href="(\/events\/[^"]+)"/.exec(eventsPage.body)?.[1] ?? null
+  // 다가오는 현상이 하나도 없는 때(한 해의 목록이 끝났을 때)는 현상 페이지를 건너뛴다
+  if (!firstEvent) console.log("  다가오는 현상이 없어 현상 페이지는 건너뛰어요")
+}
+if (firstEvent) {
+  const { status, body } = await get(firstEvent)
+  if (status !== 200) fail(`${firstEvent} 응답이 ${status}예요`)
+  else {
+    const title = decode(/<title>([^<]*)<\/title>/.exec(body)?.[1] ?? "")
+    // 제목은 "사분의자리 유성우 2027: 언제 어디서 볼까 | 별볼일"이다
+    const name = title.split(/ \d{4}:/)[0].trim()
+    const text = visibleText(body)
+    if (!canonicalOf(body)) fail(`${firstEvent}에 대표 주소(canonical)가 없어요`)
+    if (!name || !text.includes(name)) fail(`${firstEvent}의 본문에 현상 이름("${name}")이 없어요`)
+    else console.log(`  ${name}: 대표 주소 ${canonicalOf(body)}, 본문 ${text.length}자`)
+  }
+}
+const weekend = await get("/weekend")
+if (weekend.status !== 200) fail(`/weekend 응답이 ${weekend.status}예요`)
+else {
+  if (!canonicalOf(weekend.body)) fail("/weekend에 대표 주소(canonical)가 없어요")
+  if (!visibleText(weekend.body).includes("이번 주말")) fail("/weekend의 본문에 \"이번 주말\"이 없어요")
 }
 
 console.log(`\n사이트맵의 앞 ${SITEMAP_SAMPLE}개`)

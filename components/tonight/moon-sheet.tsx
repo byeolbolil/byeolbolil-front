@@ -14,7 +14,7 @@ import {
   type NightFrame,
 } from "@/lib/tonight/moon-calendar"
 import type { Coordinates } from "@/lib/tonight/settings"
-import { eventFact, milkyWayFact } from "@/lib/tonight/sky-events"
+import { eventFact, eventPath, milkyWayFact } from "@/lib/tonight/sky-events"
 import { MoonPhase } from "./gauges"
 import { MeteorIcon, MilkyWayIcon } from "./icons"
 import { Sheet } from "./sheet"
@@ -179,7 +179,7 @@ function Calendar({
           <div className="mc-moon mc-event" key={event.id}>
             <MeteorIcon />
             <span>
-              <b>{event.title}</b> · {event.detail}
+              <a href={eventPath(event.id)}>{event.title}</a> · {event.detail}
             </span>
           </div>
         ))}

@@ -14,7 +14,7 @@ import { settingsOf, useSettings } from "@/lib/tonight/settings-store"
 import { useNightAlerts } from "@/lib/tonight/use-night-alerts"
 import { bellOn } from "@/lib/tonight/place-alerts"
 import { usePlaceAlerts } from "@/lib/tonight/use-place-alerts"
-import { eventNames, eventNightName, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
+import { eventNames, eventNightName, KOREA_MIDDLE, nextNotice, zhrText, type UpcomingEvent } from "@/lib/tonight/sky-events"
 import { nightDates, nightName, windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
 import { claimFirstGuide } from "@/lib/tonight/first-visit"
@@ -1555,7 +1555,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     ? { position: { lat: shownPlace.latitude, lon: shownPlace.longitude }, name: shownPlace.name }
     : origin
       ? { position: { lat: roundCoordinate(origin.lat), lon: roundCoordinate(origin.lon) }, name: originText }
-      : { position: { lat: 36.5, lon: 127.8 }, name: "남한 가운데쯤" }
+      : { position: { lat: KOREA_MIDDLE.lat, lon: KOREA_MIDDLE.lon }, name: KOREA_MIDDLE.name }
 
   // 두 주 안의 유성우나 월식. 출발지(1km로 줄여서)에서 본 값을 받고, 출발지가 없으면 자리 없이 받는다
   const upcoming = useUpcomingEvents(

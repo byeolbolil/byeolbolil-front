@@ -20,6 +20,11 @@
 | 설정 | 몇 시까지 볼 수 있는지, 얼마나 멀리 갈 수 있는지, 출발 위치, 고급 기준 |
 | 추천 기준과 출처 | 기준값마다 근거와 상태(출처 있음, 정책, 추정, 출처 없음) |
 | 명소 모음 | `/spots`. 열린 관측지를 시도별로 묶어 이름, 차를 대는 곳, 하늘 밝기 등급을 적고 명소 주소로 잇는다. 서버가 다 그리는 페이지이고, 설정 아래의 "지역별 명소"로 연다 |
+| 천문 현상 | `/events`는 다가오는 유성우와 월식의 모음, `/events/{현상 ID}`(예: `/events/2027-quadrantids`)는 현상 하나의 페이지다. 보는 밤, 가장 많이 떨어지는 때, 유성이 나오는 쪽이 떠 있는 때, 달, 달 없이 보는 때, ZHR, 출처를 적는다. 시각은 남한 가운데쯤에서 본 값이다. 그 밤이 예보 안이면 맑을 곳을 순서대로 그 밤의 명소 주소로 잇고 "그 밤 후보 모두 보기"로 앱의 그 밤을 연다. 예보 밖이면 하늘이 어두운 열린 관측지 다섯 곳과 예보가 나오는 날(그 밤의 6일 전)을 적는다. 지난 현상은 다음 같은 현상과 모음으로 잇고 색인하지 않으며, 없는 현상은 404다. 설정 아래의 "천문 현상", 장소 카드의 현상 칸, 달빛 달력의 현상 이름으로 연다 |
+| 이번 주말 | `/weekend`. 다가오는 금요일과 토요일 밤마다 별 보기 좋은 곳 세 곳을 그 밤의 명소 주소로 잇는다. 일요일부터 목요일은 다가오는 금요일과 토요일, 금요일은 오늘과 내일 밤, 토요일은 오늘 밤과 다음 금요일이다(새벽 4시 전은 전날 밤). 가볼 만한 곳이 없는 밤은 첫 화면과 같은 말로 사정과 다음 좋은 밤을 적는다. 설정 아래의 "이번 주말"로 연다 |
+
+명소 모음, 천문 현상, 이번 주말은 서버가 다 그리고 같은 틀(`components/seo/`)을 쓴다. 아래의 링크 줄로 서로와 첫 화면을 잇는다.
+순서는 출발 위치를 모르는 사람의 첫 화면과 같다. 기본 기준(맑은 시간 3시간, 새벽 2시 전)으로 출발지 없이 매긴다.
 
 장소와 밤은 주소로도 연다. `/s/{명소 ID}/{yyyy-MM-dd}`는 그 명소의 그 밤, `/at/{위도},{경도}/{yyyy-MM-dd}`는 그 자리의
 그 밤이고, 날짜가 없으면 오늘 밤이다. 지난 밤이나 예보가 닿지 않는 밤이면 오늘 밤을, 없는 명소나 깨진 주소면 목록을 연다.
@@ -92,7 +97,7 @@ pnpm lint:css     # 화면 CSS가 디자인 토큰만 쓰는지 검사 (stylelin
 pnpm lint:copy    # 화면 문구에 쓰지 않기로 한 말이 없는지 검사 (docs/DESIGN.md의 "문구")
 pnpm walkthrough  # 브라우저로 화면 흐름을 따라가며 점검 (개발 서버가 떠 있어야 한다)
 pnpm scenarios    # 쓰는 흐름을 따라 하며 화면끼리 어긋나지 않는지 점검 (개발 서버가 떠 있어야 한다)
-pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵, 명소 본문을 점검 (서버가 떠 있어야 한다)
+pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵, 명소와 천문 현상 본문, 이번 주말을 점검 (서버가 떠 있어야 한다)
 ```
 
 `pnpm walkthrough`와 `pnpm scenarios`는 Playwright의 Chromium을 쓴다. 처음 한 번 `npx playwright install chromium`으로 받는다.
@@ -122,13 +127,15 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 공유 주소로 들어와 장소 화면이 뜨고 뒤로 가면 사이트를 나가는지와 공유 버튼이 넘기는 주소(`?ref=share`가 붙는다)를 본다.
 공유 주소로 들어와 장소 화면 열기, 다른 밤 고르기, 길찾기, 공유를 하면 그 이름을 한 번씩만 세고 새로 고쳐도 다시 세지 않는지도 본다.
 명소 모음에서 명소를 눌러 그 명소의 오늘 밤 장소 화면이 뜨는지도 본다(명소 모음과 명소 페이지의 서버 쪽은 녹화본이 아니라
-`NEXT_PUBLIC_API_URL`의 백엔드에 묻는다).
+`NEXT_PUBLIC_API_URL`의 백엔드에 묻는다). 천문 현상 모음에서 첫 현상의 페이지로 가서 그 밤의 후보나 하늘이 어두운 곳으로 앱에
+들어가는 흐름과, 이번 주말에서 장소를 눌러 그 장소의 그 밤을 여는 흐름도 본다. 이 두 페이지도 서버 쪽은 실제 백엔드와 실제 시계로
+그리므로, 고른 명소의 이번 주는 녹화본의 명소 13을 그 명소의 번호, 이름, 좌표로 바꿔 답하고 장소 화면이 그 명소로 뜨는지만 본다.
 검색한 자리를 북마크한 뒤 같은 곳을 다시 검색하면 북마크됨으로 보이고 목록에 한 줄만 남는지, 백엔드가 409로 막으면 이미 북마크한 곳으로 다루는지도 본다.
 좋은 밤 알림을 켜고 끄는 흐름(로그인 전, 북마크가 없을 때, 홈 화면에 추가하지 않은 아이폰 포함)도 본다.
 별 보기 어려운 밤에 들어와 다음 좋은 밤 줄로 그 밤의 목록을 열고, 알림 받기에서 로그인해 그 밤의 가장 좋은 곳이 북마크되고 알림이
 켜지는지, 아이폰 사파리 탭에서는 홈 화면에 추가하는 법을 먼저 알리는지도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex)으로 하나만 돌릴 수 있다.
+`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex, eventPages, weekendPage)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -138,7 +145,8 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 
 `pnpm crawl --base http://localhost:3000`은 네이버 로봇(Yeti)의 이름으로 `/robots.txt`, `/sitemap.xml`, `/spots`와
 사이트맵의 앞 10개 주소를 받아 200인지 보고, 명소 페이지 두 곳의 `<script>` 밖 글에 명소 이름과 그 밤의 등급이 있는지,
-대표 주소가 있는지 본다. 운영 주소에도 쓸 수 있고(`--base https://www.byeolbolil.com`), `--spot 1,19`로 볼 명소를 고른다.
+대표 주소가 있는지 본다. `/events`, 그 첫 현상 페이지, `/weekend`도 받아 200인지, 대표 주소가 있는지, 현상 페이지 본문에 현상
+이름이 있는지 본다. 운영 주소에도 쓸 수 있고(`--base https://www.byeolbolil.com`), `--spot 1,19`로 볼 명소를 고른다.
 
 화면을 바꾸면 커밋하기 전에 `pnpm test`, `pnpm typecheck`, `pnpm lint:css`, `pnpm lint:copy`, `pnpm walkthrough`, `pnpm scenarios`를 모두 통과시킨다.
 글자 크기, 간격, 모서리, 그림자, 색은 [`docs/DESIGN.md`](docs/DESIGN.md)의 토큰으로만 쓴다.
@@ -154,6 +162,7 @@ app/
   s/[spotId]/[[...date]]/   명소와 밤을 여는 주소. 제목과 설명, 서버가 그리는 첫 장소 화면, 구조화 데이터
   at/[coords]/[[...date]]/  좌표와 밤을 여는 공유 주소(색인하지 않는다)
   spots/                    명소 모음
+  events/, weekend/         천문 현상 모음과 현상 페이지, 이번 주말
   robots.ts, sitemap.ts     검색 로봇에게 알리는 것
   og/                       공유 주소의 미리보기 카드(next/og). 페이지 주소 앞에 /og를 붙인 주소다
   manifest.ts               웹 앱 매니페스트
@@ -169,8 +178,9 @@ components/
     my-section.tsx, place-view.tsx, save-place-sheet.tsx   내 장소 묶음, 장소 화면, 저장
     map/                    MapLibre 지도와 레이어
     tonight.css             화면 스타일
-  share/                    공유 주소의 페이지와 미리보기 카드
-  spots/                    명소 모음
+  share/                    공유 주소의 페이지와 미리보기 카드(현상과 이번 주말의 카드 포함)
+  seo/                      서버가 다 그리는 둘러보기 페이지의 틀(머리, 목록 줄, 아래 링크 줄)
+  spots/, events/, weekend/ 명소 모음, 천문 현상, 이번 주말
   auth/, ui/, header.tsx    인증 초기화, shadcn/ui, 로그인과 가이드 화면의 머리
   pwa/                      서비스 워커 등록
 lib/
@@ -181,6 +191,8 @@ lib/
     settings.ts             설정과 API 쿼리 사이의 변환
     sources.ts              추천 기준과 출처의 내용
     spot-page.ts            명소 페이지의 첫 장소 화면, 검색용 제목과 설명, 사이트맵, 명소 모음
+    event-page.ts           천문 현상 페이지와 모음의 값, 제목과 설명
+    weekend.ts              이번 주말의 두 밤을 고르는 규칙과 그 값
     night-overlay.ts        광해 지도 자료의 위치와 지도 스타일
     *.test.ts               단위 테스트
   api/, store/              인증과 북마크 클라이언트, zustand 저장소 (이전 그대로)
@@ -263,6 +275,12 @@ scripts/
 - 카드 주소는 `metadataBase`(운영 주소 `https://www.byeolbolil.com`)가 앞에 붙는다. 서비스 워커는 페이지와 `/og` 그림을
   캐시하지 않는다.
 
+### 천문 현상과 이번 주말의 카드
+
+`/og/events/{현상 ID}`는 현상 이름, 보는 밤, 달 모양, ZHR을 그린다. `/og/weekend`(1200×630)와 `/og/weekend/square`(1080×1080,
+인스타그램 피드용)는 두 밤의 날짜와 별 보기 좋은 곳, 예보가 나온 시각을 그린다. 바탕과 글꼴, 캐시 규칙은 공유 카드와 같고,
+현상을 찾지 못했거나 두 밤의 추천을 다 받지 못한 카드는 캐시하지 않는다(`no-store`). 셋 다 요청마다 그린다.
+
 ### 기본 미리보기
 
 장소가 아닌 주소(첫 화면 등)는 `public/og-default.png`(1200×630, 밤하늘 위의 워드마크와 한 줄 문구)를 쓴다. `app/layout.tsx`가
@@ -287,9 +305,12 @@ scripts/
 - 명소 페이지에 schema.org `Place`(이름, 좌표, 주소, 소개, 페이지 주소)를 싣는다. 받은 값만 넣는다.
 - `robots.txt`는 `/og/`, `/oauth/`, `/login`, `/at/`를 막는다. `/api/`는 막지 않는다. 구글은 페이지를 그려 보고 색인하는데,
   앱이 부르는 `/api/...`를 막으면 장소 화면 대신 오류 화면을 읽는다.
-- 사이트맵은 첫 화면, 명소 모음, 열린 관측지마다의 명소 주소다. 명소 목록은 하루 캐시이고 사이트맵은 요청마다 만든다.
-  백엔드에 닿지 못하면 앞의 두 주소만 싣는다.
-- 사이트맵, 명소 모음, 명소와 좌표 주소는 페이지째 캐시하지 않고(`dynamic = "force-dynamic"`) 백엔드 응답만 데이터 캐시에
+- 사이트맵은 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 다가오는 현상마다의 페이지, 열린 관측지마다의 명소 주소다.
+  명소 목록은 하루, 다가오는 현상은 한 시간 캐시이고 사이트맵은 요청마다 만든다. 백엔드에 닿지 못하면 그 주소들만 빠진다.
+- 현상 페이지의 제목은 "{현상} {연도}: 언제 어디서 볼까 | 별볼일"이고 설명은 본문의 문장으로 만든다. 이번 주말의 제목은
+  "이번 주말 별 보기 좋은 곳: {두 밤의 날짜} | 별볼일"이다. 현상 페이지에 schema.org `Event`는 싣지 않는다. 검색이 요구하는
+  장소(`location`)를 하늘의 현상에는 정직하게 채울 수 없다.
+- 사이트맵, 명소 모음, 명소와 좌표 주소, 천문 현상과 이번 주말(페이지와 카드)은 페이지째 캐시하지 않고(`dynamic = "force-dynamic"`) 백엔드 응답만 데이터 캐시에
   둔다. 데이터 캐시는 성공한 응답만 담으므로 백엔드가 멈춘 동안의 요청은 그 요청만 비고, 다음 요청은 다시 묻는다. 한 시간씩
   다시 만들게 두었을 때 백엔드가 다시 뜨는 동안 빌드한 빈 사이트맵과 빈 명소 모음이 배포 뒤에도 나갔다.
   `lib/tonight/route-cache.test.ts`가 이 설정을 지킨다.
