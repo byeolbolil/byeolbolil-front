@@ -246,6 +246,17 @@ describe("안내 페이지의 메타데이터", () => {
     expect(guideIndexMetadata().alternates?.canonical).toBe("/guide")
   })
 
+  it("미리보기 그림은 안내마다 따로 있고 파일이 있다", () => {
+    const images = [...GUIDES.map((guide) => guideMetadata(guide)), guideIndexMetadata()].map((meta) => {
+      const list = meta.openGraph?.images
+      const first = (Array.isArray(list) ? list[0] : list) as { url: string }
+      return first.url
+    })
+    expect(new Set(images).size).toBe(images.length)
+    for (const url of images) expect(existsSync(join(ROOT, "public", url)), url).toBe(true)
+    expect(guideJsonLd(GUIDES[0], "https://x.test").image).toBe(`https://x.test/guide/og-${GUIDES[0].slug}.png`)
+  })
+
   it("구조화 데이터는 지은이를 별볼일로 적고 날짜를 지어내지 않는다", () => {
     const ld = guideJsonLd(GUIDES[0], "https://x.test")
     expect(ld).toMatchObject({
