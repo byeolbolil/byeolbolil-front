@@ -859,17 +859,33 @@ function IphoneSteps() {
   )
 }
 
+/** 땅 위의 가로등 둘. `spread`는 불빛이 번진 반지름(그림 단위)이고, ISO를 높인 사진일수록 크다 */
+function Lamps({ spread }: { spread: number }) {
+  return (
+    <g fill="var(--warn)">
+      {[34, 122].map((x) => (
+        <g key={x}>
+          <path d={`M${x} 90v16`} stroke="var(--ink-3)" strokeWidth={1.5} />
+          <circle cx={x} cy={89} r={spread * 2} opacity={0.14} />
+          <circle cx={x} cy={89} r={spread * 1.3} opacity={0.3} />
+          <circle cx={x} cy={89} r={spread * 0.7} fill="var(--star)" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
 function SettingEffects() {
   const pairs: ReadonlyArray<{ term: string; a: SceneItem; b: SceneItem }> = [
     {
       term: "ISO",
-      a: { label: "낮게, 어둡지만 깨끗해요", limit: 0.25 },
-      b: { label: "높게, 밝지만 거칠어요", limit: 0.9, noise: 1, wash: 0.25 },
+      a: { label: "낮게, 불빛도 별도 적게", limit: 0.4, children: <Lamps spread={3} /> },
+      b: { label: "높게, 별은 많고 불빛은 크게", limit: 0.9, noise: 1, wash: 0.25, children: <Lamps spread={15} /> },
     },
     {
       term: "셔터",
-      a: { label: "알맞게, 별이 점으로", limit: 0.8 },
-      b: { label: "너무 길게, 별이 선으로", limit: 0.8, trails: 9 },
+      a: { label: "20초까지, 별이 점으로", limit: 0.8 },
+      b: { label: "더 길게, 별이 궤적으로", limit: 0.8, trails: 9 },
     },
     {
       term: "초점",
@@ -888,12 +904,13 @@ function SettingEffects() {
         <div key={pair.term} className="gd-effect">
           <b className="gd-effect-term">{pair.term}</b>
           <div className="gd-panels" data-columns={2}>
-            {[pair.a, pair.b].map(({ label, ...scene }, index) => (
+            {[pair.a, pair.b].map(({ label, children, ...scene }, index) => (
               <Panel key={label} label={label}>
                 <SkyScene {...scene} uid={`effects-${row}-${index}`} className="gd-sky" seed={113} count={110} ground="hills">
                   {pair.term === "화이트밸런스" ? (
                     <rect width={160} height={120} fill={index === 0 ? "var(--sky-clear)" : "var(--warn)"} opacity={0.22} />
                   ) : null}
+                  {children}
                 </SkyScene>
               </Panel>
             ))}
