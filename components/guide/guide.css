@@ -119,6 +119,56 @@
     text-align: center;
   }
 
+  .gd-clip {
+    object-fit: contain;
+  }
+
+  /* 여러 장을 포갠 사진. 뒤의 두 장은 어긋나게 비친다 */
+  .gd-stack {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 3;
+  }
+  .gd-stack .gd-sky {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 84%;
+    box-shadow: 0 0 0 1px var(--hair);
+  }
+  .gd-stack .gd-sky:nth-child(2) {
+    top: 8%;
+    left: 8%;
+  }
+  .gd-stack .gd-sky:nth-child(3) {
+    top: 16%;
+    left: 16%;
+  }
+
+  /* 시간을 견주는 막대 */
+  .gd-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: var(--t-13);
+    color: var(--ink-2);
+  }
+  .gd-bar {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) 40px;
+    align-items: center;
+    gap: 8px;
+  }
+  .gd-bar svg {
+    display: block;
+    width: 100%;
+    height: 16px;
+  }
+  .gd-bar b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
   /* 한 달의 달 */
   .gd-month-labels {
     display: grid;
@@ -482,7 +532,7 @@
   }
   .bb.seo-page.guide-page.guide-index .gd-cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .bb.seo-page.guide-page.guide-index .gd-cards a {
     grid-template-columns: minmax(0, 1fr);

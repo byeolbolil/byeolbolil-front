@@ -72,7 +72,7 @@ const SOURCED_NUMBERS: Record<string, string> = {
   "9": "반달 약 9%(sources.ts, Krisciunas & Schaefer)",
   "6": "달빛 달력 6주(moon-sheet)",
   "10": "하늘 밝기 10배(sources.ts), 은하수 고도 10°(sources.ts), 손으로 10초(촬영 시트), 셔터 10초(촬영 시트)",
-  "12": "태양 고도 12°(sources.ts)",
+  "12": "태양 고도 12°(sources.ts), 천체 사진 12장과 12M과 하이퍼랩스 12초(삼성), 길게 12분(삼성 멤버스 후기)",
   "18": "태양 고도 18°(sources.ts)",
   "80": "습도 80%(sources.ts)",
   "73": "예보 오차(sources.ts, Ye & Chen 2013)",
@@ -81,6 +81,11 @@ const SOURCED_NUMBERS: Record<string, string> = {
   "1600": "아이폰 앱 ISO(촬영 시트)",
   "3200": "ISO(촬영 시트)",
   "15": "아이폰 앱 셔터(촬영 시트)",
+  "1": "하이퍼랩스 1시간(삼성전자 뉴스룸)",
+  "4": "20초짜리 12장이 4분(삼성 CamCyclopedia)",
+  "300": "하이퍼랩스 야간 300x(갤럭시 S26 사용 설명서)",
+  "24": "하이퍼랩스 2시간이 24초(1시간 12초의 두 배)",
+  "8": "별 궤적 영상의 길이(올린 영상)",
   "3800": "화이트밸런스(촬영 시트)",
   "4500": "화이트밸런스(촬영 시트)",
 }
@@ -135,7 +140,8 @@ describe("별 보기 안내의 글", () => {
 
   it("숫자는 출처가 있는 값만 쓴다", () => {
     for (const guide of [...GUIDES]) {
-      const numbers = textOf(guide).match(/\d+(?:~\d+)?/g) ?? []
+      // 기종 이름의 숫자(S22~S26, 폴드3~7)는 값이 아니라서 뺀다
+      const numbers = textOf(guide).replace(/(?:S|폴드|플립)\d+(?:~S?\d+)?/g, "").match(/\d+(?:~\d+)?/g) ?? []
       for (const number of numbers) expect(SOURCED_NUMBERS, `${guide.slug}: ${number}`).toHaveProperty([number])
     }
   })
@@ -198,7 +204,7 @@ describe("시트와 페이지가 같은 글을 쓴다", () => {
       ...PHOTO_BRING,
       PHOTO_AFTER,
       ...PHOTO_MISTAKES,
-      ...Object.values(PHOTO_PHONES).flatMap((phone) => [...phone.steps, phone.note, ...phone.settings.flat()]),
+      ...Object.values(PHOTO_PHONES).flatMap((phone) => [...phone.steps, phone.intro ?? "", phone.note, ...phone.settings.flat()]),
     ]
     for (const line of sheet) expect(text).toContain(line)
   })
@@ -217,8 +223,11 @@ describe("안내 페이지의 사진", () => {
       }
       expect(photo.width * photo.height, id).toBeGreaterThan(0)
       expect(photo.credit, id).not.toBe("")
-      // 우리가 그린 광해 지도 말고는 원본 페이지로 잇고, 라이선스를 적는다
-      if (id !== "photo-light-map") {
+      // 영상은 눌러야 받지만 휴대폰 데이터를 생각해 1MB를 넘기지 않는다
+      if (photo.video) expect(readFileSync(join(ROOT, "public", photo.video)).length, photo.video).toBeLessThan(1_000_000)
+      // 우리가 그린 광해 지도와 별볼일 후기의 사진 말고는 원본 페이지로 잇고, 라이선스를 적는다
+      if (id.startsWith("photo-galaxy-")) expect(photo.credit, id).toMatch(/^별볼일 후기, /)
+      else if (id !== "photo-light-map") {
         expect(photo.url, id).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
         expect(photo.credit, id).toMatch(/(CC BY(-SA)? [\d.]+|퍼블릭 도메인|CC0)$/)
       }
@@ -228,7 +237,7 @@ describe("안내 페이지의 사진", () => {
   it("긴 노출로 찍은 사진의 설명은 맨눈으로는 더 흐리다고 적는다", () => {
     for (const guide of GUIDES) {
       for (const figure of figuresOf(guide)) {
-        if (["photo-stargazer", "photo-taegisan", "photo-phone"].includes(figure.id)) expect(figure.caption, figure.id).toMatch(/맨눈/)
+        if (["photo-stargazer", "photo-taegisan", "photo-phone", "photo-galaxy-astro", "photo-galaxy-portrait", "photo-galaxy-trails"].includes(figure.id)) expect(figure.caption, figure.id).toMatch(/맨눈/)
       }
     }
   })

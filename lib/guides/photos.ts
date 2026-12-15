@@ -6,6 +6,9 @@
  *
  * 광해 지도 그림은 사진이 아니라 앱의 광해 지도 레이어 세 장(`public/map/`, VIIRS 2024에서 `scripts/render_light_layers.py`가
  * 만든 것)을 어두운 바탕에 겹쳐 한 장으로 저장한 것이다.
+ *
+ * `photo-galaxy-*`는 별볼일을 만든 사람이 직접 찍어 별볼일 후기에 올린 사진과 영상이다. 천체 사진은 아래쪽 검은 땅을 잘랐고,
+ * 나머지는 크기만 줄였다. 천체 인물 사진은 모두 뒤돌아 있어 얼굴이 나오지 않는다.
  */
 import type { GuideFigureId } from "./content"
 
@@ -16,9 +19,11 @@ export interface GuidePhoto {
   height: number
   /** 좁은 화면용. 같은 사진을 더 작게 줄인 것 */
   small: { src: string; width: number }
+  /** 소리 없는 짧은 영상이면 그 주소. `src`는 누르기 전에 보이는 장면이다 */
+  video?: string
   /** 화면에 적는 작가와 라이선스 */
   credit: string
-  /** 원본 페이지. 우리가 만든 그림이면 없다 */
+  /** 원본 페이지. 우리가 만든 그림이나 별볼일 후기의 사진이면 없다 */
   url?: string
 }
 
@@ -63,6 +68,28 @@ export const GUIDE_PHOTOS: Readonly<Record<GuidePhotoId, GuidePhoto>> = {
     small: { src: "/guide/phone-milky-way-480.webp", width: 480 },
     credit: "Aruncmohan1987, CC BY 4.0",
     url: "https://commons.wikimedia.org/wiki/File:Milky_Way_using_android_phone_camera.jpg",
+  },
+  "photo-galaxy-astro": {
+    src: "/guide/galaxy-astro.webp",
+    width: 1200,
+    height: 800,
+    small: { src: "/guide/galaxy-astro-640.webp", width: 640 },
+    credit: "별볼일 후기, NCOOKIE",
+  },
+  "photo-galaxy-portrait": {
+    src: "/guide/galaxy-astro-portrait.webp",
+    width: 900,
+    height: 1200,
+    small: { src: "/guide/galaxy-astro-portrait-480.webp", width: 480 },
+    credit: "별볼일 후기, NCOOKIE",
+  },
+  "photo-galaxy-trails": {
+    src: "/guide/galaxy-star-trails.webp",
+    width: 810,
+    height: 1440,
+    small: { src: "/guide/galaxy-star-trails-480.webp", width: 480 },
+    video: "/guide/galaxy-star-trails.mp4",
+    credit: "별볼일 후기, NCOOKIE",
   },
 }
 

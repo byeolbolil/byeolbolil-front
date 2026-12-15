@@ -6454,13 +6454,11 @@ button.review-author {
 }
 @media (min-width: 720px) {
   .bb .guide-links ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin: 0;
     padding: 0;
     overflow: visible;
-  }
-  .bb .guide-links li {
-    flex: 1 1 0;
-    min-width: 0;
   }
 }
 @media (hover: hover) {
