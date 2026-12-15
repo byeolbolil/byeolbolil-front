@@ -101,7 +101,7 @@ export function PasswordSheet({ onClose, onDone }: PasswordSheetProps) {
 function messageOf(error: unknown): string {
   const status = error instanceof AuthRejected ? error.status : (error as AxiosError).response?.status
   if (status === undefined) return "서버에 연결하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
-  if (status === 401) return "로그인이 풀렸어요. 다시 로그인한 뒤에 해 주세요."
+  if (status === 401) return "로그인이 풀렸어요. 다시 로그인해 주세요."
   if (status === 400) return "지금 비밀번호가 맞지 않아요."
   return "잠시 뒤에 다시 시도해 주세요."
 }

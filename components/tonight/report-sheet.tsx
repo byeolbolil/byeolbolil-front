@@ -542,12 +542,12 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
           </label>
         </div>
         {nightFromShot ? <p className="hint">사진을 찍은 밤이에요</p> : null}
-        {merging ? <p className="hint merge-note">이 밤 1km 안에 남긴 후기를 고쳐 써요</p> : null}
+        {merging ? <p className="hint merge-note">이날 밤에 1km 안에 남긴 후기가 있어서 그 후기를 고쳐요</p> : null}
         {shotNight && shotNight !== night ? (
           <p className="hint shot-night">
             {`사진은 ${pastNightName(shotNight, tonight)}에 찍었어요`}
             <button type="button" className="linkish" disabled={locked} onClick={() => chooseNight(shotNight)}>
-              그 밤으로
+              그날 밤으로
             </button>
           </p>
         ) : null}
@@ -601,7 +601,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
             {publicLocked
               ? "가려진 사진이 있어 위치를 공개할 수 없어요"
               : locationPublic
-                ? "지도에 이 자리가 보여요"
+                ? "지도에 정확한 위치가 보여요"
                 : "지역 이름과 대략의 거리만 보여요"}
           </p>
         </div>
@@ -620,7 +620,7 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
       ) : null}
       {askMove ? (
         <p className="hint photo-place">
-          {`사진을 찍은 자리가 ${distanceText(photoKm)} 떨어져 있어요`}
+          {`사진을 찍은 곳이 ${distanceText(photoKm)} 떨어져 있어요`}
           <button
             type="button"
             className="linkish"
@@ -631,14 +631,14 @@ export function ReportSheet({ target, tonight, onDone, onFailed, onBusyChange, o
               setMovedToPhoto(true)
             }}
           >
-            그 자리로 옮기기
+            그곳으로 옮기기
           </button>
           <button type="button" className="linkish" disabled={locked} onClick={() => setKeptFor(photoKey)}>
             그대로 두기
           </button>
         </p>
       ) : movedToPhoto ? (
-        <p className="hint photo-place">사진을 찍은 자리로 남겨요</p>
+        <p className="hint photo-place">사진을 찍은 곳에 남겨요</p>
       ) : null}
       {usable.some((item) => item.kind === "PHOTO") ? (
         <div className="q">

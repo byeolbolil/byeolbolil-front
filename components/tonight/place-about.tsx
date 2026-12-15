@@ -87,7 +87,7 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
             <li data-kind="caution">
               <AlertIcon />
               <div>
-                <b>미리 알아두세요</b>
+                <b>미리 알아 두세요</b>
                 <span>{caution}</span>
               </div>
             </li>
@@ -96,7 +96,7 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
             <li>
               <PinIcon />
               <div>
-                <b>보는 자리 {spots.length}곳</b>
+                <b>별 보는 지점 {spots.length}곳</b>
                 <ol className="about-points">
                   {spots.map((point) => {
                     const map = pointMapUrl(name, point)
@@ -154,7 +154,7 @@ export function PlaceAbout({ name, description, guide, caution, links, points, v
           </ul>
         ) : null}
         {facility ? null : (
-          <p className="about-check">길과 시설은 바뀔 수 있어요. 가기 전에 최근 후기로 자리와 주차를 한 번 더 확인하세요.</p>
+          <p className="about-check">길과 시설은 바뀔 수 있어요. 가기 전에 최근 후기로 한 번 더 확인하세요.</p>
         )}
         {/* 검색은 한곳에 모은다. 우리 화면에 싣지 못하는 인스타그램 릴스와 네이버 클립은 짧은 영상 검색으로 본다 */}
         <dl className="about-search">

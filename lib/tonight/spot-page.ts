@@ -390,6 +390,6 @@ export function spotsIndexMeta(groups: readonly SpotGroup[]): { title: string; d
   const where = leading.length > 0 ? `${leading.join(", ")} 등 전국` : "전국"
   return {
     title: `지역별 별 보기 명소 ${total}곳 | ${SITE_NAME}`,
-    description: `${where} ${total}곳의 별 보기 명소를 지역별로 모았어요. 곳마다 오늘 밤 날씨와 추천 시간을 알려 드려요.`,
+    description: `${where} ${total}곳의 별 보기 명소를 지역별로 모았어요. 명소마다 오늘 밤 날씨와 추천 시간을 알려 드려요.`,
   }
 }

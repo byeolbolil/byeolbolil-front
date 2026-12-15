@@ -39,7 +39,7 @@ export function ShareButton({ place, date, nightLabel }: ShareButtonProps) {
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`)
       reportEvent("SHARE")
-      toast({ title: "링크를 복사했어요", description: "메신저에 붙여 넣으면 이 밤의 예보가 함께 보여요." })
+      toast({ title: "링크를 복사했어요", description: "메신저에 붙여 넣으면 이날 밤의 예보가 함께 보여요." })
     } catch {
       toast({ title: "링크를 복사하지 못했어요", description: url, variant: "destructive" })
     }

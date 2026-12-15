@@ -193,7 +193,7 @@ function Calendar({
         ) : null}
         {forecastDates.includes(night.date) ? (
           <button type="button" className="btn" onClick={() => onOpenNight(night.date)}>
-            이 밤 예보 보기
+            이날 밤 예보 보기
           </button>
         ) : null}
       </section>

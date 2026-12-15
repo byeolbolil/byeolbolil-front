@@ -65,7 +65,7 @@ describe("첫 화면 구성", () => {
       detail: "3시간 안팎에 갈 수 있는 곳이 모두 흐려요",
     })
     expect(emptyMessage("CLOUDY", null).detail).toBe("갈 수 있는 곳이 모두 흐려요")
-    expect(emptyMessage("POOR", 1).detail).toBe("1시간 안팎에 갈 수 있는 곳 중에 가볼 만한 곳이 없어요")
+    expect(emptyMessage("POOR", 1).detail).toBe("1시간 안팎에 갈 수 있는 곳 중에 가 볼 만한 곳이 없어요")
   })
 })
 
@@ -183,7 +183,7 @@ describe("짧은 설명", () => {
 
   it("밤새 떠 있는 달은 API가 준 밝기를 적는다", () => {
     const place = makePlace({ moonBrightness: 0.09, hours: makeHours([{ moonUp: true }, { moonUp: true }]) })
-    expect(moonFact(place)).toEqual({ title: "달이 밤새 떠 있어요", detail: "보름달 밝기의 9%예요" })
+    expect(moonFact(place)).toEqual({ title: "달이 밤새 떠 있어요", detail: "보름달의 9%만큼 밝아요" })
   })
 
   it("어두운 칸이 없으면 달 설명이 없다", () => {

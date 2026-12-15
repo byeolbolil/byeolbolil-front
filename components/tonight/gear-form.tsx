@@ -115,7 +115,7 @@ export function GearPanel({ editing, initial, busy, failure, onSubmit, onCancel 
         {field("name", "이름", "이전 폰, A7M4 + 14mm", nameRef)}
         {missing ? <p className="field-error">이름을 적어 주세요.</p> : failure ? <p className="field-error">{failure}</p> : null}
         <div className="gear-pair">
-          {field("body", "본체", "폰 기종이나 카메라")}
+          {field("body", "본체", "휴대폰 기종이나 카메라")}
           {field("lens", "렌즈", "14mm f/1.8")}
         </div>
         {field("extras", "그 밖의 장비", "삼각대, 적도의, 필터")}

@@ -1130,7 +1130,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       return
     }
     if (report.latitude === null || report.longitude === null) return
-    openPointReport({ lat: report.latitude, lon: report.longitude, name: report.areaName ?? "고른 자리", editing: report })
+    openPointReport({ lat: report.latitude, lon: report.longitude, name: report.areaName ?? "고른 위치", editing: report })
   }
   /**
    * 명소의 후기 목록에 든 명소 바로 옆의 내 좌표 후기를 고친다. 목록의 항목에는 위치가 없어 후기를 통째로 받은 뒤
@@ -1420,7 +1420,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         )}
         <button type="button" className="btn wide" onClick={() => showSheet("week")}>
           <CalendarIcon />
-          이곳의 이번 주 보기
+          이번 주 보기
         </button>
         <button type="button" className="btn wide pick-darker" onClick={findDarkerFromPick}>
           <FlaskIcon />
@@ -2017,7 +2017,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
             criteria={query}
             nightActions={(date) => (
               <button type="button" className="btn" onClick={() => openNight(date)}>
-                이 밤의 추천 순위 보기
+                이날 밤의 추천 순위 보기
               </button>
             )}
           />

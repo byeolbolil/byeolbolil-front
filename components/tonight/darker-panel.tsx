@@ -85,7 +85,7 @@ export function DarkerPanel({ state, originName, radiusKm, onRadius, selected, o
               )
             })}
           </ol>
-          <p className="sheet-note">실험 기능이에요. 지도 자료로 찾은 자리라, 차를 댈 수 있는지는 로드뷰로 확인해 주세요.</p>
+          <p className="sheet-note">실험 기능이에요. 지도 자료로 찾은 곳이라, 차를 댈 수 있는지는 로드뷰로 확인해 주세요.</p>
         </>
       )}
       <button type="button" className="x-btn" aria-label="더 어두운 곳 찾기 닫기" onClick={onClose}>

@@ -62,14 +62,14 @@ export function whyStory(place: Pick<NightPlace, "hours" | "bestWindow" | "moon"
     to: darkFrom,
     // 밤의 첫 칸부터 어두우면(오늘 밤을 한밤중에 연 경우) 언제 어두워졌는지는 말하지 않는다
     text: darkFrom === 0 ? `${atHour(hours[0])}에는 이미 하늘이 충분히 어두워요.` : `${atHour(hours[darkFrom])}부터 하늘이 충분히 어두워져요.`,
-    note: "해가 진 뒤 태양이 지평선 아래 12°까지 내려가야 별이 잘 보여요.",
+    note: "해가 지평선 아래 12°까지 내려가야 별이 잘 보여요.",
   })
 
   const cloudy = dark.filter((index) => !hours[index].clear).length
   steps.push({
     key: "cloud",
     to: Math.max(darkFrom, best[0]),
-    text: cloudy === 0 ? "어두운 시간 내내 구름이 적어요." : "구름이 30%를 넘는 시간은 별이 가려서 빼요.",
+    text: cloudy === 0 ? "어두운 시간 내내 구름이 적어요." : "구름이 30%를 넘는 시간은 별이 가려져서 빼요.",
     note: cloudy === 0 ? "구름이 30% 이하인 시간을 맑다고 봐요." : `어두운 ${dark.length}시간 중 ${cloudy}시간이 그래요.`,
   })
 
@@ -89,7 +89,7 @@ export function whyStory(place: Pick<NightPlace, "hours" | "bestWindow" | "moon"
       text,
       note: bright
         ? "달빛이 희미한 별을 가려서, 달이 떠 있는 시간은 점수를 낮게 쳐요."
-        : "오늘 달은 어두워서 별을 보는 데 크게 방해되지 않아요.",
+        : "달빛이 약해서 별을 보는 데 크게 방해되지 않아요.",
     })
   }
 
@@ -99,7 +99,7 @@ export function whyStory(place: Pick<NightPlace, "hours" | "bestWindow" | "moon"
     key: "best",
     to: best[1] + 1,
     text: `어둡고 맑은 ${subject(range)} 추천 시간이에요.`,
-    note: runs > 1 ? `맑은 구간 ${runs}개 가운데 점수가 가장 높은 곳이에요.` : `${bestWindow.hours}시간 동안 이어져요.`,
+    note: runs > 1 ? `맑은 구간 ${runs}개 가운데 점수가 가장 높은 구간이에요.` : `${bestWindow.hours}시간 동안 이어져요.`,
   })
   return { steps, best }
 }

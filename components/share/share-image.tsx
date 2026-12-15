@@ -108,7 +108,7 @@ export async function shareImage(card: ShareCard): Promise<ImageResponse> {
   const name = card.name ?? SITE_NAME
   const forecastLine = card.issuedAt ? `${card.issuedAt} 예보` : null
   const detail = card.closed
-    ? "이 밤은 길이 막혀 있어요"
+    ? "이날 밤은 길이 막혀 있어요"
     : card.levelText
       ? null
       : SITE_DESCRIPTION

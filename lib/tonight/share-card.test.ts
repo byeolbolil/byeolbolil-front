@@ -76,7 +76,7 @@ describe("공유 카드", () => {
     }
     const card = shareCardOf({ kind: "spot", spotId: 2, date: null }, closed, null, NOW)
     expect(card).toEqual({ name: "제천 덕주산성", date: "2026-11-28", closed: true })
-    expect(shareMeta(card).description).toBe("이 밤은 길이 막혀 있어요. 다른 밤을 살펴보세요.")
+    expect(shareMeta(card).description).toBe("이날 밤은 길이 막혀 있어요. 다른 밤을 살펴보세요.")
   })
 
   it("공유한 밤이 통제 기간이면 오늘 밤의 등급으로 바꾸지 않고 그 밤에 길이 막혔다고 담는다", () => {

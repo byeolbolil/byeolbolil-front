@@ -58,7 +58,7 @@ function moonHeadline(place: NightPlace): QuickFact | null {
     case "RISES_LATE":
       return { title: "달이 늦게 떠요", detail: `${koreanHour(hourOf(moon.darkUntil))}까지 어두워요` }
     case "UP_ALL_NIGHT":
-      return { title: "달이 밤새 떠 있어요", detail: `보름달 밝기의 ${Math.round(place.moonBrightness * 100)}%예요` }
+      return { title: "달이 밤새 떠 있어요", detail: `보름달의 ${Math.round(place.moonBrightness * 100)}%만큼 밝아요` }
   }
 }
 
@@ -166,7 +166,7 @@ export function emptyMessage(kind: EmptyKind, maxTravelHours: number | null): { 
     case "CLOUDY":
       return { title: "구름이 많은 밤이에요", detail: `${reach}이 모두 흐려요` }
     case "POOR":
-      return { title: "별 보기 아쉬운 밤이에요", detail: `${reach} 중에 가볼 만한 곳이 없어요` }
+      return { title: "별 보기 아쉬운 밤이에요", detail: `${reach} 중에 가 볼 만한 곳이 없어요` }
     case "ALL_EXCLUDED":
       return { title: "가까운 후보가 없어요", detail: `${reach}이 없어요. 설정에서 이동 시간을 늘려 보세요` }
     case "NO_FORECAST":

@@ -49,7 +49,7 @@ export function CandidateStrip({ night, shownKey, otherNight, onOpenPlace, onFol
   }
   if (list.length < 2) return null
   return (
-    <div className="cand-strip" ref={listRef} role="group" aria-label="그 밤 후보">
+    <div className="cand-strip" ref={listRef} role="group" aria-label="그날 밤 후보">
       {list.map((place, index) => (
         <button
           key={placeKey(place)}

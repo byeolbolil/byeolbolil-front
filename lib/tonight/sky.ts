@@ -55,7 +55,7 @@ export function skyHint(skyClass: SkyClass | undefined): string {
 export function skyRankText(skyRank: number | undefined): string {
   if (skyRank === undefined) return ""
   if (skyRank <= 50) return `국내 상위 ${skyRank}%의 어두운 하늘이에요`
-  return `국내 땅의 ${skyRank - 1}%가 이곳보다 어두워요`
+  return `하늘이 밝은 편이에요. 국내 땅의 ${skyRank - 1}%가 더 어두워요`
 }
 
 /** "인공 불빛이 자연 밤하늘의 약 4배예요". 모형으로 계산한 값이라 어림으로 말한다 */

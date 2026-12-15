@@ -873,7 +873,7 @@ export default function NightMap({
     const element = document.createElement("div")
     element.className = "report-mark"
     element.setAttribute("role", "img")
-    element.setAttribute("aria-label", "후기를 남긴 자리")
+    element.setAttribute("aria-label", "후기를 남긴 곳")
     // MapLibre가 표식 자체의 transform으로 자리를 잡으므로 기울인 모양은 안쪽에 그린다
     const pin = document.createElement("span")
     pin.appendChild(cameraSvg())
