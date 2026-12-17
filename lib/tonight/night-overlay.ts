@@ -1,30 +1,23 @@
 /**
- * 광해 지도에 겹치는 자료의 위치.
+ * 지도 타일을 두는 R2 저장소. 자료를 다시 만들면 새 폴더에 올리고 여기를 바꾼다. 파일은 오래 캐시하므로 덮어쓰지 않는다.
+ * 올리기 전의 타일은 환경변수로 주소를 바꿔 본다.
+ */
+const LIGHT_TILES = process.env.NEXT_PUBLIC_LIGHT_TILES_URL ?? "https://tiles.byeolbolil.com/light/2024-1"
+
+/**
+ * 광해 지도에 겹치는 자료. 세계를 덮는 래스터 타일이고, 레이어마다 PMTiles 파일 하나다.
  *
- * `scripts/render_light_layers.py`가 백엔드의 하늘 밝기 격자(밤 추천이 장소마다 읽는 것과 같은 격자)와 위성 불빛
- * 원본으로 만든다. 그림 세 장은 아래 범위를 웹 메르카토르로 그렸고, 스크립트가 마지막에 출력하는 범위와 같아야 한다.
- * 다르면 밝은 곳이 지도와 어긋난다.
+ * 백엔드 저장소의 `scripts/lightpollution/render_tiles.py`가 위성 불빛(VIIRS 2024)과 거기서 계산한 하늘 밝기로 그린다.
+ * 한국의 하늘 밝기는 밤 추천이 장소마다 읽는 격자와 같은 모형으로 계산한 값이다.
  */
 export const LIGHT_MAP = {
-  /** 하늘이 어두운 곳을 푸른빛으로 칠한 그림. 어두울수록 진하다 */
-  skyDark: "/map/sky-dark.webp",
+  /** 하늘이 어두운 곳. 자연 밤하늘의 5배에서 1배까지 푸른빛이 진해지고, 더 어두우면 청록빛으로 바뀐다 */
+  skyDark: `pmtiles://${LIGHT_TILES}/dark.pmtiles`,
   /** 은하수가 보이지 않는 하늘(10배 이상) 둘레의 빛무리 */
-  skyGlow: "/map/sky-glow.webp",
+  skyGlow: `pmtiles://${LIGHT_TILES}/glow.pmtiles`,
   /** 위성이 본 불빛 */
-  lights: "/map/lights.webp",
-  west: 124.5,
-  east: 131.0,
-  south: 32.9,
-  north: 38.7,
+  lights: `pmtiles://${LIGHT_TILES}/lights.pmtiles`,
 } as const
-
-/** MapLibre image 소스의 좌표 순서: 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래. */
-export const LIGHT_MAP_CORNERS: [[number, number], [number, number], [number, number], [number, number]] = [
-  [LIGHT_MAP.west, LIGHT_MAP.north],
-  [LIGHT_MAP.east, LIGHT_MAP.north],
-  [LIGHT_MAP.east, LIGHT_MAP.south],
-  [LIGHT_MAP.west, LIGHT_MAP.south],
-]
 
 /**
  * 기본 지도. OpenFreeMap의 공개 스타일을 그대로 쓴다. 키와 가입이 필요 없고 상업 이용이 허용되며, 출처 표기

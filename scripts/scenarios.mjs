@@ -1547,6 +1547,73 @@ const scenarios = {
     await context.close()
   },
 
+  /**
+   * 지도를 화면 가득 펼친다. 펼친 채로 표식을 누르면 지도 위에 미리보기가 뜨고, 자세히를 누르면 지도를 접고 장소 화면을
+   * 연다. 뒤로 가기와 Esc는 사이트를 떠나지 않고 지도만 접는다. 광해 타일은 세계를 덮어서, 축소하면 새로 받는다.
+   */
+  async mapFull(browser, kind) {
+    const tiles = []
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        context.on("response", (response) => {
+          if (response.url().includes(".pmtiles")) tiles.push(response.status())
+        })
+      },
+    })
+    if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
+    const stack = page.locator(".bb .mapstack:visible").first()
+    const fullButton = page.getByRole("button", { name: "전체 화면", exact: true })
+    await page.locator(".bb .pin:visible").first().waitFor({ timeout: 30_000 })
+    const covers = async () => {
+      const box = await stack.boundingBox()
+      const { width, height } = VIEWPORTS[kind].viewport
+      return box !== null && box.x === 0 && box.y === 0 && box.width === width && box.height === height
+    }
+    check(!(await covers()), "처음에는 지도가 화면의 일부다")
+    await fullButton.click()
+    await settle(page, 800)
+    check(await covers(), "전체 화면을 누르면 지도가 화면을 덮는다")
+    const top = await page.evaluate(() => {
+      const at = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 4)
+      return at?.closest(".mapstack") !== null
+    })
+    check(top, "아래쪽 탭이나 다른 칸이 지도 위로 올라오지 않는다")
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/map-full-${kind}.png` })
+
+    await page.goBack()
+    await settle(page, 600)
+    check(page.url().startsWith(BASE) && !(await covers()), "뒤로 가면 사이트를 떠나지 않고 지도만 접힌다")
+    await fullButton.click()
+    await settle(page, 600)
+    await page.keyboard.press("Escape")
+    await settle(page, 600)
+    check(!(await covers()), "Esc로도 접힌다")
+
+    await fullButton.click()
+    await settle(page, 600)
+    const before = tiles.length
+    for (let step = 0; step < 3; step++) {
+      await page.getByRole("button", { name: "축소" }).click()
+      await settle(page, 900)
+    }
+    check(tiles.length > before && tiles.every((status) => status === 206 || status === 200), `축소하면 한국 밖의 광해 타일을 받는다 (${tiles.length - before}번)`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/map-full-world-${kind}.png` })
+    await page.getByRole("button", { name: "처음 범위" }).click()
+    await settle(page, 1500)
+    await page.locator(".bb .pin:visible").first().click({ force: true })
+    const peek = page.locator(".bb .peek:visible").first()
+    await peek.waitFor({ timeout: 5_000 }).catch(() => {})
+    const name = ((await peek.locator(".nm").innerText({ timeout: 2_000 }).catch(() => "")).split("\n")[0] ?? "").trim()
+    check(name !== "" && (await covers()), `펼친 채로 표식을 누르면 지도 위에 미리보기가 뜬다 (${name})`)
+    await peek.getByRole("button", { name: "자세히" }).click()
+    await settle(page, 1200)
+    check(!(await page.locator(".bb .mapstack[data-full]").count()), "자세히를 누르면 지도가 접힌다")
+    check((await placeViewText(page)).includes(name), `그 장소의 화면이 열린다 (${name})`)
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
   async longPress(browser, kind) {
     if (kind !== "mobile") return

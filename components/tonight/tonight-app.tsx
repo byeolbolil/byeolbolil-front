@@ -515,6 +515,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     else if (layer === "profile") setProfileMember(null)
     else if (layer === "reviews") setReviewsTarget(null)
     else if (layer === "finder") endFinder()
+    else if (layer === "mapfull") setMapFull(false)
     else if (layer === "feed") {
       feedOpen.current = false
       setChosenTab(feedFrom.current)
@@ -682,6 +683,30 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     },
     [layers],
   )
+  /** 지도를 화면 가득 펼쳤는지. 펼칠 때 브라우저 기록을 한 칸 쌓아서 뒤로 가기로 접을 수 있다 */
+  const [mapFull, setMapFull] = useState(false)
+  const closeMapFull = useCallback(() => {
+    layers.close("mapfull")
+    setMapFull(false)
+  }, [layers])
+  const toggleMapFull = () => {
+    if (mapFull) {
+      closeMapFull()
+      return
+    }
+    setMapFull(true)
+    layers.open("mapfull")
+  }
+  const coversMap = sheet !== null || reviewsTarget !== null || profileMember !== null
+  useEffect(() => {
+    if (!mapFull || coversMap) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      // 검색창의 Esc는 검색창이 받는다
+      if (event.key === "Escape" && !(event.target instanceof HTMLInputElement)) closeMapFull()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [mapFull, coversMap, closeMapFull])
   /** 길이 막힌 명소의 경고창을 띄운다 */
   const openClosure = useCallback(
     (target: ClosureTarget) => {
@@ -696,6 +721,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
    * 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 고르기 전으로 돌아오게 한다. 이어서 다른 곳을 고를 때는 더 쌓지 않는다.
    */
   const showDetail = (key: string) => {
+    // 장소 화면은 화면 가득 펼친 지도 아래에 있다
+    closeMapFull()
     // 주소로 들어와 띄운 장소는 기록을 쌓지 않았다. 거기서 다른 곳을 고르면 그때 처음 고른 것처럼 쌓는다
     if (!detailOpen.current || entryShown.current) {
       entryShown.current = false
@@ -831,6 +858,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     scrollPanelTo(0, true)
   }
   const openPlace = (place: NightPlace) => {
+    closeMapFull()
     setDetailSnapshot(place)
     selectPlace(placeKey(place))
     setPeekKey(null)
@@ -1384,6 +1412,29 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   }
   const pickReviews = useNearbyCount(pick, reportRevision)
   const pickSaved = pick ? savedNear(pick) : null
+  /** 표식을 눌렀을 때의 미리보기. 좁은 화면의 지도와 화면 가득 펼친 지도에 띄운다 */
+  const peekCard = peekPlace ? (
+    <div className="peek">
+      <div className="nm">
+        {peekPlace.name} <Rating level={peekPlace.level} compact />
+      </div>
+      <div className="sb">
+        {joinParts([
+          peekPlace.viewpoint,
+          peekPlace.bestWindow ? windowText(peekPlace.bestWindow) : patternText(peekPlace.pattern),
+          travelText(peekPlace.travel),
+        ])}
+      </div>
+      <button type="button" className="btn primary" onClick={() => openPlace(peekPlace)}>
+        자세히
+      </button>
+      <PickSky state={peekSky} />
+      <button type="button" className="btn wide pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
+        <FlaskIcon />
+        더 어두운 곳 찾기
+      </button>
+    </div>
+  ) : null
   const pickCard = pick ? (
     <div className="peek pickcard">
       <div className="nm">{pickName}</div>
@@ -1622,30 +1673,11 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         onSelectDarker={selectDarker}
         closed={data?.closedPlaces ?? null}
         onSelectClosed={openClosure}
+        full={mapFull}
+        onToggleFull={toggleMapFull}
       >
         {finder ? finderCard : pickCard}
-        {peekPlace ? (
-          <div className="peek">
-            <div className="nm">
-              {peekPlace.name} <Rating level={peekPlace.level} compact />
-            </div>
-            <div className="sb">
-              {joinParts([
-                peekPlace.viewpoint,
-                peekPlace.bestWindow ? windowText(peekPlace.bestWindow) : patternText(peekPlace.pattern),
-                travelText(peekPlace.travel),
-              ])}
-            </div>
-            <button type="button" className="btn primary" onClick={() => openPlace(peekPlace)}>
-              자세히
-            </button>
-            <PickSky state={peekSky} />
-            <button type="button" className="btn wide pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
-              <FlaskIcon />
-              더 어두운 곳 찾기
-            </button>
-          </div>
-        ) : null}
+        {peekCard}
       </MapPanel>
       <section className="sec">
         <div className="sec-title">
@@ -1914,7 +1946,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
               nightDate={viewNightDate}
               placesDate={data?.date ?? null}
               nightLabel={viewNightName}
-              onSelect={openFromMap}
+              // 화면 가득 펼친 동안은 오른쪽 장소 화면이 가려져 있어서 지도 위에 미리보기를 띄운다
+              onSelect={mapFull ? peekOnMap : openFromMap}
               pick={pick}
               onPick={pickOnMap}
               onClearPick={clearPick}
@@ -1927,10 +1960,14 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
               onSelectDarker={selectDarker}
               closed={data?.closedPlaces ?? null}
               onSelectClosed={openClosure}
+              full={mapFull}
+              onToggleFull={toggleMapFull}
             >
               {finder ? finderCard : pickCard}
               {/* 그 밤의 예보는 오른쪽 장소 화면에 있으므로, 지도 위에는 이름과 하늘 밝기만 둔다 */}
-              {peekPlace && !pick ? (
+              {mapFull ? (
+                peekCard
+              ) : peekPlace && !pick ? (
                 <div className="peek pickcard">
                   <div className="nm">{peekPlace.name}</div>
                   {peekPlace.viewpoint ? <div className="sb">{peekPlace.viewpoint}</div> : null}
