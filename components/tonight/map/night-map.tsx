@@ -110,6 +110,8 @@ function layoutLabels(container: HTMLElement, zoom: number) {
 const SEARCH_ZOOM = 9.5
 /** 위치 맞추기를 눌렀을 때 이미 그곳을 보고 있다고 치는 화면 거리(px) */
 const RECENTER_SLACK = 24
+/** 꾹 눌러 고른 뒤 이 시간(ms) 안에 들어온 누르기는 손가락을 뗀 것으로 본다. 근거 자료가 없는 값이다 */
+const PRESS_RELEASE_MS = 1500
 const FIT_PADDING = 28
 
 // MapLibre 6은 워커를 별도 파일로 두고 그 주소를 알려 줘야 한다. 번들러가 파일을 정적 자산으로 내보낸다.
@@ -202,6 +204,8 @@ function decorateDark(map: MapLibreMap, layer: MapLayer) {
   for (const [id, property, value] of paint) {
     if (map.getLayer(id)) map.setPaintProperty(id, property, value)
   }
+  // 빙하를 칠하는 레이어는 광해 지도 위에 있어서 그린란드와 남극의 푸른빛을 가린다
+  if (map.getLayer("landcover_glacier")) map.setPaintProperty("landcover_glacier", "fill-opacity", 0)
   for (const styleLayer of map.getStyle().layers) {
     if (styleLayer.type === "symbol" && styleLayer.id.startsWith("place_")) {
       // 밝은 불빛 위에서도 읽히도록 글자를 밝게 하고 어두운 테두리를 두른다
@@ -592,6 +596,8 @@ export default function NightMap({
       const at = map.project([current.lon, current.lat])
       return Math.hypot(at.x - point.x, at.y - point.y) <= PICK_HIT_PX
     }
+    /** 꾹 눌러 자리를 고른 때. 손가락을 떼면 같은 자리에 누르기가 한 번 더 들어와서, 그것이 방금 고른 자리를 풀지 않게 한다 */
+    let pressedAt = 0
     const longPress = createLongPress((point: { x: number; y: number }) => {
       if (hitsPick(point)) {
         onClearPickRef.current?.()
@@ -599,6 +605,7 @@ export default function NightMap({
       }
       const lngLat = map.unproject([point.x, point.y])
       navigator.vibrate?.(15)
+      pressedAt = Date.now()
       onPickRef.current?.({ lat: lngLat.lat, lon: lngLat.lng })
     })
     const canvas = map.getCanvas()
@@ -644,6 +651,8 @@ export default function NightMap({
     container.addEventListener("contextmenu", onContextMenu)
     map.on("movestart", () => longPress.cancel())
     map.on("click", (event) => {
+      // 꾹 누르던 손가락을 뗀 것이면 방금 고른 자리를 그대로 둔다
+      if (Date.now() - pressedAt < PRESS_RELEASE_MS) return
       // 고른 자리를 다시 누르면 손가락이든 마우스든 고르기를 푼다
       if (hitsPick(event.point)) {
         onClearPickRef.current?.()

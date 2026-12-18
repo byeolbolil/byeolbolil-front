@@ -199,6 +199,8 @@ export interface SkyAt {
   skyRank?: number
   /** 둘레 1km가 가로등과 건물 불빛으로 밝은지 */
   litSurroundings?: boolean
+  /** 밤 평가와 이번 주를 볼 수 있는 범위(한국 둘레)인지. 밖이면 하늘 밝기만 있다 */
+  supported?: boolean
 }
 
 export function skyUrl(position: { lat: number; lon: number }): string {
@@ -211,6 +213,7 @@ export function unwrapSky(body: unknown): SkyAt {
   }
   const sky: SkyAt = knownSky(body.data)
   if (typeof body.data.litSurroundings === "boolean") sky.litSurroundings = body.data.litSurroundings
+  if (typeof body.data.supported === "boolean") sky.supported = body.data.supported
   return sky
 }
 
