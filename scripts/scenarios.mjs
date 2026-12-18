@@ -206,9 +206,15 @@ async function pickOnMap(page, context, kind) {
   if (kind === "mobile") await page.getByRole("tab", { name: "지도" }).click()
   await page.waitForSelector(".bb .pin", { timeout: 60_000 })
   await settle(page, 2500)
+  // 표식이 없는 동해를 누른다. 지도가 얼마나 넓게 보이든 한국 가까이를 고르도록 가장 동쪽, 가장 북쪽 표식에서 조금 벗어난 자리를 잡는다
   const box = await page.locator(".bb .maplibregl-canvas:visible").first().boundingBox()
-  // 표식이 드문 동해 쪽을 누른다
-  const point = { x: box.x + box.width * 0.8, y: box.y + box.height * 0.35 }
+  const point = await page.evaluate((map) => {
+    const inside = (rect) => rect.width > 0 && rect.left >= map.x && rect.right <= map.x + map.width && rect.top >= map.y && rect.bottom <= map.y + map.height
+    const pins = [...document.querySelectorAll(".bb .pin")].map((pin) => pin.getBoundingClientRect()).filter(inside)
+    // 표식의 폭에는 이름표가 들어 있어 왼쪽 끝에서 잰다
+    const x = Math.max(...pins.map((rect) => rect.left)) + 40
+    return { x: Math.min(x, map.x + map.width - 24), y: Math.min(...pins.map((rect) => rect.top)) - 5 }
+  }, box)
   if (kind === "mobile") {
     const cdp = await context.newCDPSession(page)
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
@@ -1599,13 +1605,40 @@ const scenarios = {
     }
     check(tiles.length > before && tiles.every((status) => status === 206 || status === 200), `축소하면 한국 밖의 광해 타일을 받는다 (${tiles.length - before}번)`)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/map-full-world-${kind}.png` })
-    await page.getByRole("button", { name: "처음 범위" }).click()
+    await page.getByRole("button", { name: "위치 맞추기" }).click()
     await settle(page, 1500)
     await page.locator(".bb .pin:visible").first().click({ force: true })
     const peek = page.locator(".bb .peek:visible").first()
     await peek.waitFor({ timeout: 5_000 }).catch(() => {})
     const name = ((await peek.locator(".nm").innerText({ timeout: 2_000 }).catch(() => "")).split("\n")[0] ?? "").trim()
     check(name !== "" && (await covers()), `펼친 채로 표식을 누르면 지도 위에 미리보기가 뜬다 (${name})`)
+
+    // 고른 장소가 있으면 위치 맞추기가 그 장소를 가운데로 데려온다. 한 번 더 누르면 처음 범위다
+    const offCentre = () =>
+      page.evaluate(() => {
+        const pin = document.querySelector(".bb .mapstack[data-full] .pin.sel")?.getBoundingClientRect()
+        const map = document.querySelector(".bb .mapstack[data-full] .mapcanvas")?.getBoundingClientRect()
+        if (!pin || !map) return null
+        return Math.round(Math.hypot(pin.x + pin.width / 2 - (map.x + map.width / 2), pin.y + pin.height / 2 - (map.y + map.height / 2)))
+      })
+    // 표식 사이의 화면 거리로 지도가 얼마나 넓게 보이는지 잰다
+    const spread = () =>
+      page.evaluate(() => {
+        const xs = [...document.querySelectorAll(".bb .mapstack[data-full] .pin")].map((pin) => pin.getBoundingClientRect().x)
+        return Math.round(Math.max(...xs) - Math.min(...xs))
+      })
+    for (let step = 0; step < 2; step++) {
+      await page.getByRole("button", { name: "축소" }).click()
+      await settle(page, 700)
+    }
+    await page.getByRole("button", { name: "위치 맞추기" }).click()
+    await settle(page, 2000)
+    const near = await offCentre()
+    const zoomedIn = await spread()
+    check(near !== null && near < 60, `위치 맞추기를 누르면 고른 장소가 지도 가운데로 온다 (가운데에서 ${near}px)`)
+    await page.getByRole("button", { name: "위치 맞추기" }).click()
+    await settle(page, 2000)
+    check((await spread()) < zoomedIn / 4, `이미 그곳을 보고 있을 때 누르면 처음 범위로 돌아간다 (표식 사이 ${zoomedIn} → ${await spread()}px)`)
     await peek.getByRole("button", { name: "자세히" }).click()
     await settle(page, 1200)
     check(!(await page.locator(".bb .mapstack[data-full]").count()), "자세히를 누르면 지도가 접힌다")
@@ -1617,7 +1650,7 @@ const scenarios = {
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
   async longPress(browser, kind) {
     if (kind !== "mobile") return
-    const { context, page, errors } = await open(browser, kind)
+    const { context, page, errors } = await open(browser, kind, { setup: fakePickApis })
     await page.getByRole("tab", { name: "지도" }).click()
     await page.waitForSelector(".bb .pin", { timeout: 60_000 })
     await settle(page, 2500)
@@ -5820,7 +5853,7 @@ const scenarios = {
     await card.getByRole("button", { name: "고른 위치 지우기" }).click()
     await settle(page, 400)
     // 찾기 모드가 좁혀 놓은 지도를 전국으로 되돌려 장소 표식이 화면에 들어오게 한다
-    await page.locator('.bb button[aria-label="처음 범위"]:visible').first().click()
+    await page.locator('.bb button[aria-label="위치 맞추기"]:visible').first().click()
     await settle(page, 1500)
     await page.locator(".bb .pin:visible").first().click({ force: true })
     const peek = page.locator(".bb .peek:not(.finder):visible").first()

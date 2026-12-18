@@ -31,10 +31,10 @@ export const MAP_STYLES = {
   base: "https://tiles.openfreemap.org/styles/liberty",
 } as const
 
-/** 처음에 보여주는 범위. 제주에서 강원 북부까지다. */
-export const KOREA_BOUNDS: [[number, number], [number, number]] = [
-  [125.6, 33.0],
-  [129.8, 38.7],
+/** 처음에 보여주는 범위. 한국을 가운데 두고 상하이 앞바다와 일본 규슈, 혼슈 서쪽까지 들어온다. */
+export const START_BOUNDS: [[number, number], [number, number]] = [
+  [122.0, 32.0],
+  [133.0, 39.5],
 ]
 
 /** 지도 레이어. 후기 레이어는 광해 지도를 흐리게 깔고 후기가 있는 곳에 카메라 표식을 둔다 */

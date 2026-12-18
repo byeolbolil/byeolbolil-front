@@ -187,7 +187,7 @@ export function MapPanel({
         <ul className="light-key">
           <li>
             <i data-key="dark" />
-            파랑, 청록 순으로 하늘이 더 어두워요
+            푸를수록 하늘이 어두워요
           </li>
         </ul>
         <div className="credit">자료: VIIRS 2024</div>

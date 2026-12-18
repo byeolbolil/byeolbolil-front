@@ -24,7 +24,7 @@ import {
 import { hourAt } from "@/lib/tonight/hours"
 import { createLongPress, LONG_PRESS_SLOP_PX } from "@/lib/tonight/long-press"
 import {
-  KOREA_BOUNDS,
+  START_BOUNDS,
   LIGHT_MAP,
   MAP_STYLES,
   type MapLayer,
@@ -108,6 +108,8 @@ function layoutLabels(container: HTMLElement, zoom: number) {
 }
 /** 검색으로 고른 곳으로 옮길 때 적어도 이만큼은 당긴다. 군 하나가 화면에 들어오는 정도다 */
 const SEARCH_ZOOM = 9.5
+/** 위치 맞추기를 눌렀을 때 이미 그곳을 보고 있다고 치는 화면 거리(px) */
+const RECENTER_SLACK = 24
 const FIT_PADDING = 28
 
 // MapLibre 6은 워커를 별도 파일로 두고 그 주소를 알려 줘야 한다. 번들러가 파일을 정적 자산으로 내보낸다.
@@ -562,7 +564,7 @@ export default function NightMap({
     const map = new MapLibreMap({
       container,
       style: styleRef.current,
-      bounds: KOREA_BOUNDS,
+      bounds: START_BOUNDS,
       fitBoundsOptions: { padding: FIT_PADDING },
       minZoom: 2,
       maxZoom: 12,
@@ -1015,7 +1017,23 @@ export default function NightMap({
   }, [selectedKey])
 
   const zoomBy = (delta: number) => mapRef.current?.easeTo({ zoom: mapRef.current.getZoom() + delta })
-  const resetView = () => mapRef.current?.fitBounds(KOREA_BOUNDS, { padding: FIT_PADDING })
+  // 고른 장소가 있으면 그곳, 없으면 출발지를 가운데에 둔다. 이미 그곳을 보고 있거나 둘 다 없으면 처음 범위로 돌아간다
+  const recenter = () => {
+    const map = mapRef.current
+    if (!map) return
+    const place = selectedKey ? places.find((candidate) => placeKey(candidate) === selectedKey) : null
+    const target = place ? { lat: place.latitude, lon: place.longitude } : origin
+    if (target) {
+      const at = map.project([target.lon, target.lat])
+      const canvas = map.getContainer()
+      const off = Math.hypot(at.x - canvas.clientWidth / 2, at.y - canvas.clientHeight / 2)
+      if (off > RECENTER_SLACK || map.getZoom() < SEARCH_ZOOM - 0.1) {
+        map.easeTo({ center: [target.lon, target.lat], zoom: Math.max(map.getZoom(), SEARCH_ZOOM), duration: 800 })
+        return
+      }
+    }
+    map.fitBounds(START_BOUNDS, { padding: FIT_PADDING })
+  }
 
   return (
     <div className="mapwrap">
@@ -1029,9 +1047,11 @@ export default function NightMap({
           <button type="button" aria-label="축소" onClick={() => zoomBy(-1)}>
             −
           </button>
-          <button type="button" aria-label="처음 범위" onClick={resetView}>
+          <button type="button" aria-label="위치 맞추기" onClick={recenter}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path d="M4 4v6h6M4.6 10A8 8 0 1 1 4 14" />
+              <circle cx="12" cy="12" r="6.5" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
             </svg>
           </button>
           {onToggleFull ? (
