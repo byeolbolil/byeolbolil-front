@@ -253,6 +253,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   const pickArea = useAreaName(pick?.source === "map" ? pick : null)
   const pickName = pick ? (pick.name ?? (pickArea ? `${pickArea} 근처` : "고른 위치")) : ""
   const pickSky = useSkyAt(pick)
+  /** 고른 자리가 한국 밖이면 밤 평가와 북마크, 후기를 쓸 수 없어 하늘 밝기만 보여 준다 */
+  const pickAbroad = pickSky?.status === "ready" && pickSky.sky.supported === false
   /** 목록이나 지도에서 골라 카드에 띄운 장소의 키. null이면 그 밤에 가장 좋은 곳을 보여준다 */
   const [detailKey, setDetailKey] = useState<string | null>(null)
   /** 고른 명소의 ID. 저장하거나 빼면 장소의 키가 바뀌므로(SPOT과 BOOKMARK) 명소 ID로도 찾는다 */
@@ -1442,7 +1444,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         {joinParts([pick.address, `${pick.lat.toFixed(3)}, ${pick.lon.toFixed(3)}`])}
       </div>
       <PickSky state={pickSky} />
-      <div className="pick-actions">
+      {pickAbroad ? <div className="pick-sky muted">한국 밖은 하늘 밝기만 볼 수 있어요</div> : null}
+      <div className="pick-actions" hidden={pickAbroad}>
         <button type="button" className="btn" onClick={startFromPick}>
           여기서 출발
         </button>
@@ -1490,7 +1493,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
               : `근처 후기 ${pickReviews.count}${pickReviews.more ? "개 넘게" : "개"}`}
         </button>
       </div>
-      <div className="pick-links">
+      <div className="pick-links" hidden={pickAbroad}>
         <a href={roadviewUrl(pick)} target="_blank" rel="noopener noreferrer">
           로드뷰
           <ExternalIcon />

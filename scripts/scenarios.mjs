@@ -1647,6 +1647,33 @@ const scenarios = {
     await context.close()
   },
 
+  /** 한국 밖의 자리를 고르면 하늘 밝기만 보여 주고, 한국에서만 되는 버튼은 내놓지 않는다 */
+  async pickAbroad(browser, kind) {
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await fakePickApis(context)
+        const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+        await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
+          const url = new URL(route.request().url())
+          const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", litSurroundings: false, supported: false }
+          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+        })
+      },
+    })
+    await pickOnMap(page, context, kind)
+    const card = page.locator(".bb .pickcard:visible").first()
+    await card.getByText("한국 밖은 하늘 밝기만 볼 수 있어요").waitFor({ timeout: 5_000 }).catch(() => {})
+    const text = await card.innerText()
+    check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
+    check((await card.locator(".pick-sky-head").count()) === 1, "하늘 밝기는 그대로 보여 준다")
+    const shown = await Promise.all(["이번 주 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
+    check(shown.every((visible) => !visible), `이번 주 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
+    check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pick-abroad-${kind}.png` })
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
   async longPress(browser, kind) {
     if (kind !== "mobile") return

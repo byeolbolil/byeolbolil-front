@@ -18,6 +18,11 @@ describe("한 좌표의 하늘 밝기", () => {
     expect(unwrapSky({ success: true, data: { latitude: 35, longitude: 140 } })).toEqual({})
   })
 
+  it("한국 밖이면 밤 평가를 볼 수 없는 곳이라고 받는다", () => {
+    const body = { success: true, data: { latitude: 35.68, longitude: 139.76, skyBrightness: 72.8, skyClass: "URBAN", litSurroundings: true, supported: false } }
+    expect(unwrapSky(body)).toEqual({ skyBrightness: 72.8, skyClass: "URBAN", litSurroundings: true, supported: false })
+  })
+
   it("모르는 등급은 버린다", () => {
     expect(unwrapSky({ success: true, data: { skyBrightness: 3, skyClass: "BORTLE_4" } })).toEqual({ skyBrightness: 3 })
   })
