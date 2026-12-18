@@ -68,6 +68,9 @@ interface MapPanelProps {
   closed?: readonly ClosedPlace[] | null
   /** 막힌 명소의 표식을 눌렀을 때 */
   onSelectClosed?: (place: ClosedPlace) => void
+  /** 지도를 화면 가득 펼쳤는지 */
+  full?: boolean
+  onToggleFull?: () => void
 }
 
 /**
@@ -95,6 +98,8 @@ export function MapPanel({
   onSelectDarker,
   closed = null,
   onSelectClosed,
+  full = false,
+  onToggleFull,
   children,
 }: MapPanelProps) {
   const [layer, setLayer] = useState<MapLayer>("night")
@@ -178,7 +183,7 @@ export function MapPanel({
   const legend =
     layer === "night" ? (
       <>
-        {/* 밝게 빛나는 곳이 불빛이라는 것은 설명 없이도 읽혀서, 뜻을 알기 어려운 푸른빛만 적는다 */}
+        {/* 밝게 빛나는 곳이 불빛이라는 것은 설명 없이도 읽혀서, 뜻을 알기 어려운 어두운 쪽의 색만 적는다 */}
         <ul className="light-key">
           <li>
             <i data-key="dark" />
@@ -224,7 +229,7 @@ export function MapPanel({
     ) : null
 
   return (
-    <div className={`mapstack${layer === "cloud" ? " cloud" : ""}`}>
+    <div className={`mapstack${layer === "cloud" ? " cloud" : ""}`} data-full={full || undefined}>
       <NightMap
         places={darker ? NO_PLACES : shownPlaces}
         selectedKey={selectedKey}
@@ -246,6 +251,8 @@ export function MapPanel({
         onSelectDarker={onSelectDarker}
         closed={darker ? null : closed}
         onSelectClosed={onSelectClosed}
+        full={full}
+        onToggleFull={onToggleFull}
         controls={
           <>
             <div className="seg" role="group" aria-label="지도 레이어">

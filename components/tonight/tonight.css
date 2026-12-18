@@ -1712,7 +1712,8 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .view > * {
-      animation: bb-rise 0.35s ease-out both;
+      /* 끝난 뒤에도 transform이 남으면(both) 화면 가득 펼친 지도가 이 칸 안에 갇힌다 */
+      animation: bb-rise 0.35s ease-out backwards;
     }
     .rating .stars svg {
       animation: bb-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
@@ -1852,6 +1853,28 @@
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
+  }
+  /* 화면 가득 펼친 지도. 아래 탭과 머리는 덮고, 후기 화면과 시트는 그 위로 열린다 */
+  .mapstack[data-full] {
+    position: fixed;
+    inset: 0;
+    z-index: 32;
+    height: auto;
+    gap: 0;
+    background: var(--night-0);
+    overscroll-behavior: contain;
+  }
+  .mapstack[data-full] .mapwrap {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    border-radius: 0;
+  }
+  .mapstack[data-full] .map-legend {
+    display: none;
+  }
+  .mapstack[data-full] .timebar {
+    border-radius: 0;
   }
   .map-loading {
     display: grid;
@@ -2000,7 +2023,7 @@
     border-radius: var(--r-4);
     margin: 8px 0 4px;
   }
-  /* 광해 지도의 범례. 색은 scripts/render_light_layers.py에 맞춘다 */
+  /* 광해 지도의 범례. 색은 백엔드 저장소의 scripts/lightpollution/render_tiles.py에 맞춘다 */
   .light-key {
     list-style: none;
     margin: 8px 0 4px;
@@ -2021,10 +2044,10 @@
     height: 10px;
     border-radius: var(--r-4);
   }
-  /* 오른쪽이 가장 어두운 하늘의 진한 푸른빛이다 */
+  /* 오른쪽이 가장 어두운 하늘의 청록빛이다 */
   .light-key i[data-key="dark"] {
-    width: 22px;
-    background: linear-gradient(90deg, color-mix(in oklch, var(--sky-clear) 4%, transparent), color-mix(in oklch, var(--sky-clear) 50%, transparent));
+    width: 32px;
+    background: linear-gradient(90deg, color-mix(in oklch, var(--map-dark) 4%, transparent), color-mix(in oklch, var(--map-dark) 50%, transparent) 60%, color-mix(in oklch, var(--map-darkest) 60%, transparent));
   }
   .ramp.cloud {
     background: linear-gradient(90deg in oklch, var(--star), var(--cloud));

@@ -201,12 +201,10 @@ lib/
   site.ts                   운영 주소와 검색 사이트 소유 확인 값
 public/
   sky/                      하늘 사진
-  map/                      광해 지도 그림(어두운 하늘, 도시 빛무리, 위성 불빛)
   guide/                    별 보기 안내의 사진(재사용 허락 자료, 크기만 줄임)과 안내마다의 미리보기 그림
   icon.svg, favicon.ico     파비콘
   icons/, sw.js, offline.html   로고(워드마크)와 설치용 아이콘, 서비스 워커, 연결이 없을 때의 화면
 scripts/
-  render_light_layers.py    광해 지도 자료 만들기
   render-icons.mjs          로고와 아이콘 만들기 (워드마크, 파비콘, 설치용 아이콘)
   render-guide-og.mjs       별 보기 안내마다의 미리보기 그림 만들기
   walkthrough.mjs           브라우저 점검
@@ -239,18 +237,14 @@ scripts/
 
 - 바탕 지도는 OpenFreeMap의 공개 스타일(`dark`, `liberty`)이다. 가입이나 키 없이 쓸 수 있고 출처 표기가 필요하다.
   MapLibre가 지도 오른쪽 아래에 "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"을 적는다.
-- 광해 지도는 스팟을 찾는 데 쓰도록 두 가지를 겹친다. 하늘 밝기(백엔드의 `skyglow_korea.bin.gz`, 밤 추천이 장소마다
-  읽는 값)로는 어느 지역의 하늘이 어두운지를, 위성 불빛(VIIRS 2024)으로는 그 둘레에 마을이나 도로 불빛이 있는지를 본다.
-  하늘 밝기는 양 끝만 칠한다. 어두운 곳은 푸르게(5배 아래, 어두울수록 진하게), 은하수가 안 보이는 10배 이상은 빛무리로.
+- 광해 지도는 스팟을 찾는 데 쓰도록 두 가지를 겹친다. 하늘 밝기(밤 추천이 장소마다 읽는 값과 같은
+  모형)로는 어느 지역의 하늘이 어두운지를, 위성 불빛(VIIRS 2024)으로는 그 둘레에 마을이나 도로 불빛이 있는지를 본다.
+  하늘 밝기는 양 끝만 칠한다. 어두운 곳은 푸르게(5배 아래, 어두울수록 진하게, 1배 아래는 청록으로), 은하수가 안 보이는 10배 이상은 빛무리로.
   숫자는 지도에 적지 않고, 지도를 누르면 고른 자리 카드에 나온다. 푸른빛은 바다 레이어 아래에 깔아 땅에만 보인다.
-  자료를 다시 만들려면 다음을 실행한다. `rasterio`가 필요하다. 출력된 범위가 `lib/tonight/night-overlay.ts`와
-  다르면 그 좌표도 바꾼다.
-
-  ```bash
-  python scripts/render_light_layers.py <백엔드 저장소>/src/main/resources/skyglow/skyglow_korea.bin.gz <vnl2024_korea.tif> public/map
-  ```
-
-  `vnl2024_korea.tif`는 백엔드 저장소의 `scripts/lightpollution/crop_radiance.py`가 위성 원본에서 잘라 만든다.
+  세계를 덮는 래스터 타일이고, 레이어마다 PMTiles 파일 하나로 묶어 R2(`tiles.byeolbolil.com`)에 둔다. 브라우저는 보이는 곳의
+  타일만 범위 요청으로 읽는다. 자료를 만들고 묶는 법은 백엔드 저장소의 `scripts/lightpollution/README.md`에 있다. 새로 만든
+  자료는 새 폴더에 올리고 `lib/tonight/night-overlay.ts`의 주소를 바꾼다. 올리기 전에 보려면 `NEXT_PUBLIC_LIGHT_TILES_URL`에
+  세 파일이 있는 주소를 넣는다(범위 요청과 CORS를 받아 주는 서버여야 한다).
 
 - 구름 레이어는 구름의 모양을 그리지 않는다. 고른 시각에 각 장소의 예보 구름량으로 표식을 칠한다.
 - 하늘 사진은 재사용이 허락된 자료만 내려받아 쓴다. 작가와 라이선스는 사진 위와 "추천 기준과 출처"에 적는다.

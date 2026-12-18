@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  addProtocol,
   AttributionControl,
   type CanvasSource,
   type ExpressionSpecification,
@@ -9,6 +10,7 @@ import {
   setWorkerUrl,
 } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
+import { Protocol } from "pmtiles"
 import { useEffect, useRef, type ReactNode } from "react"
 import {
   blendFields,
@@ -22,9 +24,8 @@ import {
 import { hourAt } from "@/lib/tonight/hours"
 import { createLongPress, LONG_PRESS_SLOP_PX } from "@/lib/tonight/long-press"
 import {
-  KOREA_BOUNDS,
+  START_BOUNDS,
   LIGHT_MAP,
-  LIGHT_MAP_CORNERS,
   MAP_STYLES,
   type MapLayer,
 } from "@/lib/tonight/night-overlay"
@@ -42,11 +43,16 @@ import type { ClosedPlace, NightPlace } from "@/lib/tonight/types"
 import { levelStars, levelText } from "@/lib/tonight/wording"
 import { STAR_PATH } from "../icons"
 
+/** 파일의 목록을 기억해 두므로 지도를 다시 만들어도 하나를 같이 쓴다 */
+const pmtiles = new Protocol()
+
 const SVG_NS = "http://www.w3.org/2000/svg"
 /** 광해 지도의 레이어. 어두운 하늘은 바다 아래에 깔고, 빛무리와 불빛은 도로 위에 얹는다 */
 const SKY_DARK_ID = "sky-dark"
 const SKY_GLOW_ID = "sky-glow"
 const LIGHTS_ID = "lights"
+/** 광해 타일 한 장의 화소 수. 백엔드 저장소의 `render_tiles.py`와 같아야 한다 */
+const LIGHT_TILE_SIZE = 512
 const CLOUD_ID = "cloud-field"
 /** 구름 그림의 가로 화소 수. 격자가 40km 간격이라 이보다 촘촘해도 더 보이는 것이 없다 */
 const CLOUD_WIDTH = 288
@@ -102,6 +108,8 @@ function layoutLabels(container: HTMLElement, zoom: number) {
 }
 /** 검색으로 고른 곳으로 옮길 때 적어도 이만큼은 당긴다. 군 하나가 화면에 들어오는 정도다 */
 const SEARCH_ZOOM = 9.5
+/** 위치 맞추기를 눌렀을 때 이미 그곳을 보고 있다고 치는 화면 거리(px) */
+const RECENTER_SLACK = 24
 const FIT_PADDING = 28
 
 // MapLibre 6은 워커를 별도 파일로 두고 그 주소를 알려 줘야 한다. 번들러가 파일을 정적 자산으로 내보낸다.
@@ -143,6 +151,9 @@ interface NightMapProps {
   closed?: readonly ClosedPlace[] | null
   /** 막힌 명소의 표식을 눌렀을 때 */
   onSelectClosed?: (place: ClosedPlace) => void
+  /** 지도를 화면 가득 펼쳤는지 */
+  full?: boolean
+  onToggleFull?: () => void
   /** 지도 위 오른쪽에 놓는 조작부(레이어 전환) */
   controls?: ReactNode
   /** 지도 위에 얹는 카드들 */
@@ -219,7 +230,7 @@ function attachLightMap(map: MapLibreMap) {
   const aboveShapes = layers[lastShape + 1]?.id
 
   const raster = (id: string, url: string, before: string | undefined) => {
-    if (!map.getSource(id)) map.addSource(id, { type: "image", url, coordinates: LIGHT_MAP_CORNERS })
+    if (!map.getSource(id)) map.addSource(id, { type: "raster", url, tileSize: LIGHT_TILE_SIZE })
     if (!map.getLayer(id)) {
       map.addLayer({ id, type: "raster", source: id, paint: { "raster-fade-duration": 0 } }, before)
     }
@@ -507,6 +518,8 @@ export default function NightMap({
   onSelectDarker,
   closed = null,
   onSelectClosed,
+  full = false,
+  onToggleFull,
   controls,
   children,
 }: NightMapProps) {
@@ -546,12 +559,14 @@ export default function NightMap({
     const container = containerRef.current
     if (!container) return
     setWorkerUrl(WORKER_URL)
+    // 광해 타일은 PMTiles 파일에서 필요한 부분만 읽는다. 여러 번 불러도 같은 이름을 다시 맡을 뿐이다
+    addProtocol("pmtiles", pmtiles.tile)
     const map = new MapLibreMap({
       container,
       style: styleRef.current,
-      bounds: KOREA_BOUNDS,
+      bounds: START_BOUNDS,
       fitBoundsOptions: { padding: FIT_PADDING },
-      minZoom: 5,
+      minZoom: 2,
       maxZoom: 12,
       attributionControl: false,
       dragRotate: false,
@@ -1002,7 +1017,23 @@ export default function NightMap({
   }, [selectedKey])
 
   const zoomBy = (delta: number) => mapRef.current?.easeTo({ zoom: mapRef.current.getZoom() + delta })
-  const resetView = () => mapRef.current?.fitBounds(KOREA_BOUNDS, { padding: FIT_PADDING })
+  // 고른 장소가 있으면 그곳, 없으면 출발지를 가운데에 둔다. 이미 그곳을 보고 있거나 둘 다 없으면 처음 범위로 돌아간다
+  const recenter = () => {
+    const map = mapRef.current
+    if (!map) return
+    const place = selectedKey ? places.find((candidate) => placeKey(candidate) === selectedKey) : null
+    const target = place ? { lat: place.latitude, lon: place.longitude } : origin
+    if (target) {
+      const at = map.project([target.lon, target.lat])
+      const canvas = map.getContainer()
+      const off = Math.hypot(at.x - canvas.clientWidth / 2, at.y - canvas.clientHeight / 2)
+      if (off > RECENTER_SLACK || map.getZoom() < SEARCH_ZOOM - 0.1) {
+        map.easeTo({ center: [target.lon, target.lat], zoom: Math.max(map.getZoom(), SEARCH_ZOOM), duration: 800 })
+        return
+      }
+    }
+    map.fitBounds(START_BOUNDS, { padding: FIT_PADDING })
+  }
 
   return (
     <div className="mapwrap">
@@ -1016,11 +1047,22 @@ export default function NightMap({
           <button type="button" aria-label="축소" onClick={() => zoomBy(-1)}>
             −
           </button>
-          <button type="button" aria-label="처음 범위" onClick={resetView}>
+          <button type="button" aria-label="위치 맞추기" onClick={recenter}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6" />
+              <circle cx="12" cy="12" r="6.5" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
             </svg>
           </button>
+          {onToggleFull ? (
+            <button type="button" aria-label={full ? "전체 화면 닫기" : "전체 화면"} onClick={onToggleFull}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path
+                  d={full ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"}
+                />
+              </svg>
+            </button>
+          ) : null}
         </div>
       </div>
       {children}
