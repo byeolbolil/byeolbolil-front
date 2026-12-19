@@ -1445,13 +1445,10 @@ function AiClaude() {
   return (
     <div className="gd-form">
       <div className="gd-form-head">
-        <b>커넥터</b>
-        <span className="gd-pill" data-mark="">
-          커스텀 커넥터 추가
-        </span>
+        <b>커스텀 커넥터 추가</b>
       </div>
-      <Field name="이름" value="별볼일" />
-      <Field name="주소" value={MCP_URL} mono mark />
+      <Field name="서버 URL" value={MCP_URL} mono mark />
+      <span className="gd-pill gd-form-go">계속</span>
     </div>
   )
 }
