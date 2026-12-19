@@ -16,7 +16,10 @@ import {
   otherGuides,
   GUIDE_CHECKS,
   PHOTO_SETTING_GLOSS,
+  MCP_URL,
+  SOURCES_CHECKED,
   type Guide,
+  type GuideBlock,
   type GuideFigure,
 } from "./content"
 import { guideIndexMetadata, guideJsonLd, guideMetadata } from "./meta"
@@ -49,6 +52,7 @@ function textOf(guide: Guide): string {
       else if (block.kind === "figure") parts.push(block.figure.alt, block.figure.caption)
       else if (block.kind === "list" || block.kind === "steps") parts.push(...block.items)
       else if (block.kind === "tips") parts.push(...block.items.flatMap((tip) => [tip.title, tip.body]))
+      else if (block.kind === "copy") parts.push(block.text, block.label)
       else parts.push(...block.rows.flat())
     }
     for (const source of section.sources ?? []) parts.push(source.label)
@@ -218,6 +222,38 @@ describe("별 보기 안내의 글", () => {
 
   it("다른 안내는 자기를 뺀 나머지다", () => {
     expect(otherGuides("first-night").map((guide) => guide.slug)).toEqual(GUIDES.filter((guide) => guide.slug !== "first-night").map((guide) => guide.slug))
+  })
+})
+
+describe("AI에게 물어보기 안내", () => {
+  const guide = findGuide("ai") as Guide
+  const copies = guide.sections.flatMap((section) => section.blocks.filter((block): block is Extract<GuideBlock, { kind: "copy" }> => block.kind === "copy"))
+
+  it("연결 주소와 Claude Code 명령을 복사할 한 줄로 두고, 단추 이름이 있다", () => {
+    expect(MCP_URL).toBe("https://api.byeolbolil.com/mcp")
+    const address = guide.sections.find((section) => section.id === "address")
+    expect(address?.blocks[0]).toEqual({ kind: "copy", text: MCP_URL, label: "주소 복사" })
+    expect(copies.map((block) => block.text)).toEqual([MCP_URL, `claude mcp add --transport http byeolbolil ${MCP_URL}`])
+    for (const block of copies) expect(block.label.trim()).not.toBe("")
+  })
+
+  it("Claude와 ChatGPT 절에는 만든 회사의 글이 출처로 달려 있다", () => {
+    const OFFICIAL: Record<string, RegExp> = { claude: /^https:\/\/support\.claude\.com\//, chatgpt: /^https:\/\/developers\.openai\.com\// }
+    for (const [id, host] of Object.entries(OFFICIAL)) {
+      const official = (guide.sections.find((section) => section.id === id)?.sources ?? []).filter((source) => source.official)
+      expect(official.length, id).toBeGreaterThan(0)
+      for (const source of official) expect(source.href).toMatch(host)
+    }
+  })
+
+  it("출처를 확인한 날을 따로 적고, 다른 안내는 함께 쓰는 날을 쓴다", () => {
+    expect(guide.sourcesChecked).toBe("2026년 12월 20일")
+    expect(guide.sourcesChecked).not.toBe(SOURCES_CHECKED)
+    for (const other of otherGuides("ai")) expect(other.sourcesChecked, other.slug).toBeUndefined()
+  })
+
+  it("머리 그림은 사진이 아니라 그린 그림이다", () => {
+    expect(isGuidePhoto(guide.hero.id)).toBe(false)
   })
 })
 

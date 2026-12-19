@@ -9,7 +9,9 @@ import { GUIDE_INDEX, GUIDES, PHOTO_SETTING_GLOSS, SOURCES_CHECKED, guidePath, o
 import { GUIDE_PHOTOS, isGuidePhoto } from "@/lib/guides/photos"
 import { jsonLdText } from "@/lib/tonight/spot-page"
 import { guideJsonLd } from "@/lib/guides/meta"
+import { CopyLine } from "./copy-line"
 import { Checks, Figure, Photo } from "./figures"
+import { ThumbArt } from "./thumb-art"
 import { PhoneArt, TIP_ART } from "./tip-art"
 import "./guide.css"
 
@@ -23,6 +25,8 @@ function Block({ block, local }: { block: GuideBlock; local: boolean }) {
       return <p className="guide-note">{block.text}</p>
     case "figure":
       return <Figure figure={block.figure} local={local} />
+    case "copy":
+      return <CopyLine text={block.text} label={block.label} />
     case "list":
       return (
         <ul className="guide-list gd-list">
@@ -71,7 +75,7 @@ function Block({ block, local }: { block: GuideBlock; local: boolean }) {
 }
 
 /** 절의 출처. 만든 회사의 글과 그 밖의 글을 나눠 적어서 어디까지가 공식 안내인지 보이게 한다 */
-function Sources({ sources }: { sources: readonly GuideSource[] }) {
+function Sources({ sources, checked }: { sources: readonly GuideSource[]; checked: string }) {
   return (
     <div className="gd-sources">
       <b>출처</b>
@@ -85,7 +89,7 @@ function Sources({ sources }: { sources: readonly GuideSource[] }) {
           </li>
         ))}
       </ul>
-      <span>{SOURCES_CHECKED}에 확인했어요. 그 뒤에 바뀌었을 수 있어요.</span>
+      <span>{checked}에 확인했어요. 그 뒤에 바뀌었을 수 있어요.</span>
     </div>
   )
 }
@@ -101,7 +105,11 @@ function GuideCards({ guides }: { guides: readonly Guide[] }) {
               <span className="gd-card-photo" data-portrait={GUIDE_PHOTOS[guide.hero.id].height > GUIDE_PHOTOS[guide.hero.id].width ? "" : undefined}>
                 <Photo id={guide.hero.id} alt="" sizes="160px" />
               </span>
-            ) : null}
+            ) : (
+              <span className="gd-card-photo gd-card-art">
+                <ThumbArt id={guide.hero.id} />
+              </span>
+            )}
             <span className="gd-card-text">
               <b>{guide.h1}</b>
               <span>{guide.summary}</span>
@@ -142,7 +150,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
                   ))}
                 </ul>
               ) : null}
-              {section.sources && section.sources.length > 0 ? <Sources sources={section.sources} /> : null}
+              {section.sources && section.sources.length > 0 ? <Sources sources={section.sources} checked={guide.sourcesChecked ?? SOURCES_CHECKED} /> : null}
             </div>
           </section>
         ))}

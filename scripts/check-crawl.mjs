@@ -28,6 +28,7 @@ const GUIDE_PAGES = [
   ["/guide/phone-photo", "스마트폰으로 별 사진 찍는 법"],
   ["/guide/galaxy", "갤럭시로 별 사진 찍는 법"],
   ["/guide/iphone", "아이폰으로 별 사진 찍는 법"],
+  ["/guide/ai", "AI에게 별 보러 갈 곳 물어보기"],
 ]
 const SPOT_PAGES = 2
 /** 본문이 있는 명소를 찾느라 받아 보는 명소 주소의 수 */

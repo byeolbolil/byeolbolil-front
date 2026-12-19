@@ -23,6 +23,8 @@
  *   - ProRAW를 야간 모드로 찍으면 12MP로 저장되는 것: 지원 문서 119916
  * - 되는 기종은 제조사가 적은 것만 옮기고 출처를 페이지에 잇는다. 규칙은 `docs/DESIGN.md`의 "휴대폰 기종과 출처"에 있다
  * - 달빛 달력의 6주: 달빛 달력 시트(백엔드 `/moon`이 여섯 주를 준다)
+ * - AI 안내(`ai`)의 연결 순서는 2026-12-20에 Claude와 ChatGPT(무료 계정 포함)에서 직접 따라 해 보고 적었다. 메뉴 이름은 그날의 화면이다.
+ *   주소와 방식(Streamable HTTP, 인증 없음)은 백엔드의 MCP 서버(`/mcp`)와 같다. 숫자는 쓰지 않았다
  * 바깥에서 새로 찾아 넣은 숫자는 없다. 근거가 없는 숫자(기온, 밤길 시간 같은)는 숫자 없이 적었다.
  */
 
@@ -211,6 +213,13 @@ export type GuideFigureId =
   | "iphone-tools"
   | "iphone-cross"
   | "checks"
+  | "ai-chat"
+  | "ai-questions"
+  | "ai-address"
+  | "ai-claude"
+  | "ai-chatgpt"
+  | "ai-tools"
+  | "ai-limits"
 
 /** 그림 하나. `alt`는 화면 읽기 프로그램이 읽는 설명이고 `caption`은 그림 아래 한두 줄이다 */
 export interface GuideFigure {
@@ -219,7 +228,10 @@ export interface GuideFigure {
   caption: string
 }
 
-/** 글 한 덩이. 문단, 점 목록, 순서 목록, 제목과 설명이 붙은 안내 목록, 이름과 값의 표, 글 사이의 그림 */
+/**
+ * 글 한 덩이. 문단, 점 목록, 순서 목록, 제목과 설명이 붙은 안내 목록, 이름과 값의 표, 글 사이의 그림, 복사할 한 줄.
+ * 복사할 한 줄(`copy`)은 주소나 명령처럼 그대로 옮겨 적을 글이다. `label`은 복사 단추의 이름이다
+ */
 export type GuideBlock =
   | { kind: "p"; text: string }
   | { kind: "list"; items: readonly string[] }
@@ -228,6 +240,7 @@ export type GuideBlock =
   | { kind: "table"; rows: ReadonlyArray<readonly [string, string]> }
   | { kind: "note"; text: string }
   | { kind: "figure"; figure: GuideFigure }
+  | { kind: "copy"; text: string; label: string }
 
 /** 절 끝에서 그 물음에 답하는 곳으로 가는 줄. 앱의 화면이나 다른 둘러보기 페이지다 */
 export interface GuideLink {
@@ -270,6 +283,8 @@ export interface Guide {
   hero: GuideFigure
   /** 제목 아래에 확인할 네 가지(구름, 달, 장소, 시간)를 절로 가는 링크로 둔다 */
   checks?: boolean
+  /** 이 안내의 출처를 마지막으로 열어 본 날. 없으면 `SOURCES_CHECKED`다 */
+  sourcesChecked?: string
   sections: readonly GuideSection[]
 }
 
@@ -357,9 +372,18 @@ const SOURCES = {
   proRaw: { label: "애플 지원, Apple ProRAW에 관하여", href: "https://support.apple.com/ko-kr/119916", official: true },
   nightCap: { label: "앱스토어, NightCap 카메라", href: "https://apps.apple.com/kr/app/id754105884", official: false },
   halide: { label: "앱스토어, Halide", href: "https://apps.apple.com/kr/app/id885697368", official: false },
+  claudeConnector: {
+    label: "Anthropic 지원 센터, 원격 MCP를 사용하여 사용자 정의 커넥터 시작하기",
+    href: "https://support.claude.com/ko/articles/11175166-%EC%9B%90%EA%B2%A9-mcp%EB%A5%BC-%EC%82%AC%EC%9A%A9%ED%95%98%EC%97%AC-%EC%82%AC%EC%9A%A9%EC%9E%90-%EC%A0%95%EC%9D%98-%EC%BB%A4%EB%84%A5%ED%84%B0-%EC%8B%9C%EC%9E%91%ED%95%98%EA%B8%B0",
+    official: true,
+  },
+  chatgptConnect: { label: "OpenAI 개발자 문서, ChatGPT에 연결해 시험하기 (영어)", href: "https://developers.openai.com/plugins/deploy/connect-chatgpt", official: true },
 } as const satisfies Record<string, GuideSource>
 
 const TONIGHT: GuideLink = { href: "/", label: "오늘 밤 추천", sub: "밤마다 별 보기 좋은 곳을 순서대로 보여 줘요" }
+
+/** AI 도구에 넣는 별볼일 MCP 서버의 주소. 백엔드의 `/mcp`다 */
+export const MCP_URL = "https://api.byeolbolil.com/mcp"
 
 export const GUIDES: readonly Guide[] = [
   {
@@ -1065,6 +1089,146 @@ export const GUIDES: readonly Guide[] = [
         ],
         links: [{ href: "/guide/when-to-go", label: "찍기 좋은 날 고르기", sub: "구름과 달을 보고 밤 고르는 법" }],
         sources: [SOURCES.nightMode, SOURCES.nightGuide],
+      },
+    ],
+  },
+  {
+    slug: "ai",
+    title: "AI에게 별 보러 갈 곳 물어보기: Claude와 ChatGPT에 별볼일 연결하기 | 별볼일",
+    description:
+      "Claude나 ChatGPT에 별볼일을 연결하면 대화하면서 별 보기 좋은 곳과 날을 물어볼 수 있어요. 연결 주소와 연결하는 순서, 물어볼 만한 질문을 적었어요.",
+    h1: "AI에게 별 보러 갈 곳 물어보기",
+    lead: "Claude나 ChatGPT에 별볼일을 연결하면, 대화하다가 별 보러 갈 곳과 날을 물어볼 수 있어요. 주소 하나만 붙여 넣으면 되고 로그인은 필요 없어요.",
+    summary: "Claude와 ChatGPT에 별볼일을 연결하는 순서와 물어볼 만한 질문",
+    hero: {
+      id: "ai-chat",
+      alt: "AI와 나눈 대화 그림. 대전 근처에서 별 보러 갈 곳을 묻는 말풍선 아래에 AI의 답과 별볼일 카드가 있어요. 카드에는 장소 이름, 별 셋 등급, 맑은 시간을 표시한 밤 띠, 별볼일에서 보기 링크가 있어요",
+      caption: "질문하면 AI가 별볼일에 물어보고, 답을 카드로 보여 줘요.",
+    },
+    sourcesChecked: "2026년 12월 20일",
+    sections: [
+      {
+        id: "ask",
+        heading: "이렇게 물어봐요",
+        figure: {
+          id: "ai-questions",
+          alt: "AI에게 보내는 질문 말풍선 셋. 주말에 갈 만한 곳, 한 장소의 가장 좋은 날, 우리 동네 하늘 밝기를 물어요",
+          caption: "장소, 날짜, 하늘 밝기, 천문 현상을 평소 말로 물어요.",
+        },
+        blocks: [
+          { kind: "p", text: "평소 말하듯 물어보면 돼요. AI가 별볼일의 구름 예보와 달, 하늘 밝기 자료를 받아서 답해요." },
+          {
+            kind: "list",
+            items: [
+              "이번 주말에 대전 근처에서 별 보러 갈 만한 곳 알려 줘",
+              "안반데기는 앞으로 일주일 중에 언제가 제일 좋아?",
+              "평창에 있는 별 보기 명소 찾아 줘",
+              "우리 동네 하늘은 얼마나 밝아?",
+              "다음 유성우는 언제야?",
+            ],
+          },
+          { kind: "p", text: "갈 만한 밤이 없으면 없다고 답하고, 다음 기회가 언제인지 알려 줘요." },
+        ],
+        links: [TONIGHT],
+      },
+      {
+        id: "address",
+        heading: "연결 주소",
+        figure: {
+          id: "ai-address",
+          alt: "주소 칸 그림. 별볼일의 연결 주소가 적힌 칸 옆에 복사 단추가 있어요",
+          caption: "이 주소 하나를 AI 도구의 연결 설정에 붙여 넣어요.",
+        },
+        blocks: [
+          { kind: "copy", text: MCP_URL, label: "주소 복사" },
+          { kind: "p", text: "무료이고 로그인이 필요 없어요. AI는 별볼일의 자료를 읽기만 해요." },
+        ],
+      },
+      {
+        id: "claude",
+        heading: "Claude에 연결하기",
+        figure: {
+          id: "ai-claude",
+          alt: "커넥터 설정을 단순하게 그린 그림. 커스텀 커넥터 추가 단추가 있고, 이름 칸에 별볼일, 주소 칸에 연결 주소가 적혀 있어요",
+          caption: "Claude의 설정에서 누르는 곳을 단순하게 그렸어요. 실제 화면과 모양이 달라요.",
+        },
+        blocks: [
+          {
+            kind: "steps",
+            items: [
+              "설정에서 커넥터를 열어요.",
+              "커스텀 커넥터 추가를 눌러요.",
+              "이름에 별볼일을 적고, 주소에 위의 연결 주소를 붙여 넣어요.",
+              "새 대화에서 별 보러 갈 곳을 물어봐요.",
+            ],
+          },
+          { kind: "p", text: "Claude Code에서는 터미널에서 아래 명령을 실행해요." },
+          { kind: "copy", text: `claude mcp add --transport http byeolbolil ${MCP_URL}`, label: "명령 복사" },
+        ],
+        sources: [SOURCES.claudeConnector],
+      },
+      {
+        id: "chatgpt",
+        heading: "ChatGPT에 연결하기",
+        figure: {
+          id: "ai-chatgpt",
+          alt: "사용자 지정 MCP 서버를 더하는 칸을 단순하게 그린 그림. 이름 칸에 별볼일, 서버 URL 칸에 연결 주소가 적혀 있고, 인증은 인증 없음으로 골라져 있어요",
+          caption: "ChatGPT에서 적는 칸을 단순하게 그렸어요. 실제 화면과 모양이 달라요.",
+        },
+        blocks: [
+          {
+            kind: "steps",
+            items: [
+              "왼쪽 메뉴에서 플러그인을 열어요.",
+              "추가를 누르고 사용자 지정 MCP 서버 추가를 골라요.",
+              "이름에 별볼일을 적고, 서버 URL에 위의 연결 주소를 붙여 넣어요. 인증은 인증 없음으로 바꿔요.",
+              "안내를 읽고 동의한 뒤 플러그인으로 생성을 눌러요.",
+              "채팅에서 사용해 보기를 누르고 물어봐요.",
+            ],
+          },
+          { kind: "note", text: "무료 계정에서도 되는 것을 확인했어요. 메뉴 이름은 ChatGPT가 바뀌면 달라질 수 있어요." },
+        ],
+        sources: [SOURCES.chatgptConnect],
+      },
+      {
+        id: "others",
+        heading: "다른 AI 도구에서 쓰기",
+        figure: {
+          id: "ai-tools",
+          alt: "연결 주소 하나에서 Claude, ChatGPT, Gemini CLI, Cursor, VS Code로 선이 이어진 그림",
+          caption: "주소 하나를 여러 도구에서 함께 써요.",
+        },
+        blocks: [
+          { kind: "p", text: "원격 MCP 서버를 받는 도구라면 같은 주소를 붙여 넣으면 돼요. Gemini CLI, Cursor, VS Code가 그래요." },
+          {
+            kind: "table",
+            rows: [
+              ["방식", "Streamable HTTP"],
+              ["인증", "없음"],
+            ],
+          },
+        ],
+      },
+      {
+        id: "limits",
+        heading: "알아 둘 것",
+        figure: {
+          id: "ai-limits",
+          alt: "AI의 답에 붙은 별볼일 링크를 눌러 별볼일에서 최신 예보를 다시 보는 그림. 그사이 예보가 바뀌어 등급이 별 셋에서 별 둘로 내려가 있어요",
+          caption: "떠나기 전에는 답에 붙은 링크로 별볼일에서 다시 확인해요.",
+        },
+        blocks: [
+          {
+            kind: "list",
+            items: [
+              "우리나라의 장소만 답해요.",
+              "예보는 오늘 밤부터 일곱 밤까지만 나와요.",
+              "예보는 바뀌어요. 떠나기 전에 답에 붙은 별볼일 링크에서 다시 확인해요.",
+              "AI가 별볼일의 답을 잘못 옮길 때도 있어요. 카드와 링크의 내용이 기준이에요.",
+            ],
+          },
+        ],
+        links: [{ href: "/guide/first-night", label: "처음 별 보러 간다면", sub: "처음 가는 날 확인할 것을 순서대로 적었어요" }],
       },
     ],
   },

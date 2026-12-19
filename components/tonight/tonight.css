@@ -6469,6 +6469,12 @@ button.review-author {
   object-fit: contain;
   background: var(--night-1);
 }
+.bb .guide-links .gd-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
 .bb .guide-links b {
   padding: 12px;
   font-size: var(--t-15);
@@ -6484,12 +6490,9 @@ button.review-author {
     padding: 0;
     overflow: visible;
   }
-  /* 안내 다섯을 위에 둘, 아래에 셋으로 놓아 빈칸이 남지 않게 한다 */
+  /* 안내 여섯을 셋씩 두 줄로 놓는다 */
   .bb .guide-links li {
     grid-column: span 2;
-  }
-  .bb .guide-links li:nth-child(-n + 2) {
-    grid-column: span 3;
   }
 }
 @media (hover: hover) {
