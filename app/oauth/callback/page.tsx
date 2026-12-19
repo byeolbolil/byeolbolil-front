@@ -6,6 +6,17 @@ import { CheckCircle2 } from 'lucide-react'
 import { authApi } from '@/lib/api/authApi'
 import { useToast } from '@/hooks/use-toast'
 
+/** 돌아갈 주소. 한 번 읽고 지운다. 이 사이트 안의 계획 화면 주소만 받는다 */
+function returnPath(): string {
+  try {
+    const saved = window.sessionStorage.getItem('bb.returnTo')
+    window.sessionStorage.removeItem('bb.returnTo')
+    return saved && /^\/plans\/\d+$/.test(saved) ? saved : '/'
+  } catch {
+    return '/'
+  }
+}
+
 export default function OAuthCallback() {
   const router = useRouter()
   const hasCalledReissue = useRef(false)
@@ -47,9 +58,10 @@ export default function OAuthCallback() {
           icon: <CheckCircle2 className="w-5 h-5 text-green-500" />,
         })
         
-        // 메인 페이지로 이동
+        // 떠나기 전에 돌아올 주소를 남긴 화면(계획 화면)이면 그리로, 아니면 첫 화면으로 간다.
+        // 첫 화면은 떠나기 전의 장소와 하려던 일을 따로 되살린다(components/tonight/tonight-app.tsx)
         setTimeout(() => {
-          router.push('/')
+          router.push(returnPath())
         }, 500)
       } catch (error) {
         console.error('토큰 재발급 실패:', error)
