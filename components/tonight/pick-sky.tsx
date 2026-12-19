@@ -13,13 +13,13 @@ export function PickSky({ state }: { state: SkyAtState | null }) {
   if (!state || state.status === "error") return null
   if (state.status === "loading") return <div className="pick-sky muted">하늘 밝기를 찾는 중이에요</div>
 
-  const { skyBrightness, skyClass, skyRank, litSurroundings } = state.sky
+  const { skyBrightness, skyClass, skyRank, skyRankCountry, litSurroundings } = state.sky
   if (skyBrightness === undefined) return <div className="pick-sky muted">이곳은 하늘 밝기 자료가 없어요</div>
   return (
     <div className="pick-sky">
       <div className="pick-sky-head">
         <b>{skyName(skyClass)}</b>
-        {skyRank ? <span className="rank">{skyRankText(skyRank)}</span> : null}
+        {skyRank ? <span className="rank">{skyRankText(skyRank, skyRankCountry)}</span> : null}
       </div>
       <DarknessScale skyBrightness={skyBrightness} skyClass={skyClass} />
       <p>

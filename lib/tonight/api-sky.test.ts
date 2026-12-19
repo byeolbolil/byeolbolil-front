@@ -23,6 +23,12 @@ describe("한 좌표의 하늘 밝기", () => {
     expect(unwrapSky(body)).toEqual({ skyBrightness: 72.8, skyClass: "URBAN", litSurroundings: true, supported: false })
   })
 
+  it("한국 밖의 순위는 어느 나라 안에서의 순위인지와 함께 받는다", () => {
+    const body = { success: true, data: { skyBrightness: 0.4, skyClass: "DARK", skyRank: 12, skyRankCountry: "일본", supported: false } }
+    expect(unwrapSky(body)).toEqual({ skyBrightness: 0.4, skyClass: "DARK", skyRank: 12, skyRankCountry: "일본", supported: false })
+    expect(unwrapSky({ success: true, data: { skyBrightness: 0.4, skyRankCountry: "일본" } })).toEqual({ skyBrightness: 0.4 })
+  })
+
   it("모르는 등급은 버린다", () => {
     expect(unwrapSky({ success: true, data: { skyBrightness: 3, skyClass: "BORTLE_4" } })).toEqual({ skyBrightness: 3 })
   })

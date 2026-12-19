@@ -197,6 +197,8 @@ export interface SkyAt {
   skyBrightness?: number
   skyClass?: SkyClass
   skyRank?: number
+  /** 순위를 매긴 나라의 이름. 없으면 국내 순위다 */
+  skyRankCountry?: string
   /** 둘레 1km가 가로등과 건물 불빛으로 밝은지 */
   litSurroundings?: boolean
   /** 밤 평가와 이번 주를 볼 수 있는 범위(한국 둘레)인지. 밖이면 하늘 밝기만 있다 */
@@ -212,6 +214,8 @@ export function unwrapSky(body: unknown): SkyAt {
     throw new NightApiError(0, "하늘 밝기 응답의 형식이 올바르지 않습니다.")
   }
   const sky: SkyAt = knownSky(body.data)
+  const country = body.data.skyRankCountry
+  if (sky.skyRank !== undefined && typeof country === "string" && country.trim() !== "") sky.skyRankCountry = country.trim()
   if (typeof body.data.litSurroundings === "boolean") sky.litSurroundings = body.data.litSurroundings
   if (typeof body.data.supported === "boolean") sky.supported = body.data.supported
   return sky
