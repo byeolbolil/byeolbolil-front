@@ -28,7 +28,7 @@ interface WeekStripProps {
 export function WeekStrip({ dates, nights, tonight, selected, onSelect }: WeekStripProps) {
   const byDate = new Map(nights.map((night) => [night.date, night]))
   return (
-    <div className="week" role="group" aria-label="이번 주 밤">
+    <div className="week" role="group" aria-label="앞으로 7일의 밤">
       {dates.map((date) => {
         const night = byDate.get(date)
         const label = dayLabel(date, tonight)

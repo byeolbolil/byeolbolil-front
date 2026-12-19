@@ -73,7 +73,7 @@ export function WeekOutlook({ position, criteria, nightActions }: WeekOutlookPro
   if (status === "error") {
     return (
       <p className="calm small">
-        이번 주 예보를 불러오지 못했어요.{" "}
+        7일 예보를 불러오지 못했어요.{" "}
         <button type="button" className="linkish" onClick={reload}>
           다시 불러오기
         </button>
@@ -83,7 +83,7 @@ export function WeekOutlook({ position, criteria, nightActions }: WeekOutlookPro
   const place = week?.places[0]
   if (status !== "ready" || !week || !place) {
     return (
-      <div className="week-skeleton" aria-busy="true" aria-label="이번 주 예보를 불러오는 중">
+      <div className="week-skeleton" aria-busy="true" aria-label="7일 예보를 불러오는 중">
         {Array.from({ length: 7 }, (_, index) => (
           <i key={index} />
         ))}

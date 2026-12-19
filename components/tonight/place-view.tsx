@@ -130,7 +130,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
       {candidates}
       {/* 옆 칸의 "그 밤 후보" 제목과 같은 모양으로, 아래 날짜 줄이 이 장소의 일곱 밤이라는 것을 이름으로 알린다 */}
       <div className="sec-title">
-        <h2>{place.name}의 이번 주</h2>
+        <h2>{place.name}의 앞으로 7일</h2>
         {onOpenMoon ? (
           <button type="button" className="sec-link" onClick={onOpenMoon}>
             <MoonIcon />

@@ -50,7 +50,7 @@ export function NextNightLine({ next, tonightDate, place, onOpen, alert }: NextN
     return (
       <div className="next-night" data-kind="none">
         <div className="next-night-row">
-          <p className="next-night-none">이번 주에는 별 보기 좋은 밤이 없어요.</p>
+          <p className="next-night-none">앞으로 7일 동안은 별 보기 좋은 밤이 없어요.</p>
           {alertButton}
         </div>
         {notice}

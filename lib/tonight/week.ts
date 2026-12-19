@@ -253,7 +253,7 @@ export function bestNight(nights: readonly WeekNight[]): WeekNight | null {
 export function weekSummary(nights: readonly WeekNight[], tonight: string): string {
   if (nights.length === 0) return "예보를 불러오지 못했어요"
   const best = bestNight(nights)
-  if (!best) return "이번 주에는 별 보기 좋은 밤이 없어요"
+  if (!best) return "앞으로 7일 동안은 별 보기 좋은 밤이 없어요"
   const good = nights.filter((night) => levelStars(night.level) >= 2).length
   const diff = daysBetween(tonight, best.date)
   const name = diff === 0 ? "오늘 밤" : diff === 1 ? "내일 밤" : `${weekdayOf(best.date)} 밤`
