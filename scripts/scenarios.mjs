@@ -1239,15 +1239,16 @@ const scenarios = {
     for (const href of ["/", "/spots", "/weekend", "/events"]) {
       check((await page.locator(`.bb.guide-page .seo-nav a[href="${href}"]`).count()) === 1, `아래 링크 줄이 ${href}로 잇는다`)
     }
-    // 안내마다 사진이 다 뜨고, 그림이 화면 옆으로 넘치지 않는다. 사진은 화면에 다가올 때 받으므로 끝까지 내려 본다
-    for (const slug of ["first-night", "when-to-go", "phone-photo", "iphone", "galaxy"]) {
+    // 안내마다 사진이 다 뜨고, 그림이 화면 옆으로 넘치지 않는다. 사진은 화면에 다가올 때 받으므로 끝까지 내려 본다.
+    // AI 안내는 사진 없이 그린 그림만 쓴다. 갤럭시 안내를 마지막에 열어 두고 아래에서 별 궤적 영상을 본다
+    for (const slug of ["first-night", "when-to-go", "phone-photo", "iphone", "ai", "galaxy"]) {
       await page.goto(`${BASE}/guide/${slug}`)
       await page.waitForSelector(".bb.guide-page h1")
       const height = await page.evaluate(() => document.documentElement.scrollHeight)
       for (let y = 0; y < height; y += 500) await page.evaluate((top) => window.scrollTo(0, top), y)
       await page.waitForFunction(() => [...document.images].every((image) => image.complete), null, { timeout: 30_000 }).catch(() => {})
       const images = await page.evaluate(() => [...document.querySelectorAll(".bb.guide-page img.gd-photo")].map((image) => ({ src: image.currentSrc, width: image.naturalWidth })))
-      check(images.length >= 2, `${slug}: 사진이 있다 (${images.length}장)`)
+      if (slug !== "ai") check(images.length >= 2, `${slug}: 사진이 있다 (${images.length}장)`)
       const broken = images.filter((image) => image.width === 0).map((image) => image.src)
       check(broken.length === 0, `${slug}: 사진이 모두 뜬다 ${broken.join(", ")}`)
       const figures = await page.locator(".bb.guide-page .gd-section .gd-lead-fig figure").count()
@@ -1318,6 +1319,54 @@ const scenarios = {
     await placeNightsSettled(page)
     const settings = await openSettings(page)
     check((await settings.locator('a.set-link[href="/guide"]').count()) === 1, "설정 아래에 별 보기 안내로 가는 링크가 있다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * AI 안내(`/guide/ai`)의 복사 단추. 누르면 클립보드에 연결 주소가 들어가고 단추 이름이 잠깐 "복사했어요"로 바뀌었다가 돌아온다.
+   * Claude Code 명령의 단추는 키보드로 누른다. 스크립트 없이 받은 HTML에도 주소가 글로 있어서 골라 복사할 수 있다.
+   * 안내 모음과 첫 화면의 안내 칸에서도 이 안내로 갈 수 있다
+   */
+  async guideAiCopy(browser, kind) {
+    const MCP = "https://api.byeolbolil.com/mcp"
+    const { context, page, errors } = await open(browser, kind, { path: "/guide", ready: ".bb.guide-page h1", placeView: false })
+    // 이 주소에 권한을 다시 주면 앞서 준 권한을 덮으므로 위치와 알림도 함께 준다
+    await context.grantPermissions(["geolocation", "notifications", "clipboard-read", "clipboard-write"], { origin: BASE })
+    await page.locator('.bb.guide-page .gd-cards a[href="/guide/ai"]').click()
+    await page.waitForURL(`${BASE}/guide/ai`, { timeout: 60_000 })
+    await page.waitForSelector(".bb.guide-page h1")
+    check((await page.locator(".bb.guide-page h1").innerText()).trim() === "AI에게 별 보러 갈 곳 물어보기", "안내 모음에서 AI 안내가 열린다")
+    const address = page.locator(".bb.guide-page #address .gd-copy")
+    check((await address.locator("code").innerText()).trim() === MCP, "연결 주소가 글로 적혀 있다")
+    const copyAddress = address.getByRole("button")
+    await copyAddress.waitFor({ timeout: 30_000 })
+    check((await copyAddress.innerText()).trim() === "주소 복사", "복사 단추의 이름이 주소 복사다")
+    await page.evaluate(() => navigator.clipboard.writeText(""))
+    await copyAddress.click()
+    const label = () => copyAddress.innerText().then((text) => text.trim())
+    await page.waitForFunction((node) => node.textContent.trim() === "복사했어요", await copyAddress.elementHandle(), { timeout: 5_000 }).catch(() => {})
+    check((await label()) === "복사했어요", `누르면 단추 이름이 바뀐다: ${await label()}`)
+    check((await page.evaluate(() => navigator.clipboard.readText())) === MCP, "클립보드에 연결 주소가 들어간다")
+    await page.waitForFunction((node) => node.textContent.trim() === "주소 복사", await copyAddress.elementHandle(), { timeout: 10_000 }).catch(() => {})
+    check((await label()) === "주소 복사", `잠시 뒤 단추 이름이 돌아온다: ${await label()}`)
+    // 키보드로 누른다
+    const copyCommand = page.locator(".bb.guide-page #claude .gd-copy").getByRole("button")
+    await copyCommand.focus()
+    await page.keyboard.press("Enter")
+    await page.waitForFunction((node) => node.textContent.trim() === "복사했어요", await copyCommand.elementHandle(), { timeout: 5_000 }).catch(() => {})
+    check((await page.evaluate(() => navigator.clipboard.readText())) === `claude mcp add --transport http byeolbolil ${MCP}`, "키보드로 누르면 명령이 복사된다")
+    const html = await (await page.request.get(`${BASE}/guide/ai`)).text()
+    check(html.includes(`>${MCP}</code>`), "스크립트 없이 받은 HTML에도 주소가 글로 있다")
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    check(overflow <= 0, `옆으로 넘치지 않는다 (${overflow}px)`)
+    // 첫 화면의 안내 칸에도 AI 안내가 있다
+    await page.goto(`${BASE}/`)
+    await page.waitForSelector(".bb .tonight .sky-text h1", { timeout: 90_000 })
+    await placeNightsSettled(page)
+    const homeLink = page.locator('.bb .guide-links a[href="/guide/ai"]')
+    check((await homeLink.count()) === 1, "첫 화면의 안내 칸에 AI 안내가 있다")
+    check((await homeLink.locator("svg.gd-thumb").count()) === 1, "사진 대신 그림이 있다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
   },

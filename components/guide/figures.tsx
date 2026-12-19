@@ -6,7 +6,7 @@
 import type { ReactNode } from "react"
 import { Rating } from "@/components/tonight/rating"
 import { StarIcon } from "@/components/tonight/icons"
-import { GUIDE_CHECKS, guidePath, type GuideFigure, type GuideFigureId } from "@/lib/guides/content"
+import { GUIDE_CHECKS, MCP_URL, guidePath, type GuideFigure, type GuideFigureId } from "@/lib/guides/content"
 import { CLEAR_MAX, CLEAR_RUN_HOURS, GRADE_NIGHTS } from "@/lib/guides/example-nights"
 import { GUIDE_PHOTOS, isGuidePhoto, type GuidePhotoId } from "@/lib/guides/photos"
 import { moonLitPath } from "@/lib/tonight/moon"
@@ -1376,6 +1376,139 @@ export function Checks({ local }: { local: boolean }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// AI에게 물어보기. Claude와 ChatGPT의 로고나 실제 화면은 옮기지 않고, 대화와 설정 칸을 단순한 모양으로만 그린다
+
+/** AI가 별볼일에서 받아 보여 주는 카드. 장소 이름, 등급, 그 밤의 띠와 추천 시간, 별볼일로 가는 링크 */
+function AnswerCard({ uid, ring = false, compact = false }: { uid: string; ring?: boolean; compact?: boolean }) {
+  const night = GRADE_NIGHTS[0]
+  return (
+    <div className="gd-ai-card">
+      <span className="gd-ai-when">토요일 밤</span>
+      <b className="gd-ai-place">무주 적상산 전망대</b>
+      <Rating level={night.level} compact={compact} />
+      <MiniBand hours={night.hours} best={night.best} uid={uid} />
+      <span className="gd-ai-link" data-ring={ring ? "" : undefined}>
+        별볼일에서 보기
+      </span>
+    </div>
+  )
+}
+
+function AiChat() {
+  return (
+    <div className="gd-chat">
+      <p className="gd-bubble">이번 주말에 대전 근처에서 별 보러 갈 만한 곳 알려 줘</p>
+      <p className="gd-reply">토요일 밤에 구름이 걷히는 곳이 있어요.</p>
+      <AnswerCard uid="ai-chat-band" />
+    </div>
+  )
+}
+
+function AiQuestions() {
+  return (
+    <div className="gd-chat">
+      {["주말에 갈 만한 곳 알려 줘", "안반데기는 언제가 제일 좋아?", "우리 동네 하늘은 얼마나 밝아?"].map((question) => (
+        <p key={question} className="gd-bubble">
+          {question}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/** 설정 칸 하나. 이름과 적힌 값, 짚을 칸이면 테두리 */
+function Field({ name, value, mark = false, mono = false }: { name: string; value: string; mark?: boolean; mono?: boolean }) {
+  return (
+    <div className="gd-field" data-mark={mark ? "" : undefined}>
+      <span className="gd-field-name">{name}</span>
+      <span className="gd-field-value" data-mono={mono ? "" : undefined}>
+        {value}
+      </span>
+    </div>
+  )
+}
+
+function AiAddress() {
+  return (
+    <div className="gd-form">
+      <div className="gd-field gd-field-row" data-mark="">
+        <span className="gd-field-value" data-mono="">
+          {MCP_URL}
+        </span>
+        <span className="gd-pill">주소 복사</span>
+      </div>
+    </div>
+  )
+}
+
+function AiClaude() {
+  return (
+    <div className="gd-form">
+      <div className="gd-form-head">
+        <b>커넥터</b>
+        <span className="gd-pill" data-mark="">
+          커스텀 커넥터 추가
+        </span>
+      </div>
+      <Field name="이름" value="별볼일" />
+      <Field name="주소" value={MCP_URL} mono mark />
+    </div>
+  )
+}
+
+function AiChatgpt() {
+  return (
+    <div className="gd-form">
+      <div className="gd-form-head">
+        <b>사용자 지정 MCP 서버 추가</b>
+      </div>
+      <Field name="이름" value="별볼일" />
+      <Field name="서버 URL" value={MCP_URL} mono />
+      <Field name="인증" value="인증 없음" mark />
+      <span className="gd-pill gd-form-go">플러그인으로 생성</span>
+    </div>
+  )
+}
+
+function AiTools() {
+  return (
+    <div className="gd-tools">
+      <span className="gd-field-value gd-tools-url" data-mono="">
+        {MCP_URL}
+      </span>
+      <svg className="gd-tools-lines" viewBox="0 0 300 32" preserveAspectRatio="none" aria-hidden="true">
+        {[30, 90, 150, 210, 270].map((x) => (
+          <path key={x} d={`M150 0C150 16 ${x} 16 ${x} 32`} fill="none" stroke="var(--ink-3)" strokeWidth={1.5} />
+        ))}
+      </svg>
+      <ul className="gd-tools-list">
+        {["Claude", "ChatGPT", "Gemini CLI", "Cursor", "VS Code"].map((tool) => (
+          <li key={tool}>{tool}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AiLimits() {
+  return (
+    <div className="gd-panels" data-columns={2}>
+      <Panel label="AI의 답" sub="별볼일 링크가 붙어 있어요">
+        <AnswerCard uid="ai-limits-band" ring compact />
+      </Panel>
+      <Panel label="별볼일" sub="떠나기 전에 다시 봐요">
+        <div className="gd-ai-card">
+          <span className="gd-ai-when">최신 예보</span>
+          <b className="gd-ai-place">무주 적상산 전망대</b>
+          <Rating level={GRADE_NIGHTS[1].level} compact />
+          <MiniBand hours={GRADE_NIGHTS[1].hours} best={GRADE_NIGHTS[1].best} uid="ai-limits-now" />
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 
 const DRAWINGS: Record<Exclude<GuideFigureId, GuidePhotoId | "checks">, () => ReactNode> = {
   "cloud-amounts": CloudAmounts,
@@ -1413,6 +1546,13 @@ const DRAWINGS: Record<Exclude<GuideFigureId, GuidePhotoId | "checks">, () => Re
   "setting-effects": SettingEffects,
   "edit-before-after": EditBeforeAfter,
   "camera-mistakes": PhotoMistakes,
+  "ai-chat": AiChat,
+  "ai-questions": AiQuestions,
+  "ai-address": AiAddress,
+  "ai-claude": AiClaude,
+  "ai-chatgpt": AiChatgpt,
+  "ai-tools": AiTools,
+  "ai-limits": AiLimits,
 }
 
 function Credit({ id }: { id: GuidePhotoId }) {
