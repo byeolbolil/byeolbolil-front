@@ -1699,32 +1699,45 @@ const scenarios = {
     await context.close()
   },
 
-  /** 한국 밖의 자리를 고르면 하늘 밝기만 보여 주고, 한국에서만 되는 버튼은 내놓지 않는다 */
+  /**
+   * 한국 밖의 자리를 고르면 하늘 밝기만 보여 주고, 한국에서만 되는 버튼은 내놓지 않는다. 하늘은 등급의 말로 설명하고,
+   * 나라 안 순위는 상위 절반일 때만 흐리게 덧붙인다(일본 상위 12%). 그보다 아래인 곳(88)은 순위를 말하지 않는다
+   */
   async pickAbroad(browser, kind) {
-    const { context, page, errors } = await open(browser, kind, {
-      setup: async (context) => {
-        await fakePickApis(context)
-        const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
-        await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
-          const url = new URL(route.request().url())
-          const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 12, skyRankCountry: "일본", litSurroundings: false, supported: false }
-          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
-        })
-      },
-    })
-    await pickOnMap(page, context, kind)
-    const card = page.locator(".bb .pickcard:visible").first()
-    await card.getByText("한국 밖은 하늘 밝기만 볼 수 있어요").waitFor({ timeout: 5_000 }).catch(() => {})
-    const text = await card.innerText()
-    check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
-    check((await card.locator(".pick-sky-head").count()) === 1, "하늘 밝기는 그대로 보여 준다")
-    check(text.includes("일본 상위 12%의 어두운 하늘이에요"), "순위는 그 나라 안에서 몇 번째인지로 적는다")
-    const shown = await Promise.all(["앞으로 7일 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
-    check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
-    check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pick-abroad-${kind}.png` })
-    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
-    await context.close()
+    const cases = [
+      { skyBrightness: 0.82, skyClass: "DARK", skyRank: 12, name: "은하수가 잘 보이는 하늘", rank: "일본 상위 12%", shot: "pick-abroad" },
+      { skyBrightness: 14, skyClass: "SUBURBAN", skyRank: 88, name: "은하수가 안 보이는 하늘", rank: null, shot: "pick-abroad-bright" },
+    ]
+    for (const sky of cases) {
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await fakePickApis(context)
+          const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+          await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
+            const url = new URL(route.request().url())
+            const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: sky.skyBrightness, skyClass: sky.skyClass, skyRank: sky.skyRank, skyRankCountry: "일본", litSurroundings: false, supported: false }
+            return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+          })
+        },
+      })
+      await pickOnMap(page, context, kind)
+      const card = page.locator(".bb .pickcard:visible").first()
+      await card.getByText("한국 밖은 하늘 밝기만 볼 수 있어요").waitFor({ timeout: 5_000 }).catch(() => {})
+      const text = await card.innerText()
+      check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
+      const head = await card.locator(".pick-sky-head").innerText().catch(() => "")
+      check(head.trim() === sky.name, `하늘은 등급의 말로 설명하고 순위로 앞세우지 않는다 (${head.replace(/\n/g, " ")})`)
+      check(!text.includes("어두운 하늘이에요") && !text.includes("더 어두워요"), "나라 안 순위로 하늘을 말하지 않는다")
+      const rank = await card.locator(".pick-sky .country-rank").innerText().catch(() => null)
+      if (sky.rank) check(rank === sky.rank, `상위 절반이면 나라 안 순위를 짧게 덧붙인다 (${rank})`)
+      else check(rank === null && !text.includes("일본"), `순위가 아래쪽이면 순위를 말하지 않는다 (${rank})`)
+      const shown = await Promise.all(["앞으로 7일 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
+      check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
+      check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${sky.shot}-${kind}.png` })
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
