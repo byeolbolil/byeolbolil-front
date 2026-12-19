@@ -110,7 +110,7 @@ describe("주말의 화면 값", () => {
     const bleak: NightSummary = { ...summary, nights: summary.nights.map((item) => ({ date: item.date, level: "NO" as const })) }
     const cloudy = night("2026-12-19", [makePlace({ id: 2, spotId: 2, level: "NO" })])
     const result = weekendView("2026-12-15", bleak, new Map([["2026-12-18", night("2026-12-18", [makePlace({ level: "NO" })])], ["2026-12-19", cloudy]]))
-    expect(result.nights[1].next).toEqual({ date: null, text: "이번 주에는 별 보기 좋은 밤이 없어요." })
+    expect(result.nights[1].next).toEqual({ date: null, text: "앞으로 7일 동안은 별 보기 좋은 밤이 없어요." })
     expect(result.nights[1].empty?.title).toBe("구름이 많은 밤이에요")
   })
 

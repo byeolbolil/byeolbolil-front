@@ -1667,8 +1667,8 @@ const scenarios = {
     check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
     check((await card.locator(".pick-sky-head").count()) === 1, "하늘 밝기는 그대로 보여 준다")
     check(text.includes("일본 상위 12%의 어두운 하늘이에요"), "순위는 그 나라 안에서 몇 번째인지로 적는다")
-    const shown = await Promise.all(["이번 주 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
-    check(shown.every((visible) => !visible), `이번 주 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
+    const shown = await Promise.all(["앞으로 7일 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
+    check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
     check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pick-abroad-${kind}.png` })
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
@@ -5741,7 +5741,7 @@ const scenarios = {
     const cardText = (await card.innerText({ timeout: 1_000 }).catch(() => "")).replace(/\s+/g, " ")
     check(cardText.includes("35.793, 127.379"), `고르면 그 자리 카드가 뜬다 (${cardText.slice(0, 60)})`)
     check(cardText.includes("강릉시 왕산면 근처"), "카드는 지도의 빈 곳을 누른 것처럼 지역 이름을 받아 적는다")
-    check(cardText.includes("이번 주 보기"), "빈 곳을 누른 카드와 같은 버튼이 있다")
+    check(cardText.includes("앞으로 7일 보기"), "빈 곳을 누른 카드와 같은 버튼이 있다")
 
     // 지도가 그 자리로 옮겨 가 표식이 가운데에 온다
     await settle(page, 2500)
@@ -5833,7 +5833,7 @@ const scenarios = {
     const rowRoute = await rows.first().getByRole("link", { name: "길찾기" }).getAttribute("href").catch(() => null)
     check((rowRoadview ?? "").startsWith("https://map.kakao.com/link/roadview/") && rowRoadview !== roadview, `펼친 줄의 로드뷰는 찾은 곳의 것이다 (${rowRoadview})`)
     check((rowRoute ?? "").startsWith("https://map.kakao.com/link/to/"), `펼친 줄에 길찾기 링크가 있다 (${rowRoute})`)
-    check(await rows.first().getByRole("button", { name: "이번 주 보기" }).isVisible(), "펼친 줄에서 그 자리의 이번 주를 볼 수 있다")
+    check(await rows.first().getByRole("button", { name: "앞으로 7일 보기" }).isVisible(), "펼친 줄에서 그 자리의 이번 주를 볼 수 있다")
     const onMark = async () => (await page.locator(".bb .darker-mark.on:visible").allInnerTexts()).join(",")
     check((await onMark()) === "1", `고른 줄의 표식이 지도에서 칠해진다 (${await onMark()})`)
     check((await marks()) === 2, "하나를 골라도 다른 찾은 곳의 표식은 남는다")

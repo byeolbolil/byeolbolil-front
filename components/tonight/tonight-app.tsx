@@ -1474,7 +1474,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         )}
         <button type="button" className="btn wide" onClick={() => showSheet("week")}>
           <CalendarIcon />
-          이번 주 보기
+          앞으로 7일 보기
         </button>
         <button type="button" className="btn wide pick-darker" onClick={findDarkerFromPick}>
           <FlaskIcon />
@@ -1526,7 +1526,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         actions={
           <>
             <button type="button" className="darker-act" onClick={() => showSheet("week")}>
-              이번 주 보기
+              앞으로 7일 보기
             </button>
             {isAuthenticated && pickSaved ? (
               <span className="darker-saved">
@@ -2051,7 +2051,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         />
       ) : null}
       {sheet === "week" && pick ? (
-        <Sheet title={`${pickName}의 이번 주`} onClose={closeSheet}>
+        <Sheet title={`${pickName}의 앞으로 7일`} onClose={closeSheet}>
           <WeekOutlook
             position={pick}
             criteria={query}

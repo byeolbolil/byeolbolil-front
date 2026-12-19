@@ -117,7 +117,7 @@ export function weekendView(
         next?.kind === "found"
           ? { date: next.date, text: `${topic(nightName(next.date, tonight))} ${levelText(next.level)}` }
           : next?.kind === "none"
-            ? { date: null, text: "이번 주에는 별 보기 좋은 밤이 없어요." }
+            ? { date: null, text: "앞으로 7일 동안은 별 보기 좋은 밤이 없어요." }
             : null,
     }
   })
