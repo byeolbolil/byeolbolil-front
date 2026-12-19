@@ -1655,7 +1655,7 @@ const scenarios = {
         const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
         await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
           const url = new URL(route.request().url())
-          const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", litSurroundings: false, supported: false }
+          const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 12, skyRankCountry: "일본", litSurroundings: false, supported: false }
           return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
         })
       },
@@ -1666,6 +1666,7 @@ const scenarios = {
     const text = await card.innerText()
     check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
     check((await card.locator(".pick-sky-head").count()) === 1, "하늘 밝기는 그대로 보여 준다")
+    check(text.includes("일본 상위 12%의 어두운 하늘이에요"), "순위는 그 나라 안에서 몇 번째인지로 적는다")
     const shown = await Promise.all(["이번 주 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
     check(shown.every((visible) => !visible), `이번 주 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
     check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")

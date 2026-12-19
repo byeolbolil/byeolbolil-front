@@ -52,10 +52,11 @@ export function skyHint(skyClass: SkyClass | undefined): string {
  * 국내에서 얼마나 어두운 편인지. 등급이 미국 국립공원 기준이라 한국은 거의 두 등급에 몰리므로 순위로 따로 말한다.
  * 순위는 서버가 남한 땅을 하늘이 어두운 순서로 백 칸으로 나눠 준 값이다.
  */
-export function skyRankText(skyRank: number | undefined): string {
+export function skyRankText(skyRank: number | undefined, country?: string): string {
   if (skyRank === undefined) return ""
-  if (skyRank <= 50) return `국내 상위 ${skyRank}%의 어두운 하늘이에요`
-  return `하늘이 밝은 편이에요. 국내 땅의 ${skyRank - 1}%가 더 어두워요`
+  const among = country ?? "국내"
+  if (skyRank <= 50) return `${among} 상위 ${skyRank}%의 어두운 하늘이에요`
+  return `하늘이 밝은 편이에요. ${among} 땅의 ${skyRank - 1}%가 더 어두워요`
 }
 
 /** "인공 불빛이 자연 밤하늘의 약 4배예요". 모형으로 계산한 값이라 어림으로 말한다 */

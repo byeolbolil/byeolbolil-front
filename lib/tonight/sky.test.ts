@@ -35,6 +35,8 @@ describe("하늘 밝기를 말로", () => {
     expect(skyRankText(51)).toBe("하늘이 밝은 편이에요. 국내 땅의 50%가 더 어두워요")
     expect(skyRankText(96)).toBe("하늘이 밝은 편이에요. 국내 땅의 95%가 더 어두워요")
     expect(skyRankText(undefined)).toBe("")
+    expect(skyRankText(12, "일본")).toBe("일본 상위 12%의 어두운 하늘이에요")
+    expect(skyRankText(88, "일본")).toBe("하늘이 밝은 편이에요. 일본 땅의 87%가 더 어두워요")
   })
 
   it.each([
