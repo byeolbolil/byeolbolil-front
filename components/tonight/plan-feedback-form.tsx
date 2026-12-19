@@ -34,6 +34,8 @@ export function PlanFeedbackForm({ planId, question, onDone, dismissible = true 
   const [step, act] = useReducer(feedbackReducer, FIRST_STEP)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<PlanFeedback | null>(null)
+  /** 그 밤 저녁 6시 전이라 서버가 받지 않았다(400). 다시 보내도 같으므로 다시 보내기를 두지 않는다 */
+  const [tooEarly, setTooEarly] = useState(false)
 
   const send = async (body: PlanFeedback) => {
     setBusy(true)
@@ -44,6 +46,7 @@ export function PlanFeedbackForm({ planId, question, onDone, dismissible = true 
     } catch (error) {
       // 이미 남겼으면(다른 기기에서) 남긴 것으로 본다
       if (error instanceof PlanRequestError && error.status === 409) onDone("sent")
+      else if (error instanceof PlanRequestError && error.status === 400) setTooEarly(true)
       else setFailed(body)
     } finally {
       setBusy(false)
@@ -154,6 +157,11 @@ export function PlanFeedbackForm({ planId, question, onDone, dismissible = true 
         </button>
       ) : null}
       {body}
+      {tooEarly ? (
+        <p className="field-error" role="alert">
+          이날 밤의 의견은 저녁 6시부터 남길 수 있어요.
+        </p>
+      ) : null}
       {failed ? (
         <p className="field-error" role="alert">
           의견을 보내지 못했어요. 잠시 뒤에 다시 시도해 주세요.{" "}

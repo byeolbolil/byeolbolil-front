@@ -6,6 +6,7 @@ import {
   gotWorse,
   kstIso,
   offersAlternatives,
+  planFailureText,
   planFor,
   planNightPlace,
   planPlaceBody,
@@ -125,6 +126,18 @@ describe("planPlaceBody", () => {
   it("명소는 ID만, 그 밖의 곳은 줄인 좌표와 이름을 보낸다", () => {
     expect(planPlaceBody({ spotId: 2, latitude: 37.4, longitude: 128.5, name: "평창" })).toEqual({ spotId: 2 })
     expect(planPlaceBody({ latitude: 37.1234567, longitude: 128.7654321, name: "고른 위치" })).toEqual({ latitude: 37.12346, longitude: 128.76543, name: "고른 위치" })
+  })
+})
+
+describe("planFailureText", () => {
+  it("서버가 화면에 보일 말을 준 400은 그대로 쓴다", () => {
+    expect(planFailureText(400, "지금은 한국 안의 위치만 볼 수 있어요.")).toBe("지금은 한국 안의 위치만 볼 수 있어요.")
+  })
+  it("그 밖의 400은 날짜, 409는 이미 있는 계획, 404는 계획할 수 없는 곳으로 본다", () => {
+    expect(planFailureText(400, "유효성 검사에 실패하였습니다.")).toContain("7일 안의 밤")
+    expect(planFailureText(409, "")).toBe("이날 밤에는 이미 세운 계획이 있어요.")
+    expect(planFailureText(404, "관측지를 찾을 수 없습니다.")).toContain("계획할 수 없어요")
+    expect(planFailureText(0, "")).toContain("잠시 뒤에")
   })
 })
 

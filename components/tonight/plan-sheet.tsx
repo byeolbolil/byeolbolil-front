@@ -5,7 +5,7 @@ import { PlanRequestError, plansApi } from "@/lib/api/plans"
 import type { FoundPlace } from "@/lib/tonight/geocode"
 import { pushEnvironment } from "@/lib/tonight/push"
 import { askPushPermission, registerPlanPush } from "@/lib/tonight/plan-push"
-import { planPlaceBody, type Plan, type PlanOrigin } from "@/lib/tonight/plans"
+import { planFailureText, planPlaceBody, type Plan, type PlanOrigin } from "@/lib/tonight/plans"
 import { roundCoordinate } from "@/lib/tonight/settings"
 import { windowText } from "@/lib/tonight/time"
 import type { NightPlace } from "@/lib/tonight/types"
@@ -34,13 +34,8 @@ interface PlanSheetProps {
 }
 
 type OriginChoice = "here" | "place" | "none"
-type Failure = "exists" | "date" | "other"
-
-const FAILURE_TEXT: Record<Failure, string> = {
-  exists: "이날 밤에는 이미 세운 계획이 있어요.",
-  date: "이날 밤은 계획할 수 없어요. 앞으로 7일 안의 밤을 골라 주세요.",
-  other: "계획을 세우지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
-}
+/** 막힌 까닭의 글과, 그 밤의 계획이 이미 있어서(409) 그것을 열 수 있는지 */
+type Failure = { text: string; exists: boolean }
 
 /**
  * 고른 곳과 밤으로 계획을 세우는 시트. 출발 위치는 지금 있는 곳이 기본이고, 검색으로 바꾸거나 정하지 않을 수 있다.
@@ -90,7 +85,7 @@ export function PlanSheet({ target, onCreated, onOpenExisting, onClose }: PlanSh
       onCreated(plan)
     } catch (error) {
       const status = error instanceof PlanRequestError ? error.status : 0
-      setFailure(status === 409 ? "exists" : status === 400 ? "date" : "other")
+      setFailure({ text: planFailureText(status, error instanceof PlanRequestError ? error.message : ""), exists: status === 409 })
     } finally {
       setBusy(false)
     }
@@ -138,8 +133,8 @@ export function PlanSheet({ target, onCreated, onOpenExisting, onClose }: PlanSh
       </div>
       {failure ? (
         <div className="plan-failure" role="alert">
-          <p className="field-error">{FAILURE_TEXT[failure]}</p>
-          {failure === "exists" ? (
+          <p className="field-error">{failure.text}</p>
+          {failure.exists ? (
             <button type="button" className="btn" onClick={onOpenExisting}>
               계획 보기
             </button>

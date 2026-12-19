@@ -19,6 +19,7 @@ import {
   kstIso,
   offersAlternatives,
   planNightPlace,
+  planFailureText,
   planPlaceBody,
   plusMinutes,
   timelineTime,
@@ -70,6 +71,8 @@ export function PlanPage({ id }: { id: number }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [kept, setKept] = useState<string | null>(null)
   const [feedbackDone, setFeedbackDone] = useState<"sent" | "skipped" | null>(null)
+  /** 지난 계획의 다녀온 밤을 물을지. 건너뛰었거나 7일이 지났으면 묻지 않는다 */
+  const [askFeedback, setAskFeedback] = useState(true)
   const layers = useHistoryLayers((layer) => {
     if (layer === "sheet") setSheet(null)
   })
@@ -93,6 +96,14 @@ export function PlanPage({ id }: { id: number }) {
     setState((current) => (current.status === "ready" ? current : { status: "loading" }))
     try {
       const plan = await plansApi.get(id)
+      // 지난 계획을 건너뛰었는지는 계획에 없다. 목록의 feedbackDue에 들어 있을 때만 묻는다(목록을 받지 못하면 묻는다)
+      if (plan.status === "PAST" && !plan.feedback) {
+        const due = await plansApi
+          .list()
+          .then((list) => list.feedbackDue.some((item) => item.id === plan.id))
+          .catch(() => true)
+        setAskFeedback(due)
+      }
       setState({ status: "ready", plan })
       try {
         setKept(window.localStorage.getItem(KEEP_KEY(id)))
@@ -125,9 +136,16 @@ export function PlanPage({ id }: { id: number }) {
       const status = error instanceof PlanRequestError ? error.status : 0
       toast({
         title: status === 409 ? "그날 밤에는 이미 세운 계획이 있어요" : "계획을 바꾸지 못했어요",
-        description: status === 409 ? undefined : "잠시 뒤에 다시 시도해 주세요.",
+        description:
+          status === 409
+            ? undefined
+            : status === 400 || status === 404
+              ? planFailureText(status, error instanceof PlanRequestError ? error.message : "")
+              : "잠시 뒤에 다시 시도해 주세요.",
         variant: "destructive",
       })
+      // 취소된 계획(404)이면 화면도 그 상태로 바꾼다
+      if (status === 404) await load()
     } finally {
       setBusy(null)
     }
@@ -136,7 +154,10 @@ export function PlanPage({ id }: { id: number }) {
   const cancel = async () => {
     setBusy("cancel")
     try {
-      await plansApi.remove(id)
+      // 다른 기기에서 이미 취소했으면(404) 취소한 것으로 본다
+      await plansApi.remove(id).catch((error: unknown) => {
+        if (!(error instanceof PlanRequestError && error.status === 404)) throw error
+      })
       toast({ title: "계획을 취소했어요" })
       // 확인 창이 쌓은 기록 칸을 되돌린 뒤에 첫 화면으로 바꾼다. 먼저 바꾸면 되돌리기가 계획 화면을 다시 연다.
       // 지운 계획 화면은 기록에 남기지 않는다
@@ -215,6 +236,7 @@ export function PlanPage({ id }: { id: number }) {
         kept={kept}
         showScore={settings.showScore}
         feedbackDone={feedbackDone}
+        askFeedback={askFeedback}
         onFeedbackDone={(result) => {
           setFeedbackDone(result)
           if (result === "sent") void load()
@@ -278,13 +300,14 @@ interface PlanBodyProps {
   kept: string | null
   showScore: boolean
   feedbackDone: "sent" | "skipped" | null
+  askFeedback: boolean
   onFeedbackDone: (result: "sent" | "skipped") => void
   onChange: (label: string, body: PlanChange, done: string) => Promise<void>
   onKeep: () => void
   onCancel: () => void
 }
 
-function PlanBody({ plan, tonight, now, busy, kept, showScore, feedbackDone, onFeedbackDone, onChange, onKeep, onCancel }: PlanBodyProps) {
+function PlanBody({ plan, tonight, now, busy, kept, showScore, feedbackDone, askFeedback, onFeedbackDone, onChange, onKeep, onCancel }: PlanBodyProps) {
   const place = planNightPlace(plan)
   const past = plan.status === "PAST"
   const name = past ? `${monthDayText(plan.date)} 밤` : nightName(plan.date, tonight)
@@ -308,6 +331,8 @@ function PlanBody({ plan, tonight, now, busy, kept, showScore, feedbackDone, onF
             {feedbackReasonLabels(plan.feedback).length > 0 ? <p className="calm small">{feedbackReasonLabels(plan.feedback).join(", ")}</p> : null}
             {plan.feedback.comment ? <p className="calm small">{plan.feedback.comment}</p> : null}
           </div>
+        ) : !askFeedback ? (
+          <p className="calm plan-fb-done">지난 밤의 계획이에요.</p>
         ) : (
           <section className="fb-card" aria-label="다녀온 밤">
             <PlanFeedbackForm planId={plan.id} question={feedbackQuestion(plan, tonight)} onDone={onFeedbackDone} />

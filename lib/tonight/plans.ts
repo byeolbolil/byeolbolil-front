@@ -389,6 +389,18 @@ export function gotWorse(plan: Pick<Plan, "night" | "lastToldLevel">): boolean {
   return Boolean(plan.night && plan.lastToldLevel && levelStars(plan.night.level) < levelStars(plan.lastToldLevel))
 }
 
+/**
+ * 계획을 세우거나 바꾸지 못했을 때 화면에 적을 말. 409는 그 밤의 계획이 이미 있는 것이다. 400 가운데 서버가 화면에 그대로
+ * 보여 줄 말(해요체, 예: 한국 밖 좌표의 "지금은 한국 안의 위치만 볼 수 있어요.")을 준 것은 그대로 쓰고, 나머지 400은 날짜가
+ * 맞지 않는 것으로 본다(서버의 그 밖의 400은 화면이 보내지 않는 모양의 요청이다)
+ */
+export function planFailureText(status: number, message: string): string {
+  if (status === 409) return "이날 밤에는 이미 세운 계획이 있어요."
+  if (status === 400) return /요\.?$/.test(message.trim()) ? message.trim() : "이날 밤은 계획할 수 없어요. 앞으로 7일 안의 밤을 골라 주세요."
+  if (status === 404) return "이곳은 지금 계획할 수 없어요. 다른 곳을 골라 주세요."
+  return "계획을 세우지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+}
+
 /** 홈의 계획 카드에 올릴 계획. 가장 가까운 밤 하나다 */
 export function nearestPlan(plans: readonly Plan[]): Plan | null {
   return plans.find((plan) => plan.status === "PLANNED") ?? null

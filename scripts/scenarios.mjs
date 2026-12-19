@@ -82,7 +82,7 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   // 알림도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 알림을 켠 적 없는 사람으로 답한다
   await fakeAlerts({ origin: BASE }).setup(context)
   // 계획과 의견도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 계획이 없는 사람으로 답한다
-  await fakePlans({ origin: BASE }).setup(context)
+  await fakePlans({ now: tapeNow, origin: BASE }).setup(context)
   // 길이 막힌 명소의 경고창은 좌표로 명소 목록을 물어 소개를 받는다. 녹화본에 없어서 몇 곳의 소개로 답한다
   await context.route(/\/api\/v1\/spots\?.*lat=/, (route) =>
     route.fulfill({
@@ -6022,7 +6022,7 @@ const scenarios = {
         way === "email"
           ? fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
           : fakeMembers({ nickname: "별지기4821", loggedIn: false, socialSignup: true })
-      const plans = fakePlans({ origin: BASE })
+      const plans = fakePlans({ now: tapeNow, origin: BASE })
       const { context, page, errors } = await open(browser, kind, {
         setup: async (context) => {
           await members.setup(context)
@@ -6069,7 +6069,7 @@ const scenarios = {
     const tonight = tapeTonight()
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const alerts = fakeAlerts({ origin: BASE, device: "ready" })
-    const plans = fakePlans({ origin: BASE })
+    const plans = fakePlans({ now: tapeNow, origin: BASE })
     const { context, page, errors } = await open(browser, kind, {
       setup: async (context) => {
         await members.setup(context)
@@ -6112,6 +6112,7 @@ const scenarios = {
     const tomorrow = new Date(Date.parse(`${tonight}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const plans = fakePlans({
+      now: tapeNow,
       origin: BASE,
       plans: [
         planOf({ id: 12, date: tomorrow, place: { latitude: 37.71234, longitude: 128.61234, name: "고른 언덕" } }),
@@ -6155,8 +6156,9 @@ const scenarios = {
     const tomorrow = new Date(Date.parse(`${tonight}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const plans = fakePlans({
+      now: tapeNow,
       origin: BASE,
-      plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 }, origin: { latitude: ORIGIN.latitude, longitude: ORIGIN.longitude }, lastToldLevel: "STRONG" })],
+      plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 }, origin: { latitude: ORIGIN.latitude, longitude: ORIGIN.longitude }, lastToldLevel: "STRONG", level: "MAYBE" })],
     })
     const { context, page, errors } = await open(browser, kind, {
       path: "/plans/21",
@@ -6197,7 +6199,7 @@ const scenarios = {
   async planCancel(browser, kind) {
     const tonight = tapeTonight()
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
-    const plans = fakePlans({ origin: BASE, plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 } })] })
+    const plans = fakePlans({ now: tapeNow, origin: BASE, plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 } })] })
     const { context, page, errors } = await open(browser, kind, {
       path: "/plans/21",
       ready: ".bb .plan-view",
@@ -6236,6 +6238,7 @@ const scenarios = {
     const daysAgo = (n) => new Date(Date.parse(`${tonight}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10)
     const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
     const plans = fakePlans({
+      now: tapeNow,
       origin: BASE,
       feedbackDue: [
         planOf({ id: 31, date: daysAgo(1), place: { spotId: 1 }, status: "PAST" }),
@@ -6282,7 +6285,7 @@ const scenarios = {
     await context.close()
 
     // 닫기로 넘기면 묻지 않기로 하고 카드를 치운다
-    const skipping = fakePlans({ origin: BASE, feedbackDue: [planOf({ id: 33, date: daysAgo(1), place: { spotId: 2 }, status: "PAST" })] })
+    const skipping = fakePlans({ now: tapeNow, origin: BASE, feedbackDue: [planOf({ id: 33, date: daysAgo(1), place: { spotId: 2 }, status: "PAST" })] })
     const second = await open(browser, kind, {
       setup: async (context) => {
         await fakeMembers({ nickname: "별지기", provider: "LOCAL" }).setup(context)
@@ -6305,7 +6308,7 @@ const scenarios = {
    */
   async feedbackSend(browser, kind) {
     for (const status of [201, 429]) {
-      const plans = fakePlans({ origin: BASE, generalStatus: status })
+      const plans = fakePlans({ now: tapeNow, origin: BASE, generalStatus: status })
       const { context, page, errors } = await open(browser, kind, { setup: (context) => plans.setup(context) })
       const settings = await openSettings(page)
       await settings.getByRole("button", { name: /의견 보내기/ }).click()
