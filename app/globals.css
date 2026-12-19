@@ -36,8 +36,9 @@
   --on-kakao: #191600;
   --naver: #03c75a;
   --on-naver: #fff;
-  --google: #fff;
-  --on-google: #1f1f1f;
+  --google: #131314;
+  --on-google: #e3e3e3;
+  --google-line: #8e918f;
   /* 안내 그림의 빨간 손전등 불빛과 적색 화면. 빨간빛을 그린 것이라 어느 모드에서나 빨갛다 */
   --lamp-red: oklch(0.62 0.21 27);
 
