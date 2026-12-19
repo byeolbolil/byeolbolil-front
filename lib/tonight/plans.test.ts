@@ -129,6 +129,21 @@ describe("planPlaceBody", () => {
   })
 })
 
+describe("장소의 하늘 밝기", () => {
+  it("이번 주 응답의 장소처럼 읽어 장소 카드로 넘긴다", () => {
+    const plan = unwrapPlan(envelope({ ...RAW_PLAN, place: { ...RAW_PLAN.place, skyBrightness: 0.21, skyClass: "DARK", skyRank: 9, skyGrade: "DARKER" } }))
+    expect(plan.place).toMatchObject({ skyBrightness: 0.21, skyClass: "DARK", skyRank: 9, skyGrade: "DARKER" })
+    expect(planNightPlace(plan)).toMatchObject({ skyBrightness: 0.21, skyClass: "DARK", skyRank: 9, skyGrade: "DARKER" })
+  })
+  it("값이 없거나 모르는 값이면 빼서 모르는 하늘로 남긴다", () => {
+    const plan = unwrapPlan(envelope({ ...RAW_PLAN, place: { ...RAW_PLAN.place, skyBrightness: "0.2", skyClass: "MOONLIT", skyRank: 0 } }))
+    const place = planNightPlace(plan)
+    expect(place && "skyBrightness" in place).toBe(false)
+    expect(place && "skyClass" in place).toBe(false)
+    expect(place && "skyRank" in place).toBe(false)
+  })
+})
+
 describe("planFailureText", () => {
   it("서버가 화면에 보일 말을 준 400은 그대로 쓴다", () => {
     expect(planFailureText(400, "지금은 한국 안의 위치만 볼 수 있어요.")).toBe("지금은 한국 안의 위치만 볼 수 있어요.")

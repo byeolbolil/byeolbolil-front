@@ -5,7 +5,7 @@
  * 옮겨 장소 카드(`HeroCard`)를 그대로 쓴다. 여기에는 HTTP를 두지 않는다(요청은 `lib/api/plans.ts`).
  */
 import { knownSkyNight, unwrapNight } from "./api"
-import { knownNotes } from "./clean"
+import { knownNotes, knownSky, type KnownSky } from "./clean"
 import { koreanTime } from "./moon"
 import { samePosition } from "./place"
 import { straightKm } from "./spots"
@@ -16,7 +16,7 @@ import { hourSkyText, levelStars } from "./wording"
 
 export type PlanStatus = "PLANNED" | "PAST"
 
-export interface PlanPlace {
+export interface PlanPlace extends KnownSky {
   /** 명소면 SPOT, 그 밖의 좌표면 POINT */
   type: "SPOT" | "POINT"
   spotId?: number
@@ -112,6 +112,8 @@ function knownPlace(value: unknown): PlanPlace | null {
     name: text(value.name) ?? "고른 위치",
     latitude: value.latitude,
     longitude: value.longitude,
+    // 하늘 밝기는 이번 주 응답의 장소와 같은 뜻이다. 값이 없으면 장소 카드가 모르는 하늘로 그린다
+    ...knownSky(value),
   }
 }
 
@@ -248,6 +250,10 @@ export function planNightPlace(plan: Pick<Plan, "place" | "night">): NightPlace 
     name: place.name,
     latitude: place.latitude,
     longitude: place.longitude,
+    ...(place.skyBrightness !== undefined ? { skyBrightness: place.skyBrightness } : {}),
+    ...(place.skyClass !== undefined ? { skyClass: place.skyClass } : {}),
+    ...(place.skyRank !== undefined ? { skyRank: place.skyRank } : {}),
+    ...(place.skyGrade !== undefined ? { skyGrade: place.skyGrade } : {}),
     level: night.level,
     pattern: night.pattern,
     notes: night.notes,

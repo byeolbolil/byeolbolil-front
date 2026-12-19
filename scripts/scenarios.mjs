@@ -6139,6 +6139,7 @@ const scenarios = {
     const view = await page.locator(".bb .plan-view").innerText().catch(() => "")
     check(view.includes("떠날 시각") && view.includes("직선거리로 어림한"), "떠날 시각과 어림한 시간이라는 것을 적는다")
     check(view.includes("가는 날"), "오늘 밤 계획이면 가는 날을 보여 준다")
+    check(!view.includes("하늘 밝기를 모르는 곳") && view.includes("국내 상위"), "계획의 장소에 하늘 밝기가 오면 장소 화면처럼 그 하늘을 적는다")
     if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/plan-page-${kind}.png`, fullPage: true }))
     await page.goBack()
     await page.locator(".bb .plan-card").first().waitFor({ timeout: 15_000 }).catch(() => {})
