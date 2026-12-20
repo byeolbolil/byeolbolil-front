@@ -676,13 +676,18 @@
   .actions .spacer {
     flex: 1;
   }
+  /*
+   * 버튼은 세 단계다(docs/DESIGN.md "버튼"). 강조색 바탕 알약(primary)은 한 화면에 하나, 보통 버튼은 한 단계 밝은 평평한 면(--control),
+   * 그 밖은 바탕 없는 아이콘과 글자다. 보통 버튼의 선(--control-edge)은 면의 차이가 거의 없는 빨간 모드에서만 보인다
+   */
   .btn {
     border: 0;
-    border-radius: var(--r-12);
+    border-radius: var(--r-full);
     padding: 12px 16px;
     font-size: var(--t-15);
     cursor: pointer;
-    background: var(--night-2);
+    background: var(--control);
+    box-shadow: inset 0 0 0 1px var(--control-edge);
     color: var(--ink);
     text-decoration: none;
     display: inline-flex;
@@ -691,11 +696,13 @@
     font-weight: 600;
   }
   .btn.primary {
+    box-shadow: none;
     background: var(--star);
     color: var(--night-0);
     font-weight: 600;
   }
   .btn.ghost {
+    box-shadow: none;
     background: none;
     color: var(--ink-2);
     padding-inline: 8px;
@@ -6577,4 +6584,11 @@ button.review-author {
 }
 :root[data-red="1"] .bb .guide-links img {
   filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-40deg) brightness(0.6);
+}
+
+/* 보통 버튼에 마우스를 올리면 면을 조금 밝힌다 */
+@media (hover: hover) {
+  .bb .btn:not(.primary, .ghost, :disabled):hover {
+    background: color-mix(in oklch, var(--control) 88%, var(--ink));
+  }
 }
