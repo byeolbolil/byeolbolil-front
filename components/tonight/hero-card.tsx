@@ -51,6 +51,8 @@ interface HeroCardProps {
   showScore?: boolean
   /** 모레부터의 밤이라 예보가 바뀌기 쉬운지. 결론 줄 아래에 알린다(`lib/tonight/forecast-confidence.ts`) */
   changeable?: boolean
+  /** 길찾기를 보통 버튼으로 둘지. 장소 화면은 아래 막대의 이날 밤에 가기가 강조색 버튼이라 길찾기를 낮춘다 */
+  quietDirections?: boolean
 }
 
 export type CardTab = "tonight" | "photos" | "place"
@@ -77,6 +79,7 @@ export function HeroCard({
   onTabChange,
   showScore = false,
   changeable = false,
+  quietDirections = false,
 }: HeroCardProps) {
   const [scrubbed, setScrubbed] = useState<number | null>(null)
   const [ownTab, setOwnTab] = useState<CardTab>("tonight")
@@ -263,7 +266,7 @@ export function HeroCard({
               ) : null}
             </ul>
             <div className="actions">
-              <a className="btn primary" href={directionsUrl(place)} target="_blank" rel="noopener noreferrer">
+              <a className={quietDirections ? "btn" : "btn primary"} href={directionsUrl(place)} target="_blank" rel="noopener noreferrer">
                 길찾기
               </a>
               {share}

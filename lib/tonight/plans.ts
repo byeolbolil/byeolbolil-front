@@ -9,7 +9,7 @@ import { knownNotes, knownSky, type KnownSky } from "./clean"
 import { koreanTime } from "./moon"
 import { samePosition } from "./place"
 import { straightKm } from "./spots"
-import { addDays } from "./time"
+import { addDays, koreanClock } from "./time"
 import type { ClearWindow, NightPlace, RecommendationLevel } from "./types"
 import type { WeekNight } from "./week"
 import { hourSkyText, levelStars } from "./wording"
@@ -222,6 +222,14 @@ export function planFor(
       return plan.place.spotId === undefined && samePlace(plan.place, place)
     }) ?? null
   )
+}
+
+/**
+ * 장소 화면 아래 막대에 계획한 밤을 적을 때 붙이는 한 줄. 떠날 시각을 알면 그 시각이고, 모르면(출발지나 추천 시간이 없으면) 없다.
+ * 떠날 시각은 직선거리로 어림한 것이라 계획 화면처럼 "쯤"을 붙인다
+ */
+export function plannedDepartLine(plan: Pick<Plan, "departAt">): string | null {
+  return plan.departAt ? `${koreanClock(plan.departAt)}쯤 떠나요` : null
 }
 
 /** 계획의 좌표는 서버가 다시 적은 값이라 소수 끝자리가 다를 수 있다. 10m 안이면 같은 곳이다 */

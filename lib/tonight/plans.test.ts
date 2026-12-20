@@ -10,6 +10,7 @@ import {
   planFor,
   planNightPlace,
   planPlaceBody,
+  plannedDepartLine,
   plusMinutes,
   tonightOf,
   unwrapPlan,
@@ -243,5 +244,16 @@ describe("다른 밤과 곳", () => {
     expect(offersAlternatives({ ...base, night: undefined })).toBe(true)
     expect(offersAlternatives({ ...withLevel("STRONG"), closed: true })).toBe(true)
     expect(offersAlternatives({ ...withLevel("GOOD"), alternatives: { nights: [], places: [] } })).toBe(false)
+  })
+})
+
+describe("plannedDepartLine", () => {
+  it("떠날 시각을 알면 그 시각에 쯤을 붙여 적는다", () => {
+    expect(plannedDepartLine({ departAt: "21:00" })).toBe("밤 9시쯤 떠나요")
+    expect(plannedDepartLine({ departAt: "19:30" })).toBe("저녁 7시 30분쯤 떠나요")
+  })
+  it("떠날 시각이 없으면 적지 않는다", () => {
+    expect(plannedDepartLine({})).toBeNull()
+    expect(plannedDepartLine({ departAt: "" })).toBeNull()
   })
 })

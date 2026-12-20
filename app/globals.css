@@ -28,6 +28,9 @@
   --shade: oklch(0.05 0.02 268);
   --elev-1: 0 2px 8px color-mix(in oklch, var(--shade) 50%, transparent);
   --elev-2: 0 -8px 32px color-mix(in oklch, var(--shade) 60%, transparent);
+  /* 움직임의 길이와 빠르기. 쓰는 규칙은 docs/DESIGN.md "모션" */
+  --dur-press: 120ms; --dur-state: 200ms; --dur-sheet: 280ms; --dur-celebrate: 360ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* 사진과 영상 뷰어. 사진 색을 지키려고 빨간 모드에서도 바꾸지 않는다 */
   --media: #000;
   --on-media: #fff;

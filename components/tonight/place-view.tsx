@@ -69,7 +69,10 @@ interface PlaceViewProps {
   showScore?: boolean
   /** 좁은 화면에서 맨 위 한 줄 아래에 두는 그 밤 후보의 줄(`CandidateStrip`) */
   candidates?: ReactNode
-  /** 고른 밤에 이곳으로 가는 계획 버튼. 날짜 칸에서 고른 밤과 그 밤의 모습으로 그린다 */
+  /**
+   * 고른 밤에 이곳으로 가는 계획 버튼. 날짜 칸에서 고른 밤과 그 밤의 모습으로 그린다. 화면 아래 막대에 두고, 이것이 있으면
+   * 강조색 바탕 버튼은 이것 하나다(길찾기와 후기 남기기는 보통 버튼으로 둔다)
+   */
   planAction?: (place: NightPlace, date: string, evaluated: boolean) => ReactNode
 }
 
@@ -120,6 +123,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
               spotId={place.spotId}
               onEdit={reviews.onEdit}
               onRemoved={reviews.onRemoved}
+              quietWrite={planAction !== undefined}
             />
           ),
         }
@@ -166,6 +170,7 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
           onTabChange={setTab}
           showScore={showScore}
           changeable={forecastConfidence(tonight, date) !== "high"}
+          quietDirections={planAction !== undefined}
         />
       ) : (
         <p className="calm">
@@ -178,12 +183,14 @@ export function PlaceView({ place, placeDate, date, dates, criteria, save, onOpe
       )}
       {/* 북마크와 공유는 한 줄에 두고, 그 아래에 폭을 다 쓰는 후기 카드를 둔다.
           사진·후기 탭을 열어 둔 동안에는 같은 후기가 위에 있으므로 카드를 두지 않는다 */}
-      {planAction ? planAction(shown ?? place, date, shown !== null) : null}
       <div className="place-actions">
         {save}
         <ShareButton place={place} date={date} nightLabel={nightName(date, tonight)} />
       </div>
       {reviews && !(tab === "photos" && photosTab) ? <PlaceReviewCard state={reportState} tonight={reviews.tonight} onOpen={reviews.onOpenAll} /> : null}
+      {/* 장소 화면의 할 일은 이날 밤에 가기 하나라 화면 아래에 붙여 둔다. 맨 끝에 놓여서 끝까지 내리면 제자리로 돌아오고
+          위의 내용을 가리지 않는다 */}
+      {planAction ? <div className="plan-bar">{planAction(shown ?? place, date, shown !== null)}</div> : null}
     </div>
   )
 }

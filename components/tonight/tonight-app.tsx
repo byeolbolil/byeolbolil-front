@@ -42,7 +42,7 @@ import { withAbout, type EntryPreview } from "@/lib/tonight/spot-page"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
 import { plansApi } from "@/lib/api/plans"
-import { planFor } from "@/lib/tonight/plans"
+import { plannedDepartLine, planFor } from "@/lib/tonight/plans"
 import { usePlans } from "@/lib/tonight/use-plans"
 import { AccountButton } from "./account-button"
 import { FeedbackSheet } from "./feedback-sheet"
@@ -62,6 +62,7 @@ import {
   MeteorIcon,
   PinIcon,
   SettingsIcon,
+  StarIcon,
   TonightTabIcon,
 } from "./icons"
 import { MapPanel } from "./map/map-panel"
@@ -210,6 +211,8 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   /** 내 계획 목록. 계획을 세우거나 의견을 남기면 값을 올려 다시 받는다 */
   const [planRevision, setPlanRevision] = useState(0)
   const plans = usePlans(isAuthenticated && !isInitializing, planRevision)
+  /** 방금 세운 계획. 장소 화면 아래 막대의 별을 한 번 켜고 지운다 */
+  const [freshPlanId, setFreshPlanId] = useState<number | null>(null)
   const planList = plans.status === "ready" ? plans.list : null
   /** 계획 시트에 띄운 장소와 밤 */
   const [planTarget, setPlanTarget] = useState<PlanTarget | null>(null)
@@ -1768,20 +1771,33 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
 
   const showAllCandidates = () => setExpandCandidatesAt(Date.now())
 
-  /** 장소 화면의 "이날 밤에 가기". 로그인 여부와 상관없이 같은 모습이고, 그 밤의 계획이 있으면 계획으로 간다 */
+  /**
+   * 장소 화면 아래에 붙어 있는 "이날 밤에 가기". 로그인 여부와 상관없이 같은 모습이고, 그 밤의 계획이 있으면 버튼 대신 계획한
+   * 밤이라는 표시를 두고 누르면 계획으로 간다. 방금 세운 계획이면 별이 한 번 켜진다
+   */
   const planAction = (place: NightPlace, date: string, evaluated: boolean) => {
     const existing = planList ? planFor(planList.plans, place, date) : null
     if (existing) {
+      const depart = plannedDepartLine(existing)
       return (
-        <Link className="btn plan-go" data-planned="" href={`/plans/${existing.id}`}>
-          <CalendarIcon />
-          계획한 밤이에요
-          <small>계획 보기</small>
+        <Link
+          className="plan-go"
+          data-planned=""
+          data-fresh={existing.id === freshPlanId ? "" : undefined}
+          href={`/plans/${existing.id}`}
+          onAnimationEnd={() => setFreshPlanId(null)}
+        >
+          <StarIcon filled />
+          <span>
+            이날 밤 계획이 있어요
+            {depart ? <small>{depart}</small> : null}
+          </span>
+          <ChevronIcon />
         </Link>
       )
     }
     return (
-      <button type="button" className="btn plan-go" onClick={() => pressPlan(place, date, evaluated)}>
+      <button type="button" className="btn primary plan-go" onClick={() => pressPlan(place, date, evaluated)}>
         <CalendarIcon />
         이날 밤에 가기
       </button>
@@ -2138,6 +2154,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           onCreated={(plan) => {
             showSheet(null)
             setPlanRevision((value) => value + 1)
+            setFreshPlanId(plan.id)
             toast({ title: "계획을 세웠어요", description: `${plan.place.name}, ${planTarget.nightLabel}` })
           }}
           onOpenExisting={() => {
