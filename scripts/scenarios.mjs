@@ -1811,6 +1811,68 @@ const scenarios = {
     }
   },
 
+  /**
+   * 좁은 화면에서 고른 자리의 카드가 길어도(불빛 줄, 버튼 다섯, 링크 둘) 지도 위 검색창 밑으로 들어가지 않는다. 카드 첫 줄의
+   * 이름과 주소가 보이고, 카드 안을 굴려 마지막 링크까지 누를 수 있어야 한다. 짧은 화면(390x667)에서도 같다
+   */
+  async pickCardFits(browser, kind) {
+    if (kind !== "mobile") return
+    for (const height of [844, 667]) {
+      const { context, page, errors } = await open(browser, kind, { setup: (context) => fakePickApis(context, { median: 3.2, max: 9.1, view: "DIRECT" }) })
+      await page.setViewportSize({ width: 390, height })
+      await pickOnMap(page, context, kind)
+      const card = page.locator(".bb .pickcard:visible").first()
+      await card.locator(".pick-sky .lights-in-view").waitFor({ timeout: 5_000 }).catch(() => {})
+      await settle(page, 600)
+      // 카드를 띄운 그대로의 화면에서 첫 줄 두 개(이름, 주소와 좌표)의 가운데를 무엇이 덮고 있는지 본다
+      const head = await page.evaluate(() => {
+        const card = document.querySelector(".bb .pickcard")
+        return [".nm", ".sb"].map((selector) => {
+          const line = card.querySelector(`:scope > ${selector}`)
+          const rect = line.getBoundingClientRect()
+          const at = document.elementFromPoint(rect.left + Math.min(24, rect.width / 2), rect.top + rect.height / 2)
+          return { selector, ok: Boolean(at && line.contains(at)), at: at ? `${at.tagName.toLowerCase()}.${[...at.classList].join(".")}` : null }
+        })
+      })
+      for (const line of head) check(line.ok, `${height}: 카드 첫 줄(${line.selector})이 검색창이나 지도 밖에 가리지 않는다 (그 자리: ${line.at})`)
+      // 버튼과 링크를 하나씩, 사람이 하듯 카드 안과 화면을 굴려 보이게 한 뒤 그 가운데를 누를 수 있는지 본다
+      const actions = await card.locator("button:not(.x-btn):visible, a:visible").count()
+      const missed = []
+      for (let index = 0; index < actions; index++) {
+        const hit = await page.evaluate((index) => {
+          const card = document.querySelector(".bb .pickcard")
+          const shown = [...card.querySelectorAll("button:not(.x-btn), a")].filter((el) => el.getClientRects().length > 0)
+          const el = shown[index]
+          el.scrollIntoView({ block: "nearest" })
+          // 지도 칸은 overflow: hidden이라 사람이 굴릴 수 없다. scrollIntoView가 굴려 놓은 것은 되돌린다
+          for (let parent = card.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+            if (getComputedStyle(parent).overflowY === "hidden") parent.scrollTop = 0
+          }
+          // 아래 탭에 가리면 화면을 조금 더 굴린다
+          const tabs = document.querySelector(".bb nav.nav.only-m")
+          const floor = tabs ? Math.min(window.innerHeight, tabs.getBoundingClientRect().top) : window.innerHeight
+          let rect = el.getBoundingClientRect()
+          if (rect.bottom > floor) window.scrollBy(0, rect.bottom - floor + 8)
+          rect = el.getBoundingClientRect()
+          const at = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+          return { name: el.textContent.trim(), ok: Boolean(at && el.contains(at)) }
+        }, index)
+        if (!hit.ok) missed.push(hit.name)
+      }
+      check(actions >= 6 && missed.length === 0, `${height}: 카드의 버튼과 링크 ${actions}개를 모두 누를 수 있다 (못 누르는 것: ${missed.join(", ") || "없음"})`)
+      if (process.env.SHOTS) {
+        await page.evaluate(() => {
+          const card = document.querySelector(".bb .pickcard")
+          card.scrollTop = 0
+          card.scrollIntoView({ block: "nearest" })
+        })
+        await page.screenshot({ path: `${process.env.SHOTS}/pick-card-${height}.png` })
+      }
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
   async longPress(browser, kind) {
     if (kind !== "mobile") return

@@ -2200,6 +2200,11 @@
     gap: 4px 12px;
     align-items: center;
     box-shadow: var(--elev-2);
+    /* 지도 칸은 아래에서 위로 카드를 쌓아 올리므로, 길어진 카드가 위 검색창 밑(위 10 + 높이 44 + 간격 10)과 지도 밖으로
+       나가지 않게 높이를 묶고 카드 안을 굴린다. 버튼을 줄이는 것만으로는 짧은 화면(지도 440px)에 다 들어가지 않는다 */
+    max-height: calc(100% - 64px - 12px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .peek .nm {
     font-weight: 600;
@@ -2443,6 +2448,7 @@
     right: auto;
     bottom: 96px;
     width: min(420px, calc(100% - 28px));
+    max-height: calc(100% - 96px - 64px);
     transform: translateX(-50%);
     animation: none;
   }
@@ -2656,7 +2662,8 @@
     gap: 8px;
     margin-top: 8px;
   }
-  .pick-actions .btn {
+  /* 명소 미리보기의 .pick-darker 여백(8)이 여기까지 와서 버튼 사이가 들쭉날쭉했다 */
+  .peek .pick-actions .btn {
     margin-top: 0;
   }
 
