@@ -1495,9 +1495,10 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
         자세히
       </button>
       <PickSky state={peekSky} />
-      <button type="button" className="btn wide pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
+      <button type="button" className="act-row pick-darker" onClick={() => findDarkerFromSpot(peekPlace)}>
         <FlaskIcon />
-        더 어두운 곳 찾기
+        <span>더 어두운 곳 찾기</span>
+        <ChevronIcon />
       </button>
     </div>
   ) : null
@@ -1540,21 +1541,25 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           <CalendarIcon />
           앞으로 7일 보기
         </button>
-        <button type="button" className="btn wide pick-darker" onClick={findDarkerFromPick}>
+        <button type="button" className="act-row pick-darker" onClick={findDarkerFromPick}>
           <FlaskIcon />
-          더 어두운 곳 찾기
+          <span>더 어두운 곳 찾기</span>
+          <ChevronIcon />
         </button>
         <button
           type="button"
-          className="btn wide pick-reviews"
+          className="act-row pick-reviews"
           onClick={() => openReviews({ lat: pick.lat, lon: pick.lon, name: pickName })}
         >
           <CameraIcon />
-          {pickReviews === null
-            ? "근처 후기"
-            : pickReviews.count === 0
-              ? "이 근처 첫 후기 남기기"
-              : `근처 후기 ${pickReviews.count}${pickReviews.more ? "개 넘게" : "개"}`}
+          <span>
+            {pickReviews === null
+              ? "근처 후기"
+              : pickReviews.count === 0
+                ? "이 근처 첫 후기 남기기"
+                : `근처 후기 ${pickReviews.count}${pickReviews.more ? "개 넘게" : "개"}`}
+          </span>
+          <ChevronIcon />
         </button>
       </div>
       <div className="pick-links" hidden={pickAbroad}>
