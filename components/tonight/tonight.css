@@ -382,54 +382,44 @@
     flex: 1;
     min-width: 0;
   }
+  /*
+   * 종, 북마크, 공유. 글자 없는 아이콘 버튼(누르는 영역 44px)이고 이름은 aria-label에 있다. 켜진 것(북마크함, 알림 켜짐)은 아이콘을
+   * 별빛으로 채운다. 바탕이 없어서 장소 화면의 강조색 바탕은 아래 막대의 이날 밤에 가기 하나로 남는다
+   */
   .save-pill,
-  .bell-pill {
+  .bell-pill,
+  .icon-act {
     flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: 0;
+    border-radius: var(--r-full);
     cursor: pointer;
-    border-radius: var(--r-12);
-    padding: 8px 16px 8px 12px;
-    min-height: 44px;
-    font-size: var(--t-15);
-    font-weight: 600;
-    white-space: nowrap;
-    color: var(--sky-clear);
-    background: var(--night-2);
-    box-shadow: inset 0 0 0 1.5px var(--sky-clear);
+    color: var(--ink-2);
+    background: none;
   }
   .save-pill svg,
-  .bell-pill svg {
-    width: 16px;
-    height: 16px;
+  .bell-pill svg,
+  .icon-act svg {
+    width: 22px;
+    height: 22px;
   }
   .save-pill[aria-pressed="true"],
   .bell-pill[aria-pressed="true"] {
-    background: var(--sky-clear);
-    color: var(--night-0);
-    box-shadow: none;
+    color: var(--star);
   }
   .save-pill:disabled,
   .bell-pill:disabled {
     opacity: 0.6;
     cursor: default;
   }
-  /* 저장 버튼 옆의 종. 글자 없이 그림만 둔다 */
   .card-actions {
     flex: none;
     display: flex;
-    gap: 8px;
-  }
-  .bell-pill {
-    padding: 8px;
-    min-width: 44px;
-  }
-  .bell-pill svg {
-    width: 18px;
-    height: 18px;
+    gap: 4px;
   }
 
   .tonight-body {
@@ -676,13 +666,18 @@
   .actions .spacer {
     flex: 1;
   }
+  /*
+   * 버튼은 세 단계다(docs/DESIGN.md "버튼"). 강조색 바탕 알약(primary)은 한 화면에 하나, 보통 버튼은 한 단계 밝은 평평한 면(--control),
+   * 그 밖은 바탕 없는 아이콘과 글자다. 보통 버튼의 선(--control-edge)은 면의 차이가 거의 없는 빨간 모드에서만 보인다
+   */
   .btn {
     border: 0;
-    border-radius: var(--r-12);
+    border-radius: var(--r-full);
     padding: 12px 16px;
     font-size: var(--t-15);
     cursor: pointer;
-    background: var(--night-2);
+    background: var(--control);
+    box-shadow: inset 0 0 0 1px var(--control-edge);
     color: var(--ink);
     text-decoration: none;
     display: inline-flex;
@@ -691,11 +686,13 @@
     font-weight: 600;
   }
   .btn.primary {
+    box-shadow: none;
     background: var(--star);
     color: var(--night-0);
     font-weight: 600;
   }
   .btn.ghost {
+    box-shadow: none;
     background: none;
     color: var(--ink-2);
     padding-inline: 8px;
@@ -1489,10 +1486,15 @@
     width: 14px;
     height: 14px;
   }
+  /* 켜진 곳은 고른 칩(.chips)과 같은 면에 종만 별빛으로 둔다 */
   .place-alerts button[aria-pressed="true"] {
-    color: var(--sky-clear);
-    border-color: var(--sky-clear);
+    background: var(--night-3);
+    color: var(--ink);
+    border-color: var(--ink-3);
     font-weight: 600;
+  }
+  .place-alerts button[aria-pressed="true"] svg {
+    color: var(--star);
   }
   /* 설정의 묶음(추천, 알림). 묶음 사이는 가는 선으로 나눈다 */
   .set-group {
@@ -3202,22 +3204,6 @@
     margin-top: 12px;
   }
 
-  /* 저장 버튼: 하늘색 책갈피. 저장한 곳은 속을 채운다 */
-  .btn.save {
-    background: color-mix(in oklch, var(--sky-clear) 14%, var(--night-2));
-    color: var(--sky-clear);
-    box-shadow: inset 0 0 0 1.5px var(--sky-clear);
-    font-weight: 600;
-  }
-  .btn.save svg {
-    width: 16px;
-    height: 16px;
-  }
-  .btn.save[aria-pressed="true"] {
-    background: var(--sky-clear);
-    color: var(--night-0);
-    box-shadow: none;
-  }
   .btn.danger {
     background: color-mix(in oklch, var(--warn) 22%, var(--night-2));
     color: var(--warn);
@@ -4094,53 +4080,31 @@
   font-weight: 400;
 }
 
-/* 장소 카드 아래의 북마크와 공유. 한 줄에 반씩 놓는다 */
+/* 장소 카드 아래의 종, 북마크, 공유. 아이콘 셋을 왼쪽부터 한 줄에 둔다. 아이콘의 왼쪽 끝을 카드 글자와 맞추려고 여백만큼 당긴다 */
 .bb .place-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 16px;
-}
-.bb .place-actions > * {
-  flex: 1;
-  min-height: 46px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-/* 종과 북마크를 묶은 칸. 종은 제 폭만 쓰고 북마크가 나머지를 채운다 */
-.bb .place-actions > .card-actions {
-  gap: 8px;
-}
-.bb .place-actions .card-actions .save-pill {
-  flex: 1;
-  min-height: 46px;
-}
-.bb .place-actions .btn svg {
-  width: 16px;
-  height: 16px;
-  margin-right: 8px;
+  gap: 4px;
+  margin: 8px 0 0 -12px;
 }
 
-/* 장소 화면의 후기 카드. 폭을 다 쓰고, 최근 사진은 살짝 겹쳐 쌓는다 */
+/* 장소 화면의 후기 줄. 위아래 가는 선 사이의 글 한 줄이고, 최근 사진은 작게 겹쳐 쌓는다 */
 .bb .review-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
-  margin-top: 12px;
-  padding: 16px 16px;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 8px 4px;
   border: 0;
-  border-radius: var(--r-20);
-  background: var(--night-1);
-  box-shadow: 0 1px 0 var(--hair) inset;
-  color: var(--ink);
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  background: none;
+  color: var(--ink-2);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.bb .review-card[data-empty="true"] {
-  background: color-mix(in oklch, var(--star) 7%, var(--night-1));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--star) 30%, transparent);
 }
 .bb .review-card > svg {
   flex: none;
@@ -4154,29 +4118,24 @@
   display: flex;
 }
 .bb .review-card-thumbs img {
-  width: 54px;
-  height: 54px;
-  border-radius: var(--r-12);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-8);
   object-fit: cover;
   background: var(--night-2);
-  box-shadow: 0 0 0 2px var(--night-1);
+  box-shadow: 0 0 0 2px var(--night-0);
 }
 .bb .review-card-thumbs img + img {
-  margin-left: -16px;
+  margin-left: -12px;
 }
 .bb .review-card-icon {
   flex: none;
   display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  background: var(--star-dim);
-  color: var(--star);
+  color: var(--ink-3);
 }
 .bb .review-card-icon svg {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
 }
 .bb .review-card-text {
   flex: 1;
@@ -4187,10 +4146,12 @@
 }
 .bb .review-card-text b {
   font-size: var(--t-15);
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--ink);
 }
 .bb .review-card[data-empty="true"] .review-card-text b {
-  color: var(--star);
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .bb .review-card-text small {
   font-size: var(--t-13);
@@ -4207,7 +4168,7 @@
 }
 @media (hover: hover) {
   .bb .review-card:hover {
-    background: var(--night-2);
+    color: var(--ink);
   }
 }
 
@@ -5825,7 +5786,8 @@ button.review-author {
   /* 누르는 영역을 44px로 */
   min-height: 44px;
   font-size: var(--t-13);
-  color: var(--sky-clear);
+  font-weight: 600;
+  color: var(--ink-2);
   text-decoration: none;
 }
 .bb .pick-links svg,
@@ -5874,8 +5836,10 @@ button.review-author {
   font-size: var(--t-13);
 }
 .bb .darker-radius button[aria-pressed="true"] {
-  border-color: var(--sky-clear);
-  color: var(--sky-clear);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--night-0);
+  font-weight: 600;
 }
 .bb .darker-fail {
   display: flex;
@@ -5901,7 +5865,7 @@ button.review-author {
   counter-increment: darker;
 }
 .bb .darker-row[data-on="true"] {
-  box-shadow: inset 0 0 0 2px var(--sky-clear);
+  box-shadow: inset 0 0 0 2px var(--star);
 }
 .bb .darker-go {
   display: grid;
@@ -6577,4 +6541,53 @@ button.review-author {
 }
 :root[data-red="1"] .bb .guide-links img {
   filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-40deg) brightness(0.6);
+}
+
+/* 보통 버튼에 마우스를 올리면 면을 조금 밝힌다 */
+@media (hover: hover) {
+  .bb .btn:not(.primary, .ghost, :disabled):hover {
+    background: color-mix(in oklch, var(--control) 88%, var(--ink));
+  }
+}
+
+/*
+ * 글로 된 줄 버튼(아이콘, 글, 오른쪽 화살표). 장소 화면의 후기 줄과 같은 모양으로, 지도 카드에서 덜 쓰는 동작(더 어두운 곳 찾기,
+ * 근처 후기)을 보통 버튼 대신 이렇게 둔다. 바탕이 없고 위에 가는 선이 있다
+ */
+.bb .act-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-15);
+  text-align: left;
+  cursor: pointer;
+}
+.bb .act-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.bb .act-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+.bb .act-row > svg:last-child {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+@media (hover: hover) {
+  .bb .act-row:hover {
+    color: var(--ink);
+  }
 }

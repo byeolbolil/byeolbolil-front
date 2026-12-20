@@ -5,13 +5,19 @@
 :root {
   color-scheme: dark;
   --night-0: oklch(0.12 0.03 268);
-  --night-1: oklch(0.155 0.04 268);
+  --night-1: oklch(0.175 0.04 268);
   --night-2: oklch(0.2 0.045 270);
   --night-3: oklch(0.25 0.05 272);
-  --hair: oklch(0.34 0.04 270 / 0.55);
+  --hair: oklch(0.4 0.04 270 / 0.7);
+  /* 보통 버튼의 면. 페이지와 1.48:1, 카드와 1.39:1이다. 3:1(oklch 0.48)까지 올리면 화면에 회색 판이 늘어서서 여기서 멈춘다(docs/DESIGN.md "버튼") */
+  --control: oklch(0.3 0.05 272);
+  /* 보통 버튼의 가는 선. 평소에는 면만으로 버튼을 알리고, 면의 차이가 1.1:1뿐인 빨간 모드에서만 --line을 쓴다 */
+  --control-edge: transparent;
+  /* 누르는 것의 경계선. 바탕 셋(night-0~2) 위에서 3:1을 넘는다(WCAG 2.1 SC 1.4.11) */
+  --line: oklch(0.5 0.04 270);
   --ink: oklch(0.96 0.012 90);
   --ink-2: oklch(0.8 0.02 265);
-  --ink-3: oklch(0.62 0.03 265);
+  --ink-3: oklch(0.66 0.03 265);
   --star: oklch(0.88 0.12 86);
   --star-dim: oklch(0.88 0.12 86 / 0.22);
   --dusk: oklch(0.42 0.11 305);
@@ -74,18 +80,21 @@
   --night-1: oklch(0.1 0.03 28);
   --night-2: oklch(0.13 0.04 28);
   --night-3: oklch(0.16 0.05 28);
-  --hair: oklch(0.28 0.07 28 / 0.6);
+  --hair: oklch(0.34 0.09 28 / 0.6);
+  --control: oklch(0.2 0.07 28);
+  --control-edge: var(--line);
+  --line: oklch(0.5 0.12 28);
   --ink: oklch(0.66 0.19 28);
-  --ink-2: oklch(0.54 0.16 28);
-  /* 보조 글자도 본문 밝기로 둔다. 0.44에서는 대비가 2.5:1이라 읽기 어려웠다 */
-  --ink-3: oklch(0.54 0.16 28);
+  --ink-2: oklch(0.6 0.17 28);
+  /* 보조 글자도 ink-2와 같은 밝기로 둔다. 0.44에서는 2.5:1, 0.54에서도 3.6~3.8:1이라 작은 글자를 읽기 어려웠다 */
+  --ink-3: oklch(0.6 0.17 28);
   --star: oklch(0.64 0.21 28);
   --star-dim: oklch(0.64 0.21 28 / 0.25);
   --dusk: oklch(0.3 0.1 28);
   --sky-clear: oklch(0.58 0.18 28);
-  --map-dark: oklch(0.42 0.1 28);
+  --map-dark: oklch(0.5 0.12 28);
   --map-darkest: oklch(0.58 0.18 28);
-  --cloud: oklch(0.42 0.1 28);
+  --cloud: oklch(0.5 0.12 28);
   --warn: oklch(0.6 0.2 28);
   --scrim: oklch(0.07 0.02 28 / 0.85);
   --shade: oklch(0.04 0.01 28);

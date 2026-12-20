@@ -154,6 +154,26 @@ const barInView = (page) =>
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
     return hit !== null && go.contains(hit)
   })
+/**
+ * `selector` 안에서 보이는 버튼과 링크 가운데 바탕이 강조색(별빛 --star, 예전 북마크의 하늘색 --sky-clear)으로 칠해진 것의 이름.
+ * 한 화면에 강조색 바탕 버튼은 하나만 둔다(docs/DESIGN.md "버튼")
+ */
+const filledAccents = (page, selector) =>
+  page.evaluate((selector) => {
+    const root = document.querySelector(selector)
+    if (!root) return null
+    const probe = document.createElement("i")
+    root.appendChild(probe)
+    const colorOf = (token) => {
+      probe.style.color = `var(${token})`
+      return getComputedStyle(probe).color
+    }
+    const accents = [colorOf("--star"), colorOf("--sky-clear")]
+    probe.remove()
+    return [...root.querySelectorAll("button, a")]
+      .filter((node) => node.getClientRects().length > 0 && accents.includes(getComputedStyle(node).backgroundColor))
+      .map((node) => (node.getAttribute("aria-label") || node.textContent || "").trim())
+  }, selector)
 /** 장소 화면을 `share`(0~1)만큼 내린다. 1이면 장소 화면의 끝이 보이는 곳의 아래에 닿는다 */
 const scrollPlaceView = async (page, share) => {
   await page.evaluate((share) => {
@@ -3231,11 +3251,11 @@ const scenarios = {
     await card.waitFor({ timeout: 15_000 })
     check((await card.innerText()).includes("첫 후기를 남겨 보세요") && (await card.locator(".review-card-icon svg").count()) === 1, "후기가 없으면 카메라와 첫 후기를 남기라는 말이 보인다")
     const actions = page.locator(".bb .place-view .place-actions")
-    const save = actions.locator(".save-pill")
+    const save = actions.getByRole("button", { name: "북마크", exact: true })
     const share = actions.getByRole("button", { name: "공유", exact: true })
     const [saveBox, shareBox, cardBox] = await Promise.all([save.boundingBox(), share.boundingBox(), card.boundingBox()])
     check(saveBox && shareBox && Math.abs(saveBox.y - shareBox.y) < 2, "북마크와 공유가 한 줄에 있다")
-    check(cardBox && shareBox && cardBox.y > shareBox.y + shareBox.height - 1, "후기 카드는 그 아래에 있다")
+    check(cardBox && shareBox && cardBox.y > shareBox.y + shareBox.height - 1, "후기 줄은 그 아래에 있다")
     const width = await page.locator(".bb .place-view").evaluate((node) => node.getBoundingClientRect().width)
     check(cardBox && Math.abs(cardBox.width - width) < 2, `후기 카드는 폭을 다 쓴다 (${cardBox?.width} / ${width})`)
     let screen = await openReviews(page)
@@ -3784,8 +3804,8 @@ const scenarios = {
     })
     await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
     await pickOnMap(page, context, kind)
-    const row = page.locator(".bb .pickcard .pick-reviews")
-    await page.waitForFunction(() => document.querySelector(".bb .pickcard .pick-reviews")?.textContent?.includes("1개"), null, { timeout: 10_000 }).catch(() => {})
+    const row = page.locator(".bb .pickcard").getByRole("button", { name: /근처 후기|첫 후기/ })
+    await row.filter({ hasText: "1개" }).waitFor({ timeout: 10_000 }).catch(() => {})
     check((await row.innerText().catch(() => "")).includes("근처 후기 1개"), `고른 자리의 카드에 근처 후기 수가 붙는다 (${await row.innerText().catch(() => "")})`)
     await row.click()
     const screen = page.locator(".bb .reviews")
@@ -3903,7 +3923,7 @@ const scenarios = {
     })
     await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
     await pickOnMap(page, context, kind)
-    await page.locator(".bb .pickcard .pick-reviews").click()
+    await page.locator(".bb .pickcard").getByRole("button", { name: /근처 후기|첫 후기/ }).click()
     const screen = page.locator(".bb .reviews")
     await screen.getByRole("button", { name: "후기 남기기" }).click()
     const sheet = page.locator(".bb .sheet")
@@ -3973,7 +3993,7 @@ const scenarios = {
     })
     await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
     await pickOnMap(page, context, kind)
-    await page.locator(".bb .pickcard .pick-reviews").click()
+    await page.locator(".bb .pickcard").getByRole("button", { name: /근처 후기|첫 후기/ }).click()
     const screen = page.locator(".bb .reviews")
     await screen.getByRole("button", { name: "후기 남기기" }).click()
     const sheet = page.locator(".bb .sheet")
@@ -4051,7 +4071,7 @@ const scenarios = {
         },
       })
       await pickOnMap(page, context, kind)
-      await page.locator(".bb .pickcard .pick-reviews").click()
+      await page.locator(".bb .pickcard").getByRole("button", { name: /근처 후기|첫 후기/ }).click()
       await page.locator(".bb .reviews").getByRole("button", { name: "후기 남기기" }).click()
       const sheet = page.locator(".bb .sheet")
       if (way === "email") {
@@ -4639,7 +4659,7 @@ const scenarios = {
         .waitForFunction((name) => document.querySelector(".bb .tonight .sky-text h1")?.textContent === name, spot.name, { timeout: 10_000 })
         .catch(() => {})
       check((await heroName(page)) === spot.name, `북마크됨을 누르면 그 북마크가 장소 화면에 열린다 (${await heroName(page)})`)
-      const pill = page.locator(".bb .place-view .save-pill").first()
+      const pill = page.locator(".bb .place-view").getByRole("button", { name: /^북마크됨/ }).first()
       check((await pill.getAttribute("aria-pressed").catch(() => null)) === "true", "열린 장소 화면의 북마크 버튼도 눌린 상태다")
     }
     check(opened.errors.length === 0, `콘솔 오류가 없다 ${opened.errors.join(" / ")}`)
@@ -6168,10 +6188,10 @@ const scenarios = {
     {
       const { context, page, errors } = await open(browser, kind)
       const bar = page.locator(".bb .place-view .plan-bar")
-      check((await bar.innerText().catch(() => "")).includes("이날 밤에 가기"), "장소 화면 아래 막대에 이날 밤에 가기가 있다")
+      check(await bar.getByRole("button", { name: "이날 밤에 가기" }).isVisible().catch(() => false), "장소 화면 아래 막대에 이날 밤에 가기가 있다")
       check(await barInView(page), "장소 화면을 열면 스크롤하지 않아도 막대가 보인다")
-      const filled = await page.locator(".bb .place-view .btn.primary").evaluateAll((nodes) => nodes.filter((node) => node.offsetParent !== null).map((node) => node.textContent?.trim()))
-      check(filled.length === 1 && filled[0]?.includes("이날 밤에 가기"), `장소 화면의 강조색 바탕 버튼은 이날 밤에 가기 하나다: ${filled.join(", ")}`)
+      const filled = await filledAccents(page, ".bb .place-view")
+      check(filled?.length === 1 && filled[0]?.includes("이날 밤에 가기"), `장소 화면의 강조색 바탕 버튼은 이날 밤에 가기 하나다: ${filled?.join(", ")}`)
       await scrollPlaceView(page, 0.5)
       check(await barInView(page), "장소 화면 중간까지 내려도 막대가 보인다")
       await scrollPlaceView(page, 1)
@@ -6200,7 +6220,7 @@ const scenarios = {
           await plans.setup(context)
         },
       })
-      const go = page.locator(".bb .place-view .plan-bar .plan-go[data-planned]")
+      const go = page.locator(".bb .place-view .plan-bar").getByRole("link", { name: /이날 밤 계획이 있어요/ })
       await go.waitFor({ timeout: 15_000 }).catch(() => {})
       const text = (await go.innerText().catch(() => "")).replace(/\n/g, " ")
       check(text.includes("이날 밤 계획이 있어요") && text.includes("떠나요"), `계획한 밤이면 막대에 계획과 떠날 시각을 적는다: ${text}`)
@@ -6209,6 +6229,91 @@ const scenarios = {
       await go.click()
       await page.waitForURL(/\/plans\/11$/, { timeout: 15_000 }).catch(() => {})
       check(page.url().endsWith("/plans/11"), "누르면 그 계획 화면으로 간다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
+  /**
+   * 장소 화면의 버튼 위계(docs/DESIGN.md "버튼"). 종, 북마크, 공유는 이름(aria-label)이 있는 44px 아이콘 버튼 한 줄이고, 북마크한 곳은
+   * aria-pressed와 채운 아이콘으로 알린다. 강조색 바탕은 아래 막대의 이날 밤에 가기 하나이고, 막대 왼쪽에 어느 밤 어디인지 적는다.
+   * 지도에서 고른 곳의 카드도 강조색 바탕은 하나이고, 덜 쓰는 동작은 바탕 없는 줄로 둔다
+   */
+  async placeActions(browser, kind) {
+    const iconButtons = (page) =>
+      page.locator(".bb .place-view .place-actions button").evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return { name: node.getAttribute("aria-label") ?? "", text: node.textContent.trim(), width: box.width, height: box.height, pressed: node.getAttribute("aria-pressed") }
+        }),
+      )
+    {
+      const { context, page, errors } = await open(browser, kind, { setup: fakePickApis })
+      const name = (await heroName(page)).trim()
+      const buttons = await iconButtons(page)
+      check(buttons.length >= 2 && buttons.every((button) => button.name !== "" && button.text === ""), `북마크와 공유는 글자 없이 이름이 있는 아이콘 버튼이다 (${buttons.map((button) => `${button.name}:${button.text}`).join(", ")})`)
+      check(buttons.every((button) => button.width >= 44 && button.height >= 44), `아이콘 버튼은 44px 이상이다 (${buttons.map((button) => `${Math.round(button.width)}x${Math.round(button.height)}`).join(", ")})`)
+      const save = page.locator(".bb .place-view .place-actions").getByRole("button", { name: "북마크", exact: true })
+      check((await save.getAttribute("aria-pressed").catch(() => null)) === "false", "북마크하지 않은 곳은 북마크 버튼이 눌리지 않은 상태다")
+      const filled = await filledAccents(page, ".bb .place-view")
+      check(filled?.length === 1 && filled[0] === "이날 밤에 가기", `강조색 바탕은 이날 밤에 가기 하나다 (${filled?.join(", ")})`)
+      const bar = page.locator(".bb .place-view .plan-bar")
+      const context2 = (await bar.locator(".plan-ctx").innerText().catch(() => "")).replace(/\n/g, " ")
+      check(context2.includes("오늘 밤") && context2.includes(name), `막대 왼쪽에 어느 밤, 어디인지 적는다 (${context2})`)
+      const boxOf = (locator) => locator.boundingBox({ timeout: 3_000 }).catch(() => null)
+      const [ctxBox, goBox] = await Promise.all([boxOf(bar.locator(".plan-ctx")), boxOf(bar.getByRole("button", { name: "이날 밤에 가기" }))])
+      check(ctxBox && goBox && goBox.x > ctxBox.x && goBox.height >= 44 && goBox.width >= 120, `이날 밤에 가기는 막대 오른쪽의 큰 알약이다 (${goBox ? `${Math.round(goBox.width)}x${Math.round(goBox.height)}` : "없음"})`)
+      check(await barInView(page), "스크롤하지 않아도 이날 밤에 가기가 보인다")
+      await save.click()
+      await page.waitForSelector(".bb .login", { timeout: 5_000 }).catch(() => {})
+      check((await page.locator(".bb .login").count()) === 1, "로그인하지 않고 북마크를 누르면 로그인 창이 뜬다")
+      await page.keyboard.press("Escape")
+      await settle(page, 400)
+
+      await pickOnMap(page, context, kind)
+      const card = page.locator(".bb .pickcard:visible").first()
+      const pickFilled = await filledAccents(page, ".bb .pickcard")
+      check(pickFilled !== null && pickFilled.length <= 1, `고른 곳의 카드도 강조색 바탕은 하나까지다 (${pickFilled?.join(", ")})`)
+      const rows = await card.getByRole("button", { name: /더 어두운 곳 찾기|근처 후기|첫 후기/ }).evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor))
+      check(rows.length === 2 && rows.every((color) => color === "rgba(0, 0, 0, 0)"), `더 어두운 곳 찾기와 근처 후기는 바탕 없는 줄이다 (${rows.join(", ")})`)
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+    {
+      const spot = { name: "정천면망향의광장", address: "전북특별자치도 진안군 정천면 모정리", lat: 36.4336, lon: 126.356 }
+      const bookmarks = [{ bookmarkId: 501, type: "CUSTOM", spotId: null, name: spot.name, address: spot.address, latitude: spot.lat, longitude: spot.lon, memo: null, alertEnabled: true }]
+      const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+      const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await members.setup(context)
+          await alerts.setup(context)
+          await fakeCustomPlace({ spot, bookmarks }).setup(context)
+        },
+      })
+      await page.locator(".bb .acct.on").waitFor({ timeout: 30_000 })
+      const row = page.locator(".bb .row:visible", { hasText: spot.name }).first()
+      await row.waitFor({ timeout: 15_000 })
+      await row.click()
+      await waitHero(page, spot.name)
+      const actions = page.locator(".bb .place-view .place-actions")
+      const save = actions.getByRole("button", { name: /^북마크됨/ })
+      await save.waitFor({ timeout: 10_000 }).catch(() => {})
+      check((await save.getAttribute("aria-pressed").catch(() => null)) === "true", "북마크한 곳은 북마크 버튼이 눌린 상태(aria-pressed)다")
+      const look = await save.evaluate((node) => ({ fill: node.querySelector("svg")?.getAttribute("fill"), color: getComputedStyle(node).color })).catch(() => null)
+      const star = await page.evaluate(() => {
+        const probe = document.createElement("i")
+        probe.style.color = "var(--star)"
+        document.querySelector(".bb").appendChild(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      })
+      check(look?.fill === "currentColor" && look?.color === star, `북마크한 곳은 아이콘을 별빛으로 채운다 (${JSON.stringify(look)})`)
+      const buttons = await iconButtons(page)
+      check(buttons.length === 3 && buttons.every((button) => button.name !== "" && button.width >= 44 && button.height >= 44), `종, 북마크, 공유 셋이 이름 있는 44px 버튼이다 (${buttons.map((button) => button.name).join(" / ")})`)
+      const filled = await filledAccents(page, ".bb .place-view")
+      check(filled?.length === 1 && filled[0] === "이날 밤에 가기", `북마크한 곳에서도 강조색 바탕은 이날 밤에 가기 하나다 (${filled?.join(", ")})`)
       check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
       await context.close()
     }
@@ -6235,8 +6340,8 @@ const scenarios = {
       // 장소 화면에서 내일 밤을 고른 뒤 누른다
       await page.locator(`${PLACE} button`).nth(1).click()
       await settle(page, 800)
-      const go = page.locator(".bb .place-view .plan-go")
-      check((await go.innerText().catch(() => "")).includes("이날 밤에 가기"), "로그인하지 않아도 장소 화면에 이날 밤에 가기가 있다")
+      const go = page.locator(".bb .place-view .plan-bar").getByRole("button", { name: "이날 밤에 가기" })
+      check(await go.isVisible().catch(() => false), "로그인하지 않아도 장소 화면에 이날 밤에 가기가 있다")
       await go.click()
       const sheet = page.locator(".bb .sheet")
       await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
@@ -6280,7 +6385,7 @@ const scenarios = {
       },
     })
     const name = (await heroName(page)).trim()
-    await page.locator(".bb .place-view .plan-go").click()
+    await page.locator(".bb .place-view .plan-bar").getByRole("button", { name: "이날 밤에 가기" }).click()
     const sheet = page.locator(".bb .sheet")
     await sheet.locator(".plan-what").waitFor({ timeout: 5_000 })
     await page.waitForFunction(() => document.querySelector(".bb .sheet .plan-origin-note")?.textContent?.includes("출발해요"), null, { timeout: 10_000 }).catch(() => {})
@@ -6301,9 +6406,9 @@ const scenarios = {
     )
     check(alerts.server.registers.length === 1, `세우면 이 기기를 알림 받을 곳으로 등록한다 (${alerts.server.registers.length})`)
     check((await sheetCount(page)) === 0, "세우면 시트가 닫힌다")
-    const go = page.locator(".bb .place-view .plan-go")
-    await page.waitForFunction(() => document.querySelector(".bb .place-view .plan-go")?.hasAttribute("data-planned"), null, { timeout: 10_000 }).catch(() => {})
-    check((await go.innerText().catch(() => "")).includes("이날 밤 계획이 있어요"), "세운 뒤에는 아래 막대가 계획한 밤이라고 알린다")
+    const go = page.locator(".bb .place-view .plan-bar").getByRole("link", { name: /이날 밤 계획이 있어요/ })
+    await go.waitFor({ timeout: 10_000 }).catch(() => {})
+    check(await go.isVisible().catch(() => false), "세운 뒤에는 아래 막대가 계획한 밤이라고 알린다")
     check(await page.evaluate(() => window.__planLit === true), "세운 순간 막대의 별이 한 번 켜진다")
     await page.waitForFunction(() => !document.querySelector(".bb .place-view .plan-go[data-fresh]"), null, { timeout: 3_000 }).catch(() => {})
     check((await page.locator(".bb .place-view .plan-go[data-fresh]").count()) === 0, "별은 한 번만 켜지고 끝난다")
@@ -6700,17 +6805,17 @@ scenarios["북마크한 곳마다 알림을 켜고 끈다"] = async (browser, ki
   await row.waitFor({ timeout: 15_000 })
   await row.click()
   await waitHero(page, spot.name)
-  const bell = page.locator(".bb .bell-pill:visible").first()
+  const bell = page.locator(".bb .place-view").getByRole("button", { name: /^좋은 밤 알림/ }).first()
   await bell.waitFor({ timeout: 10_000 })
   check((await bell.getAttribute("aria-pressed")) === "false", "계정 알림이 꺼져 있으면 종이 꺼져 보인다")
 
   await bell.click()
-  await page.waitForFunction(() => document.querySelector('.bb .bell-pill[aria-pressed="true"]'), null, { timeout: 10_000 }).catch(() => {})
+  await page.locator('.bb .place-view button[aria-pressed="true"][aria-label^="좋은 밤 알림"]').waitFor({ timeout: 10_000 }).catch(() => {})
   check(alerts.server.settings.enabled === true && alerts.server.registers.length === 1, "종을 누르면 이 기기를 구독하고 계정 알림을 켠다")
   check((await bell.getAttribute("aria-pressed")) === "true", "계정 알림이 켜지면 그곳의 종이 켜진다")
 
   await bell.click()
-  await page.waitForFunction(() => document.querySelector('.bb .bell-pill[aria-pressed="false"]'), null, { timeout: 10_000 }).catch(() => {})
+  await page.locator('.bb .place-view button[aria-pressed="false"][aria-label^="좋은 밤 알림"]').waitFor({ timeout: 10_000 }).catch(() => {})
   check(bookmarks[0].alertEnabled === false, "다시 누르면 그곳의 알림을 서버에서 끈다")
   check(alerts.server.settings.enabled === true, "그곳만 끄고 계정 알림은 켜 둔다")
 
