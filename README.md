@@ -137,7 +137,10 @@ pnpm crawl        # 검색 로봇처럼 HTML만 받아 robots.txt, 사이트맵,
 별 보기 어려운 밤에 들어와 다음 좋은 밤 줄로 그 밤의 목록을 열고, 알림 받기에서 로그인해 그 밤의 가장 좋은 곳이 북마크되고 알림이
 켜지는지, 아이폰 사파리 탭에서는 홈 화면에 추가하는 법을 먼저 알리는지도 본다. 알림 API와 브라우저의
 서비스 워커, PushManager는 `scripts/fake-alerts.mjs`가 흉내 내고, 알림 권한은 창을 만들 때 미리 준다.
-`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex, eventPages, weekendPage, guidePages)으로 하나만 돌릴 수 있다.
+장소 화면의 "이날 밤에 가기"로 계획을 세우는 흐름(로그인 전에 눌러 이메일과 소셜 로그인 뒤 같은 장소와 밤으로 돌아오기 포함),
+첫 화면의 계획 카드, 계획 화면의 다른 밤과 곳(그대로 두기, 밤 바꾸기), 계획 취소, 첫 화면의 다녀온 밤 묻기(못 갔어요, 달랐어요, 넘기기),
+메뉴의 의견 보내기(로그인 전, 429)도 본다. 계획과 의견 API는 `scripts/fake-plans.mjs`가 흉내 내고, 계획의 밤은 녹화본의 이번 주에서 가져온다.
+`--only 이름`(back, visitRef, usageEvents, nextNight, nextNightIphone, share, shareFallback, nights, mapTab, candStrip, longPress, cloudTimes, moon, emptyNight, skyEvents, nickname, welcome, register, report, reportWelcome, reportPhoto, reportVideo, reportFlag, reviewCard, reportAnyNight, nearbyReviews, pointReport, reviewLayer, moonProfile, profileOpenSpot, placedProfile, reportGear, gearSets, alertsOnOff, alertsNeedLogin, alertsNoPlaces, alertsIphoneTab, shortNight, loadingSky, whyWindow, photoFirst, photoFirstEmpty, customBookmarkOnce, recentSearch, coordSearch, reviewFeed, darkerPlaces, mapFilter, rowRank, factTips, staleTokenFeed, photoZoom, placeReviewActions, adjacentReviewActions, feedPhotoFit, spotsIndex, eventPages, weekendPage, guidePages, planNeedLogin, planCreate, planHome, planAlternatives, planCancel, planFeedback, feedbackSend)으로 하나만 돌릴 수 있다.
 
 둘 다 추천, 구름, 장소, 검색 API를 실제 백엔드에 묻지 않고 `scripts/fixtures/`의 녹화본으로 답하며, 브라우저 시계도 녹화한
 시각에 맞춘다(`scripts/api-tape.mjs`). 실제 예보로 돌리면 가볼 만한 곳이 없는 밤에는 장소 화면이 뜨지 않아 그 위의 흐름을
@@ -168,6 +171,7 @@ app/
   robots.ts, sitemap.ts     검색 로봇에게 알리는 것
   og/                       공유 주소의 미리보기 카드(next/og). 페이지 주소 앞에 /og를 붙인 주소다
   manifest.ts               웹 앱 매니페스트
+  plans/[id]/               계획 화면(로그인한 사람의 것, 색인하지 않는다). 계획 알림을 누르면 여기로 온다
   login/, oauth/callback/   로그인 (이전 그대로)
 components/
   tonight/                  메인 화면
@@ -178,6 +182,9 @@ components/
     more-block.tsx, hour-strip.tsx                    자세히 보기
     settings-sheet.tsx, sources-sheet.tsx             설정, 추천 기준과 출처
     my-section.tsx, place-view.tsx, save-place-sheet.tsx   내 장소 묶음, 장소 화면, 저장
+    plan-sheet.tsx, plan-cards.tsx, plan-page.tsx   계획 세우기, 첫 화면의 계획 카드와 다녀온 밤 카드, 계획 화면
+    plan-feedback-form.tsx, feedback-sheet.tsx      다녀온 밤 피드백, 메뉴의 의견 보내기
+    plan.css                계획과 피드백의 스타일
     map/                    MapLibre 지도와 레이어
     tonight.css             화면 스타일
   share/                    공유 주소의 페이지와 미리보기 카드(현상과 이번 주말의 카드 포함)
@@ -223,6 +230,11 @@ scripts/
   운영 도메인과 `localhost:3000`만 허용해서, 브라우저가 백엔드를 직접 부르면 Vercel 미리보기 주소에서 막힌다.
 - 로그인, 회원, 북마크, 관측 후기(`lib/api/reports.ts`, 좌표 후기와 근처, 전국, 지도 레이어 포함), 후기 사진(`lib/api/media.ts`), 장비 묶음(`lib/api/gear.ts`)은
   `lib/api`의 axios 클라이언트가 백엔드를 직접 부른다. 사진과 영상의 바이트만은 업로드 주소로 저장소(R2)에 `fetch`로 바로 올린다.
+- 계획(`/api/v1/plans`, 로그인 전용)과 다녀온 밤 피드백, 의견 보내기(`POST /api/v1/feedback`, 로그인 없이도 된다)는 모두
+  `lib/api/plans.ts`에서 부르고, 응답은 `lib/tonight/plans.ts`가 거른다. 계획의 `night`는 이번 주 응답의 밤과 모양이 같아서
+  장소 카드를 그대로 쓴다. 가는 날의 도착 시각은 지금 위치에서 서버와 같은 어림(직선거리의 1.3배, 시속 60km)으로 다시 셈한다.
+  피드백과 의견은 운영자만 보고, 화면에는 나중에 이름 없이 공개될 수 있다고 적는다. 운영자 목록(`GET /admin/feedback`)을
+  보는 화면은 아직 없다.
 - 들어온 링크의 출처(`?ref=`)와 화면에서 일어난 일(장소 화면 열기, 다른 밤 고르기, 길찾기, 공유, 북마크, 알림 켜기,
   다음 좋은 밤 안내 누르기, 로그인 창 열기, 가입)은 `POST /api/v1/visits`, `/events`로 탭마다 이름별로 한 번 센다
   (`lib/tonight/visit-ref.ts`, `lib/tonight/usage-events.ts`). 쿠키 없이 `keepalive`로 보내고 실패해도 화면에는 아무 일이 없다.
@@ -302,7 +314,7 @@ scripts/
   오늘 밤의 등급과 맑은 시간, 하늘 밝기, 명소 소개로 만든다. 날짜가 붙은 주소의 제목과 미리보기 카드는 공유 카드 그대로다.
 - 대표 주소(canonical)는 날짜가 붙은 명소 주소도 날짜 없는 주소다. 좌표 주소(`/at/...`)는 색인하지 않고, 첫 화면은 `/`다.
 - 명소 페이지에 schema.org `Place`(이름, 좌표, 주소, 소개, 페이지 주소)를 싣는다. 받은 값만 넣는다.
-- `robots.txt`는 `/og/`, `/oauth/`, `/login`, `/at/`를 막는다. `/api/`는 막지 않는다. 구글은 페이지를 그려 보고 색인하는데,
+- `robots.txt`는 `/og/`, `/oauth/`, `/login`, `/at/`, `/plans/`를 막는다. `/api/`는 막지 않는다. 구글은 페이지를 그려 보고 색인하는데,
   앱이 부르는 `/api/...`를 막으면 장소 화면 대신 오류 화면을 읽는다.
 - 사이트맵은 첫 화면, 명소 모음, 천문 현상 모음, 이번 주말, 다가오는 현상마다의 페이지, 열린 관측지마다의 명소 주소다.
   명소 목록은 하루, 다가오는 현상은 한 시간 캐시이고 사이트맵은 요청마다 만든다. 백엔드에 닿지 못하면 그 주소들만 빠진다.
@@ -329,3 +341,5 @@ scripts/
 서비스 워커는 좋은 밤 알림(백엔드 저장소 `docs/API.md` "좋은 밤 알림")도 받는다. `push`에서 본문의 `title`, `body`를 띄우고
 `tag`로 같은 밤의 앞선 알림을 대신한다. 알림을 누르면(`notificationclick`) 이미 열린 창을 본문의 `url`로 옮기고, 열린 창이
 없으면 새 창으로 연다. 아이폰과 아이패드는 홈 화면에 추가해 연 앱에서만 받는다(iOS 16.4부터).
+계획 알림(`PLAN_*`)도 같은 길로 온다. 서버가 `tag`를 `plan-{id}`, `url`을 `/plans/{id}`로 보내므로 서비스 워커는 따로 하는 일이 없다.
+계획을 세울 때 알림 권한을 아직 정하지 않았으면 한 번 묻고, 허락하면 이 기기를 알림 받을 곳으로 등록한다(좋은 밤 알림 설정은 바꾸지 않는다).

@@ -15,17 +15,20 @@ export function PickSky({ state }: { state: SkyAtState | null }) {
 
   const { skyBrightness, skyClass, skyRank, skyRankCountry, litSurroundings } = state.sky
   if (skyBrightness === undefined) return <div className="pick-sky muted">이곳은 하늘 밝기 자료가 없어요</div>
+  // 한국 밖은 나라 안 순위로 하늘을 말하지 않는다. 등급의 말로 설명하고, 순위는 상위 절반일 때만 흐리게 덧붙인다
+  const countryRank = skyRankCountry ? skyRankText(skyRank, skyRankCountry) : ""
   return (
     <div className="pick-sky">
       <div className="pick-sky-head">
         <b>{skyName(skyClass)}</b>
-        {skyRank ? <span className="rank">{skyRankText(skyRank, skyRankCountry)}</span> : null}
+        {skyRank && !skyRankCountry ? <span className="rank">{skyRankText(skyRank)}</span> : null}
       </div>
       <DarknessScale skyBrightness={skyBrightness} skyClass={skyClass} />
       <p>
         {skyClass ? `${skyHint(skyClass)}. ` : ""}
         {skyBrightnessText(skyBrightness)}
       </p>
+      {countryRank ? <p className="country-rank">{countryRank}</p> : null}
       {litSurroundings ? <p className="warn">주변에 가로등이나 건물 불빛이 많은 곳이에요</p> : null}
     </div>
   )

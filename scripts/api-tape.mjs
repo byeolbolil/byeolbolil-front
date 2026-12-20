@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 
-const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks|spots\/\d+\/reports|reports|push|alerts)(\/|$)/
+const NOT_TAPED = /^\/api\/v1\/(auth|members|bookmarks|spots\/\d+\/reports|reports|push|alerts|plans|feedback)(\/|$)/
 /** 방문과 화면에서 일어난 일을 세는 요청. 녹화할 때도 실제 백엔드에 보내지 않고 받았다고만 답한다 */
 const COUNTED = /^\/api\/v1\/(visits|events)$/
 

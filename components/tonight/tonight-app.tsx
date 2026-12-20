@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useAuthInit } from "@/components/auth/AuthProvider"
 import { useToast } from "@/hooks/use-toast"
 import { bookmarksApi } from "@/lib/api/bookmarks"
@@ -39,7 +41,13 @@ import { addressWithoutRef } from "@/lib/tonight/visit-ref"
 import { withAbout, type EntryPreview } from "@/lib/tonight/spot-page"
 import { closedOn, entryDateOf, entryPlaceOf, fetchSpotWeek, fetchWeek, nightPlaceOf, placeOnNight, type WeekPlace } from "@/lib/tonight/week"
 import { patternText } from "@/lib/tonight/wording"
+import { plansApi } from "@/lib/api/plans"
+import { planFor } from "@/lib/tonight/plans"
+import { usePlans } from "@/lib/tonight/use-plans"
 import { AccountButton } from "./account-button"
+import { FeedbackSheet } from "./feedback-sheet"
+import { FeedbackCard, PlanCards } from "./plan-cards"
+import { PlanSheet, type PlanTarget } from "./plan-sheet"
 import {
   BellIcon,
   BookmarkIcon,
@@ -96,8 +104,9 @@ import { NightCandidates, NightCard, type CardExtras } from "./tonight-view"
 import { NextNightLine } from "./next-night"
 import { WeekOutlook } from "./week-outlook"
 import "./tonight.css"
+import "./plan.css"
 
-type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "firstGuide" | "closure" | "why"
+type SheetKind = "settings" | "origin" | "sources" | "save" | "week" | "login" | "guide" | "moon" | "nickname" | "password" | "withdraw" | "report" | "media" | "gear" | "firstGuide" | "closure" | "why" | "plan" | "feedback"
 
 /** 로그인 창을 열 때 하려던 일. 로그인하면 이어서 한다 */
 type AfterLogin =
@@ -108,6 +117,8 @@ type AfterLogin =
   | { kind: "alerts" }
   /** 다음 좋은 밤 줄의 알림 받기. 그 밤의 가장 좋은 곳을 북마크하고 알림을 켠다 */
   | { kind: "nextNightAlert"; place: AlertTarget | null }
+  /** 장소 화면의 "이날 밤에 가기". 로그인하면 그 장소와 밤으로 돌아와 계획 시트를 연다 */
+  | { kind: "plan"; place: NightPlace; date: string; evaluated: boolean }
   | { kind: "none" }
 
 /** 다음 좋은 밤 줄에서 알림을 켤 때 북마크할 곳. 소셜 로그인으로 떠났다 돌아와도 남게 값만 든다 */
@@ -195,6 +206,17 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   const { isInitializing } = useAuthInit()
   const { toast } = useToast()
   const alerts = useNightAlerts(isAuthenticated, settings, settingsState.hydrated && !isInitializing)
+  const router = useRouter()
+  /** 내 계획 목록. 계획을 세우거나 의견을 남기면 값을 올려 다시 받는다 */
+  const [planRevision, setPlanRevision] = useState(0)
+  const plans = usePlans(isAuthenticated && !isInitializing, planRevision)
+  const planList = plans.status === "ready" ? plans.list : null
+  /** 계획 시트에 띄운 장소와 밤 */
+  const [planTarget, setPlanTarget] = useState<PlanTarget | null>(null)
+  /** 첫 화면에서 이번 방문에 답했거나 넘긴 다녀온 밤 계획. 다시 받기 전까지 감춘다 */
+  const [answeredPlans, setAnsweredPlans] = useState<number[]>([])
+  /** 로그인하고 돌아와 장소 화면에서 다시 골라 둘 밤. 장소 화면이 그 장소를 띄우면 한 번 쓰고 비운다 */
+  const [pendingPlanNight, setPendingPlanNight] = useState<{ place: NightPlace; date: string } | null>(null)
   // 저장된 토큰이 있으면 시작할 때의 재발급이 끝난 뒤에 추천을 받는다. 그래야 내 장소가 처음부터 들어간다.
   const hadToken = useRef<boolean | null>(null)
   if (hadToken.current === null) hadToken.current = authStore.getState().accessToken !== null
@@ -1109,6 +1131,33 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     setAfterLogin(after)
     showSheet("login")
   }
+  /** 계획 시트를 연다. 밤 이름은 연 때의 오늘 밤에 견준다 */
+  const openPlanSheet = (place: NightPlace, date: string, evaluated: boolean) => {
+    setPlanTarget({ place, date, evaluated, nightLabel: tonightDate ? nightName(date, tonightDate) : "그날 밤" })
+    showSheet("plan")
+  }
+  /**
+   * 장소 화면의 "이날 밤에 가기". 그 밤에 세운 계획이 있으면 계획 화면으로 가고, 로그인하지 않았으면 로그인 창을 먼저 띄운다.
+   * 소셜 로그인으로 떠났다 돌아와도 같은 장소와 밤으로 돌아와 시트를 열도록 장소의 모습을 통째로 남긴다
+   */
+  const pressPlan = (place: NightPlace, date: string, evaluated: boolean) => {
+    const existing = planList ? planFor(planList.plans, place, date) : null
+    if (existing) {
+      router.push(`/plans/${existing.id}`)
+      return
+    }
+    if (!authStore.getState().isAuthenticated) {
+      askLogin({ kind: "plan", place, date, evaluated })
+      return
+    }
+    openPlanSheet(place, date, evaluated)
+  }
+  /** 로그인하고 돌아와 계획 시트를 열기 전에, 떠날 때 보던 장소와 밤을 장소 화면에 되살린다 */
+  const restorePlanPlace = (after: { place: NightPlace; date: string }) => {
+    // 떠날 때 남긴 것은 장소의 키뿐이라, 추천에 없는 자리(지도에서 고른 곳)는 들고 간 모습으로 띄운다
+    if (detailKey !== null && detailKey === placeKey(after.place) && !detailSnapshot) setDetailSnapshot(after.place)
+    setPendingPlanNight(after)
+  }
   /** 로그인한 뒤에 미뤄 둔 일을 한다. 내 장소가 추천에 들어오도록 추천은 늘 다시 받는다 */
   const continueAfterLogin = async (after: AfterLogin | null) => {
     if (after?.kind === "saveSpot") {
@@ -1130,6 +1179,11 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     if (after?.kind === "report") openReport(after)
     if (after?.kind === "pointReport") openPointReport(after)
     if (after?.kind === "nextNightAlert") void alertForNextNight(after.place, true)
+    if (after?.kind === "plan") {
+      setPlanRevision((value) => value + 1)
+      restorePlanPlace(after)
+      openPlanSheet(after.place, after.date, after.evaluated)
+    }
   }
   /**
    * 다녀온 밤의 후기 시트. 로그인하지 않았으면 로그인 창을 먼저 띄우고, 로그인하면 이어서 연다.
@@ -1203,9 +1257,11 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     if (!isAuthenticated) return
     // 첫 닉네임 시트와 겹치지 않게, 시트를 여는 일(고른 위치 저장, 후기)은 닉네임을 정한 뒤로 미룬다.
     // 후기 시트는 닉네임과 함께 보이므로 닉네임을 먼저 정해야 하기도 하다
-    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report" || resumed.kind === "pointReport")) {
+    if (welcome && (resumed.kind === "savePick" || resumed.kind === "report" || resumed.kind === "pointReport" || resumed.kind === "plan")) {
       afterWelcome.current = resumed
       void continueAfterLogin({ kind: "none" })
+      // 계획 시트는 닉네임 뒤에 열지만, 장소 화면의 밤은 지금 되돌려 둔다
+      if (resumed.kind === "plan") restorePlanPlace(resumed)
     } else {
       void continueAfterLogin(resumed)
     }
@@ -1232,6 +1288,11 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
     }
     if (after?.kind === "pointReport") {
       openPointReport(after)
+      return
+    }
+    if (after?.kind === "plan") {
+      setPlanRevision((value) => value + 1)
+      openPlanSheet(after.place, after.date, after.evaluated)
       return
     }
     showSheet(after?.kind === "savePick" ? "save" : null)
@@ -1588,6 +1649,10 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   // 버리지 않으면, 목록의 밤을 바꿨다 되돌렸을 때 예전에 고른 밤이 지도에만 되살아난다
   const placeViewKey = shownPlace && data ? `${shownPlace.latitude},${shownPlace.longitude}/${data.date}` : null
   if (placeNight && placeNight.key !== placeViewKey) setPlaceNight(null)
+  if (pendingPlanNight && placeViewKey && data && shownPlace && samePosition(shownPlace, pendingPlanNight.place)) {
+    setPendingPlanNight(null)
+    if (pendingPlanNight.date !== data.date) setPlaceNight({ key: placeViewKey, date: pendingPlanNight.date })
+  }
   /** 장소 화면과 지도가 보여 주는 밤. 장소 화면의 날짜 칸에서 고른 밤이고, 고르지 않았으면 후보 목록의 밤이다 */
   const viewNightDate = placeNight && placeNight.key === placeViewKey ? placeNight.date : (data?.date ?? null)
   const viewNightName = viewNightDate && tonightDate ? nightName(viewNightDate, tonightDate) : shownNightName
@@ -1703,6 +1768,45 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
 
   const showAllCandidates = () => setExpandCandidatesAt(Date.now())
 
+  /** 장소 화면의 "이날 밤에 가기". 로그인 여부와 상관없이 같은 모습이고, 그 밤의 계획이 있으면 계획으로 간다 */
+  const planAction = (place: NightPlace, date: string, evaluated: boolean) => {
+    const existing = planList ? planFor(planList.plans, place, date) : null
+    if (existing) {
+      return (
+        <Link className="btn plan-go" data-planned="" href={`/plans/${existing.id}`}>
+          <CalendarIcon />
+          계획한 밤이에요
+          <small>계획 보기</small>
+        </Link>
+      )
+    }
+    return (
+      <button type="button" className="btn plan-go" onClick={() => pressPlan(place, date, evaluated)}>
+        <CalendarIcon />
+        이날 밤에 가기
+      </button>
+    )
+  }
+  /** 첫 화면 맨 위의 내 계획과 다녀온 밤 묻기. 장소를 골라 보는 동안에는 두지 않는다 */
+  const feedbackDue = planList?.feedbackDue.find((plan) => !answeredPlans.includes(plan.id)) ?? null
+  const planHead =
+    planList && tonightDate && tab === "tonight" && !detailPlace && !entryStep ? (
+      <>
+        {feedbackDue ? (
+          <FeedbackCard
+            key={feedbackDue.id}
+            plan={feedbackDue}
+            tonight={tonightDate}
+            onDone={(result) => {
+              setAnsweredPlans((ids) => [...ids, feedbackDue.id])
+              if (result === "sent") toast({ title: "의견을 남겼어요", description: "남겨 주셔서 고마워요." })
+            }}
+          />
+        ) : null}
+        <PlanCards plans={planList.plans} tonight={tonightDate} />
+      </>
+    ) : null
+
   /** 장소 카드가 놓이는 칸의 내용 */
   let content: ReactNode
   /** 후보 목록. 오늘 밤 탭에만 있고, 넓은 화면에서는 카드 옆의 칸에, 그보다 좁으면 카드 아래에 놓인다 */
@@ -1757,6 +1861,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   } else if (data && tonightDate) {
     content = (
       <div className={`view${refreshing}`} aria-busy={night.loading}>
+        {planHead}
         {tab === "map" ? (
           mapTab
         ) : shownPlace ? (
@@ -1789,6 +1894,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
             onOpenMoon={openMoon}
             onOpenWhy={openWhy}
             onOpenGuide={openGuide}
+            planAction={planAction}
             onDateChange={(date) => {
               if (date !== viewNightDate) reportEvent("NIGHT_CHANGE")
               if (placeViewKey) setPlaceNight({ key: placeViewKey, date })
@@ -2022,6 +2128,39 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           onOpenOrigin={openOrigin}
           onOpenSources={openSources}
           onOpenFirstGuide={openFirstGuide}
+          onOpenFeedback={() => showSheet("feedback")}
+          onClose={closeSheet}
+        />
+      ) : null}
+      {sheet === "plan" && planTarget && isAuthenticated ? (
+        <PlanSheet
+          target={planTarget}
+          onCreated={(plan) => {
+            showSheet(null)
+            setPlanRevision((value) => value + 1)
+            toast({ title: "계획을 세웠어요", description: `${plan.place.name}, ${planTarget.nightLabel}` })
+          }}
+          onOpenExisting={() => {
+            showSheet(null)
+            void plansApi
+              .list()
+              .then((list) => {
+                // 밤 하나에 계획은 하나다. 다른 곳으로 세워 둔 그 밤의 계획을 연다
+                const found = list.plans.find((plan) => plan.date === planTarget.date)
+                if (found) router.push(`/plans/${found.id}`)
+                else setPlanRevision((value) => value + 1)
+              })
+              .catch(() => setPlanRevision((value) => value + 1))
+          }}
+          onClose={closeSheet}
+        />
+      ) : null}
+      {sheet === "feedback" ? (
+        <FeedbackSheet
+          onSent={() => {
+            showSheet(null)
+            toast({ title: "의견을 보냈어요", description: "보내 주셔서 고마워요." })
+          }}
           onClose={closeSheet}
         />
       ) : null}
@@ -2071,7 +2210,9 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
               ? "save"
               : afterLogin?.kind === "alerts" || afterLogin?.kind === "nextNightAlert"
                 ? "alerts"
-                : undefined
+                : afterLogin?.kind === "plan"
+                  ? "plan"
+                  : undefined
           }
           onClose={() => {
             showSheet(null)

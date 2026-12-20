@@ -4,7 +4,7 @@ import { ALERT_LEVEL_OPTIONS, ALERT_NOTICE_TEXT, alertLevelText, type AlertLevel
 import { MAX_TRAVEL_OPTIONS, MIN_CLEAR_HOURS_RANGE, PREFER_BEFORE_OPTIONS, type Settings } from "@/lib/tonight/settings"
 import type { PlaceAlert } from "@/lib/tonight/place-alerts"
 import type { NightAlerts } from "@/lib/tonight/use-night-alerts"
-import { BellIcon, BookIcon, CalendarIcon, ChevronIcon, FlaskIcon, MeteorIcon, PinIcon, StarIcon, TelescopeIcon } from "./icons"
+import { BellIcon, BookIcon, CalendarIcon, ChevronIcon, FlaskIcon, MeteorIcon, PencilIcon, PinIcon, StarIcon, TelescopeIcon } from "./icons"
 import { Sheet } from "./sheet"
 
 interface SettingsSheetProps {
@@ -25,6 +25,8 @@ interface SettingsSheetProps {
   onOpenOrigin: () => void
   onOpenSources: () => void
   onOpenFirstGuide: () => void
+  /** 의견 보내기. 로그인하지 않아도 연다 */
+  onOpenFeedback: () => void
   onClose: () => void
 }
 
@@ -47,6 +49,7 @@ export function SettingsSheet({
   onOpenOrigin,
   onOpenSources,
   onOpenFirstGuide,
+  onOpenFeedback,
   onClose,
 }: SettingsSheetProps) {
   const alertsOn = alerts.phase === "on"
@@ -264,6 +267,16 @@ export function SettingsSheet({
           </span>
           <ChevronIcon />
         </a>
+        <button type="button" className="set-link" onClick={onOpenFeedback}>
+          <span className="set-link-icon" aria-hidden="true">
+            <PencilIcon />
+          </span>
+          <span className="set-link-text">
+            <strong>의견 보내기</strong>
+            <small>틀린 예보, 명소 정보, 바라는 것</small>
+          </span>
+          <ChevronIcon />
+        </button>
       </nav>
 
       <footer className="set-legal">

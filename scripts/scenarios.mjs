@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { apiTape, BRIEF_MISS, fromTape } from "./api-tape.mjs"
 import { fakeAlerts } from "./fake-alerts.mjs"
+import { fakePlans, planOf } from "./fake-plans.mjs"
 import { fakeReports } from "./fake-reports.mjs"
 import { waitForTurn } from "./run-queue.mjs"
 
@@ -80,6 +81,8 @@ async function open(browser, kind, { setup = null, ready = ".bb .tonight .sky-te
   await fakeReports({ now: tapeNow, origin: BASE }).setup(context)
   // 알림도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 알림을 켠 적 없는 사람으로 답한다
   await fakeAlerts({ origin: BASE }).setup(context)
+  // 계획과 의견도 녹화하지 않는다. 시나리오가 따로 흉내 내지 않으면 계획이 없는 사람으로 답한다
+  await fakePlans({ now: tapeNow, origin: BASE }).setup(context)
   // 길이 막힌 명소의 경고창은 좌표로 명소 목록을 물어 소개를 받는다. 녹화본에 없어서 몇 곳의 소개로 답한다
   await context.route(/\/api\/v1\/spots\?.*lat=/, (route) =>
     route.fulfill({
@@ -1696,32 +1699,45 @@ const scenarios = {
     await context.close()
   },
 
-  /** 한국 밖의 자리를 고르면 하늘 밝기만 보여 주고, 한국에서만 되는 버튼은 내놓지 않는다 */
+  /**
+   * 한국 밖의 자리를 고르면 하늘 밝기만 보여 주고, 한국에서만 되는 버튼은 내놓지 않는다. 하늘은 등급의 말로 설명하고,
+   * 나라 안 순위는 상위 절반일 때만 흐리게 덧붙인다(일본 상위 12%). 그보다 아래인 곳(88)은 순위를 말하지 않는다
+   */
   async pickAbroad(browser, kind) {
-    const { context, page, errors } = await open(browser, kind, {
-      setup: async (context) => {
-        await fakePickApis(context)
-        const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
-        await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
-          const url = new URL(route.request().url())
-          const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 12, skyRankCountry: "일본", litSurroundings: false, supported: false }
-          return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
-        })
-      },
-    })
-    await pickOnMap(page, context, kind)
-    const card = page.locator(".bb .pickcard:visible").first()
-    await card.getByText("한국 밖은 하늘 밝기만 볼 수 있어요").waitFor({ timeout: 5_000 }).catch(() => {})
-    const text = await card.innerText()
-    check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
-    check((await card.locator(".pick-sky-head").count()) === 1, "하늘 밝기는 그대로 보여 준다")
-    check(text.includes("일본 상위 12%의 어두운 하늘이에요"), "순위는 그 나라 안에서 몇 번째인지로 적는다")
-    const shown = await Promise.all(["앞으로 7일 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
-    check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
-    check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pick-abroad-${kind}.png` })
-    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
-    await context.close()
+    const cases = [
+      { skyBrightness: 0.82, skyClass: "DARK", skyRank: 12, name: "은하수가 잘 보이는 하늘", rank: "일본 상위 12%", shot: "pick-abroad" },
+      { skyBrightness: 14, skyClass: "SUBURBAN", skyRank: 88, name: "은하수가 안 보이는 하늘", rank: null, shot: "pick-abroad-bright" },
+    ]
+    for (const sky of cases) {
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await fakePickApis(context)
+          const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
+          await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
+            const url = new URL(route.request().url())
+            const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: sky.skyBrightness, skyClass: sky.skyClass, skyRank: sky.skyRank, skyRankCountry: "일본", litSurroundings: false, supported: false }
+            return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
+          })
+        },
+      })
+      await pickOnMap(page, context, kind)
+      const card = page.locator(".bb .pickcard:visible").first()
+      await card.getByText("한국 밖은 하늘 밝기만 볼 수 있어요").waitFor({ timeout: 5_000 }).catch(() => {})
+      const text = await card.innerText()
+      check(text.includes("한국 밖은 하늘 밝기만 볼 수 있어요"), "한국 밖이면 하늘 밝기만 볼 수 있다고 적는다")
+      const head = await card.locator(".pick-sky-head").innerText().catch(() => "")
+      check(head.trim() === sky.name, `하늘은 등급의 말로 설명하고 순위로 앞세우지 않는다 (${head.replace(/\n/g, " ")})`)
+      check(!text.includes("어두운 하늘이에요") && !text.includes("더 어두워요"), "나라 안 순위로 하늘을 말하지 않는다")
+      const rank = await card.locator(".pick-sky .country-rank").innerText().catch(() => null)
+      if (sky.rank) check(rank === sky.rank, `상위 절반이면 나라 안 순위를 짧게 덧붙인다 (${rank})`)
+      else check(rank === null && !text.includes("일본"), `순위가 아래쪽이면 순위를 말하지 않는다 (${rank})`)
+      const shown = await Promise.all(["앞으로 7일 보기", "여기서 출발", "더 어두운 곳 찾기"].map((name) => card.getByRole("button", { name }).isVisible().catch(() => false)))
+      check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
+      check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${sky.shot}-${kind}.png` })
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 
   /** 좁은 화면: 지도를 한 번 누르면 아무것도 고르지 않고, 꾹 누르면 그 자리를 고른다 */
@@ -6007,6 +6023,332 @@ const scenarios = {
     check((await closedPins.count()) === 0, "구름 레이어에서는 막힌 명소의 표식이 사라진다")
     check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
     await context.close()
+  },
+
+  /**
+   * 로그인하지 않고 장소 화면의 "이날 밤에 가기"를 누르면 로그인 창이 그 까닭과 함께 뜨고, 로그인하면 같은 장소와 밤으로
+   * 계획 시트가 이어서 열린다. 소셜로 처음 가입해 페이지를 떠났다 돌아와도 닉네임을 정한 뒤 같은 밤으로 열린다
+   */
+  async planNeedLogin(browser, kind) {
+    for (const way of ["email", "social"]) {
+      const members =
+        way === "email"
+          ? fakeMembers({ nickname: "별지기", provider: "LOCAL", loggedIn: false })
+          : fakeMembers({ nickname: "별지기4821", loggedIn: false, socialSignup: true })
+      const plans = fakePlans({ now: tapeNow, origin: BASE })
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await members.setup(context)
+          await plans.setup(context)
+        },
+      })
+      const name = (await heroName(page)).trim()
+      // 장소 화면에서 내일 밤을 고른 뒤 누른다
+      await page.locator(`${PLACE} button`).nth(1).click()
+      await settle(page, 800)
+      const go = page.locator(".bb .place-view .plan-go")
+      check((await go.innerText().catch(() => "")).includes("이날 밤에 가기"), "로그인하지 않아도 장소 화면에 이날 밤에 가기가 있다")
+      await go.click()
+      const sheet = page.locator(".bb .sheet")
+      await page.getByLabel("이메일").waitFor({ timeout: 5_000 })
+      check((await sheet.innerText()).includes("계획을 세우려면 로그인이 필요해요"), "로그인 창이 계획 때문에 열렸다고 알린다")
+      if (way === "email") {
+        await page.getByLabel("이메일").fill("star@example.com")
+        await page.getByLabel("비밀번호").fill("password1!")
+        await sheet.locator("form").getByRole("button", { name: "로그인" }).click()
+      } else {
+        await sheet.locator('[data-provider="kakao"]').click()
+        const input = page.locator(".bb .sheet #nickname")
+        await input.waitFor({ timeout: 90_000 })
+        await sheet.getByRole("button", { name: "이대로 시작" }).click()
+      }
+      const title = sheet.locator(".sheet-head h2")
+      await page.waitForFunction(() => document.querySelector(".bb .sheet .sheet-head h2")?.textContent === "이날 밤에 가기", null, { timeout: 30_000 }).catch(() => {})
+      check((await title.innerText().catch(() => "")) === "이날 밤에 가기", `${way === "email" ? "이메일로 로그인하면" : "소셜로 가입하고 돌아와 닉네임을 정하면"} 계획 시트가 이어서 열린다`)
+      const what = (await sheet.locator(".plan-what").innerText().catch(() => "")).replace(/\n/g, " ")
+      check(what.includes(name) && what.includes("내일 밤"), `떠나기 전의 장소와 밤으로 연다: ${what}`)
+      check((await pressedNight(page, PLACE)) === "내일 밤", "장소 화면도 고른 밤 그대로다")
+      check(plans.server.lists >= 1, "로그인하면 계획 목록을 받는다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
+  /**
+   * 로그인한 사람이 계획을 세운다. 출발 위치는 지금 있는 곳이 기본이고, 세우면 그 기기를 알림 받을 곳으로 등록한다.
+   * 세운 뒤에는 장소 화면의 버튼이 계획한 밤이라고 바뀌고 계획 화면으로 간다. 첫 화면 맨 위에는 계획 카드가 생긴다
+   */
+  async planCreate(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const alerts = fakeAlerts({ origin: BASE, device: "ready" })
+    const plans = fakePlans({ now: tapeNow, origin: BASE })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await alerts.setup(context)
+        await plans.setup(context)
+      },
+    })
+    const name = (await heroName(page)).trim()
+    await page.locator(".bb .place-view .plan-go").click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.locator(".plan-what").waitFor({ timeout: 5_000 })
+    await page.waitForFunction(() => document.querySelector(".bb .sheet .plan-origin-note")?.textContent?.includes("출발해요"), null, { timeout: 10_000 }).catch(() => {})
+    check((await sheet.locator(".plan-origin-note").innerText().catch(() => "")).includes("출발해요"), "지금 있는 곳에서 출발하는 것이 기본이다")
+    if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/plan-sheet-${kind}.png` }))
+    await sheet.getByRole("button", { name: "계획 세우기" }).click()
+    await page.waitForFunction(() => document.body.innerText.includes("계획을 세웠어요"), null, { timeout: 10_000 }).catch(() => {})
+    const created = plans.server.creates[0]
+    check(
+      created?.date === tonight && created?.spotId === 2 && created?.origin?.latitude === ORIGIN.latitude && created?.origin?.longitude === ORIGIN.longitude,
+      `그 밤과 명소, 지금 있는 곳으로 세운다: ${JSON.stringify(created)}`,
+    )
+    check(alerts.server.registers.length === 1, `세우면 이 기기를 알림 받을 곳으로 등록한다 (${alerts.server.registers.length})`)
+    check((await sheetCount(page)) === 0, "세우면 시트가 닫힌다")
+    const go = page.locator(".bb .place-view .plan-go")
+    await page.waitForFunction(() => document.querySelector(".bb .place-view .plan-go")?.hasAttribute("data-planned"), null, { timeout: 10_000 }).catch(() => {})
+    check((await go.innerText().catch(() => "")).includes("계획한 밤이에요"), "세운 뒤에는 버튼이 계획한 밤이라고 알린다")
+    const card = page.locator(".bb .plan-card").first()
+    check((await card.innerText().catch(() => "")).includes(name), "첫 화면 맨 위에 계획 카드가 생긴다")
+    await go.click()
+    await page.waitForURL(/\/plans\/100$/, { timeout: 15_000 }).catch(() => {})
+    await page.locator(".bb .plan-view").waitFor({ timeout: 15_000 }).catch(() => {})
+    check((await page.locator(".bb .plan-view").count()) === 1, "버튼을 다시 누르면 계획 화면으로 간다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 첫 화면의 계획 카드. 가까운 밤부터 놓고 밤, 장소, 등급, 달 한 줄을 보여 준다. 누르면 계획 화면이 열리고 뒤로 가면 돌아온다 */
+  async planHome(browser, kind) {
+    const tonight = tapeTonight()
+    const tomorrow = new Date(Date.parse(`${tonight}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const plans = fakePlans({
+      now: tapeNow,
+      origin: BASE,
+      plans: [
+        planOf({ id: 12, date: tomorrow, place: { latitude: 37.71234, longitude: 128.61234, name: "고른 언덕" } }),
+        planOf({ id: 11, date: tonight, place: { spotId: 2 }, origin: { latitude: ORIGIN.latitude, longitude: ORIGIN.longitude, name: "마포구 근처" } }),
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await plans.setup(context)
+      },
+    })
+    const cards = page.locator(".bb .plan-card")
+    await cards.first().waitFor({ timeout: 15_000 }).catch(() => {})
+    const texts = (await cards.allInnerTexts()).map((text) => text.replace(/\n/g, " "))
+    check(texts.length === 2, `계획마다 카드가 하나다 (${texts.length})`)
+    check(texts[0]?.startsWith("오늘 밤 계획") && texts[0]?.includes("평창 육백마지기"), `가까운 밤부터 놓는다: ${texts[0]}`)
+    check((await cards.first().locator(".rating").count()) > 0, "그 밤의 등급을 보여 준다")
+    check(/달/.test(texts[0] ?? ""), `달 한 줄이 있다: ${texts[0]}`)
+    check(texts[1]?.includes("고른 언덕") && texts[1]?.includes("아직 예보가 없어요"), `평가가 없는 계획은 예보가 없다고 적는다: ${texts[1]}`)
+    await cards.first().click()
+    await page.locator(".bb .plan-view").waitFor({ timeout: 15_000 }).catch(() => {})
+    check(page.url().endsWith("/plans/11"), `카드를 누르면 그 계획 화면이 열린다: ${page.url()}`)
+    const view = await page.locator(".bb .plan-view").innerText().catch(() => "")
+    check(view.includes("떠날 시각") && view.includes("직선거리로 어림한"), "떠날 시각과 어림한 시간이라는 것을 적는다")
+    check(view.includes("가는 날"), "오늘 밤 계획이면 가는 날을 보여 준다")
+    check(!view.includes("하늘 밝기를 모르는 곳") && view.includes("국내 상위"), "계획의 장소에 하늘 밝기가 오면 장소 화면처럼 그 하늘을 적는다")
+    if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/plan-page-${kind}.png`, fullPage: true }))
+    await page.goBack()
+    await page.locator(".bb .plan-card").first().waitFor({ timeout: 15_000 }).catch(() => {})
+    check(new URL(page.url()).pathname === "/", "뒤로 가면 첫 화면으로 돌아온다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 예보가 나빠진 계획 화면. 다른 밤과 다른 곳을 보여 주고, 그대로 두면 접어 두며 다시 열어도 접혀 있다.
+   * 밤 바꾸기를 누르면 그 밤으로 바꾼다
+   */
+  async planAlternatives(browser, kind) {
+    const tonight = tapeTonight()
+    const tomorrow = new Date(Date.parse(`${tonight}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const plans = fakePlans({
+      now: tapeNow,
+      origin: BASE,
+      plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 }, origin: { latitude: ORIGIN.latitude, longitude: ORIGIN.longitude }, lastToldLevel: "STRONG", level: "MAYBE" })],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      path: "/plans/21",
+      ready: ".bb .plan-view",
+      placeView: false,
+      setup: async (context) => {
+        await members.setup(context)
+        await plans.setup(context)
+      },
+    })
+    const alts = page.locator(".bb .plan-alts")
+    await alts.waitFor({ timeout: 10_000 }).catch(() => {})
+    check((await alts.locator("h2").innerText().catch(() => "")) === "예보가 나빠졌어요", "알린 등급보다 나빠졌으면 그렇다고 적는다")
+    const altText = await alts.innerText().catch(() => "")
+    check(altText.includes("내일 밤"), `같은 곳의 더 좋은 밤을 보여 준다: ${altText.replace(/\n/g, " ")}`)
+    check((await alts.getByRole("button", { name: "장소 바꾸기" }).count()) > 0, "같은 밤의 다른 곳도 보여 준다")
+    await alts.getByRole("button", { name: "그대로 두기" }).click()
+    await settle(page, 400)
+    check((await alts.count()) === 0, "그대로 두면 다른 밤과 곳을 접는다")
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.locator(".bb .plan-view").waitFor({ timeout: 30_000 })
+    await settle(page, 800)
+    check((await page.locator(".bb .plan-alts").count()) === 0, "다시 열어도 등급이 그대로면 접혀 있다")
+    await page.evaluate(() => window.localStorage.removeItem("bb.planKeep.21"))
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.locator(".bb .plan-alts").waitFor({ timeout: 30_000 }).catch(() => {})
+    await page.locator(".bb .plan-alts").getByRole("button", { name: "밤 바꾸기" }).first().click()
+    await page.waitForFunction(() => document.body.innerText.includes("밤을 바꿨어요"), null, { timeout: 10_000 }).catch(() => {})
+    check(plans.server.patches[0]?.date === tomorrow && plans.server.patches[0]?.id === 21, `그 밤으로 바꾼다: ${JSON.stringify(plans.server.patches)}`)
+    await settle(page, 800)
+    check((await page.locator(".bb .plan-eyebrow").innerText().catch(() => "")).startsWith("내일 밤"), "바꾼 밤의 계획을 보여 준다")
+    check((await page.locator(".bb .plan-alts").count()) === 0, "가장 좋은 밤으로 바꿨으면 다른 밤과 곳을 접는다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /** 계획 취소. 확인 창은 뒤로 가기로 닫히고, 취소하면 첫 화면으로 간다 */
+  async planCancel(browser, kind) {
+    const tonight = tapeTonight()
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const plans = fakePlans({ now: tapeNow, origin: BASE, plans: [planOf({ id: 21, date: tonight, place: { spotId: 2 } })] })
+    const { context, page, errors } = await open(browser, kind, {
+      path: "/plans/21",
+      ready: ".bb .plan-view",
+      placeView: false,
+      setup: async (context) => {
+        await members.setup(context)
+        await plans.setup(context)
+      },
+    })
+    const foot = page.locator(".bb .plan-foot").getByRole("button", { name: "계획 취소" })
+    await foot.click()
+    const sheet = page.locator(".bb .sheet")
+    await sheet.waitFor({ timeout: 5_000 })
+    check((await sheet.locator(".sheet-head h2").innerText()) === "계획을 취소할까요?", "취소하기 전에 묻는다")
+    await page.goBack()
+    await settle(page, 600)
+    check((await sheetCount(page)) === 0 && new URL(page.url()).pathname === "/plans/21", "확인 창은 뒤로 가기로 닫히고 계획 화면에 남는다")
+    check(plans.server.deletes.length === 0, "닫으면 취소하지 않는다")
+    await foot.click()
+    await sheet.locator(".btn.danger").click()
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 15_000 }).catch(() => {})
+    check(plans.server.deletes[0] === 21, `취소하면 계획을 지운다: ${JSON.stringify(plans.server.deletes)}`)
+    check(new URL(page.url()).pathname === "/", "취소하면 첫 화면으로 간다")
+    await page.locator(".bb main .tonight").waitFor({ timeout: 30_000 }).catch(() => {})
+    check((await page.locator(".bb .plan-card").count()) === 0, "첫 화면에 취소한 계획의 카드가 없다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+  },
+
+  /**
+   * 다녀온 밤 묻기. 첫 화면 맨 위의 카드로 하나씩 묻는다. 못 갔으면 까닭 하나, 다녀와서 달랐으면 무엇이 달랐는지 여러 개와
+   * 한 줄 의견을 보낸다. 닫기로 넘기면 다시 묻지 않는다
+   */
+  async planFeedback(browser, kind) {
+    const tonight = tapeTonight()
+    const daysAgo = (n) => new Date(Date.parse(`${tonight}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10)
+    const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+    const plans = fakePlans({
+      now: tapeNow,
+      origin: BASE,
+      feedbackDue: [
+        planOf({ id: 31, date: daysAgo(1), place: { spotId: 1 }, status: "PAST" }),
+        planOf({ id: 32, date: daysAgo(2), place: { spotId: 8 }, status: "PAST" }),
+      ],
+    })
+    const { context, page, errors } = await open(browser, kind, {
+      setup: async (context) => {
+        await members.setup(context)
+        await plans.setup(context)
+      },
+    })
+    const card = page.locator(".bb .fb-card")
+    await card.waitFor({ timeout: 15_000 })
+    const [, month, day] = daysAgo(2).split("-").map(Number)
+    check((await card.locator(".fb-q").innerText()) === `${month}월 ${day}일 밤 고성 미시령 옛길 다녀오셨나요?`, "오래된 계획부터 날짜로 묻는다")
+    check((await card.locator(".fb-anon").innerText()).includes("이름 없이 공개될 수 있어요"), "나중에 이름 없이 공개될 수 있다고 적는다")
+    if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/feedback-card-${kind}.png` }))
+    await card.getByRole("button", { name: "못 갔어요" }).click()
+    await card.getByRole("button", { name: "일정이 생겨서" }).click()
+    await page.waitForFunction(() => document.querySelector(".bb .fb-card .fb-q")?.textContent?.startsWith("어젯밤"), null, { timeout: 10_000 }).catch(() => {})
+    check(JSON.stringify(plans.server.feedbacks[0]) === JSON.stringify({ id: 32, went: false, missedReason: "SCHEDULE" }), `못 간 까닭을 보낸다: ${JSON.stringify(plans.server.feedbacks[0])}`)
+    check((await card.locator(".fb-q").innerText().catch(() => "")) === "어젯밤 강릉 안반데기 다녀오셨나요?", "보내면 다음 계획을 어젯밤으로 묻는다")
+
+    await card.getByRole("button", { name: "다녀왔어요" }).click()
+    check((await card.locator(".fb-q").innerText()) === "앱이 알려 준 것과 비슷했나요?", "다녀왔으면 앱과 비슷했는지 묻는다")
+    await card.getByRole("button", { name: "달랐어요" }).click()
+    const send = card.getByRole("button", { name: "보내기" })
+    check(await send.isDisabled(), "무엇이 달랐는지 고르기 전에는 보낼 수 없다")
+    await card.getByRole("button", { name: "구름" }).click()
+    await card.getByRole("button", { name: "주변 불빛" }).click()
+    await card.getByLabel("한 줄 의견").fill("  자정부터 구름이 몰려왔어요 ")
+    if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/feedback-reasons-${kind}.png` }))
+    await send.click()
+    await card.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    check(
+      JSON.stringify(plans.server.feedbacks[1]) ===
+        JSON.stringify({ id: 31, went: true, matched: false, reasons: ["CLOUD", "NEARBY_LIGHT"], comment: "자정부터 구름이 몰려왔어요" }),
+      `달랐던 것과 한 줄 의견을 보낸다: ${JSON.stringify(plans.server.feedbacks[1])}`,
+    )
+    check((await card.count()) === 0, "다 답하면 카드가 사라진다")
+    check((await page.locator("body").innerText()).includes("의견을 남겼어요"), "남겼다고 알린다")
+    check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+    await context.close()
+
+    // 닫기로 넘기면 묻지 않기로 하고 카드를 치운다
+    const skipping = fakePlans({ now: tapeNow, origin: BASE, feedbackDue: [planOf({ id: 33, date: daysAgo(1), place: { spotId: 2 }, status: "PAST" })] })
+    const second = await open(browser, kind, {
+      setup: async (context) => {
+        await fakeMembers({ nickname: "별지기", provider: "LOCAL" }).setup(context)
+        await skipping.setup(context)
+      },
+    })
+    const skipCard = second.page.locator(".bb .fb-card")
+    await skipCard.waitFor({ timeout: 15_000 })
+    await skipCard.getByRole("button", { name: "이 계획은 묻지 않기" }).click()
+    await skipCard.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    check(skipping.server.skips[0] === 33 && skipping.server.feedbacks.length === 0, `넘기면 묻지 않기로 한다: ${JSON.stringify(skipping.server.skips)}`)
+    check((await skipCard.count()) === 0, "넘기면 카드가 사라진다")
+    check(second.errors.length === 0, `콘솔 오류가 없다 ${second.errors.join(" / ")}`)
+    await second.context.close()
+  },
+
+  /**
+   * 메뉴의 의견 보내기. 로그인하지 않아도 보낼 수 있고, 갈래를 고르지 않으면 막는다. 보고 있던 주소를 함께 보낸다.
+   * 너무 많이 보내 막히면(429) 그렇다고 알린다
+   */
+  async feedbackSend(browser, kind) {
+    for (const status of [201, 429]) {
+      const plans = fakePlans({ now: tapeNow, origin: BASE, generalStatus: status })
+      const { context, page, errors } = await open(browser, kind, { setup: (context) => plans.setup(context) })
+      const settings = await openSettings(page)
+      await settings.getByRole("button", { name: /의견 보내기/ }).click()
+      const sheet = page.locator(".bb .sheet")
+      await page.waitForFunction(() => document.querySelector(".bb .sheet .sheet-head h2")?.textContent === "의견 보내기", null, { timeout: 5_000 }).catch(() => {})
+      check((await sheet.locator(".sheet-head h2").innerText()) === "의견 보내기", "메뉴에서 의견 보내기 시트를 연다")
+      check((await sheet.innerText()).includes("이름 없이 공개될 수 있어요"), "나중에 이름 없이 공개될 수 있다고 적는다")
+      await page.getByLabel("의견", { exact: true }).fill("안반데기 주차장이 공사 중이에요")
+      await sheet.getByRole("button", { name: "보내기" }).click()
+      check((await fieldError(page)).includes("무엇에 관한 의견인지"), "갈래를 고르지 않으면 막는다")
+      check(plans.server.general.length === 0, "막으면 보내지 않는다")
+      await sheet.getByRole("button", { name: "명소" }).click()
+      await sheet.getByRole("button", { name: "보내기" }).click()
+      if (status === 201) {
+        await sheet.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+        const sent = plans.server.general[0]
+        check(sent?.category === "SPOT" && sent?.comment === "안반데기 주차장이 공사 중이에요" && sent?.path === "/" && sent?.token === false, `로그인하지 않고 보고 있던 주소와 함께 보낸다: ${JSON.stringify(sent)}`)
+        check((await page.locator("body").innerText()).includes("의견을 보냈어요"), "보냈다고 알린다")
+      } else {
+        await waitFieldError(page, "많이 보내서")
+        check((await fieldError(page)).includes("의견을 많이 보내서"), "너무 많이 보냈으면 잠시 막혔다고 알린다")
+        check((await sheetCount(page)) === 1, "막히면 시트가 그대로 있다")
+      }
+      check(errors.filter((text) => !/status of 429/.test(text)).length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
   },
 }
 

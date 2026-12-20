@@ -1,0 +1,405 @@
+/*
+ * 계획과 다녀온 밤 의견의 스타일. 장소 화면의 "이날 밤에 가기", 첫 화면의 계획 카드와 다녀온 밤 카드,
+ * 계획 시트, 계획 화면(/plans/{id})이 쓴다. tonight.css처럼 모두 .bb 아래에 둔다.
+ */
+
+/* 장소 화면의 이날 밤에 가기. 로그인 여부와 상관없이 같은 모습이고, 계획한 밤이면 별빛으로 표시한다 */
+.bb .plan-go {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 16px;
+  justify-content: center;
+  border: 1px solid var(--hair);
+  background: var(--night-1);
+}
+.bb .plan-go svg {
+  width: 16px;
+  height: 16px;
+}
+.bb .plan-go small {
+  font-size: var(--t-13);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.bb .plan-go[data-planned] {
+  color: var(--star);
+  background: color-mix(in oklch, var(--star) 8%, var(--night-1));
+  border-color: color-mix(in oklch, var(--star) 35%, transparent);
+}
+@media (hover: hover) {
+  .bb .plan-go:hover {
+    border-color: var(--ink-3);
+  }
+  .bb .plan-go[data-planned]:hover {
+    border-color: var(--star);
+  }
+}
+
+/* 첫 화면 맨 위의 계획 카드 */
+.bb .plan-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bb .plan-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-radius: var(--r-20);
+  background: color-mix(in oklch, var(--star) 7%, var(--night-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--star) 30%, transparent);
+  color: var(--ink);
+  text-decoration: none;
+}
+.bb .plan-card > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  transform: rotate(-90deg);
+}
+.bb .plan-card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--star-dim);
+  color: var(--star);
+}
+.bb .plan-card-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.bb .plan-card-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bb .plan-card-text b {
+  font-size: var(--t-15);
+  font-weight: 700;
+}
+.bb .plan-card-text small {
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .plan-card-text small:first-child {
+  color: var(--star);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .bb .plan-card:hover {
+    box-shadow: inset 0 0 0 1px var(--star);
+  }
+}
+
+/* 다녀온 밤을 묻는 카드와 그 안의 답 */
+.bb .fb-card {
+  padding: 16px;
+  border-radius: var(--r-20);
+  background: var(--night-1);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.bb .fb-form {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bb .fb-skip {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+/* 닫기 단추는 작게 그리고 누르는 자리는 넓힌다 */
+.bb .fb-skip::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.bb .fb-q {
+  margin: 0;
+  padding-right: 32px;
+  font-size: var(--t-15);
+  font-weight: 600;
+}
+.bb .fb-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bb .fb-choices .btn {
+  flex: 1 1 120px;
+  min-height: 44px;
+  justify-content: center;
+}
+.bb .fb-form .seg button {
+  min-height: 44px;
+}
+.bb .fb-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .fb-comment input {
+  min-height: 44px;
+}
+.bb .fb-anon {
+  margin: 0;
+  font-size: var(--t-12);
+  color: var(--ink-3);
+}
+
+/* 계획 시트 */
+.bb .plan-what {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: var(--r-12);
+  background: var(--night-2);
+}
+.bb .plan-what b {
+  font-size: var(--t-17);
+  font-weight: 700;
+}
+.bb .plan-what > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .plan-what small {
+  font-size: var(--t-13);
+}
+.bb .plan-origin-note {
+  margin: 0;
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .plan-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bb .plan-push-note {
+  margin: 0;
+}
+.bb .plan-submit {
+  min-height: 46px;
+  justify-content: center;
+}
+
+/* 계획 화면 */
+.bb.plan-page .top {
+  gap: 8px;
+}
+.bb .plan-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.bb .plan-back svg {
+  width: 20px;
+  height: 20px;
+  transform: rotate(90deg);
+}
+.bb .plan-main {
+  display: flex;
+  flex-direction: column;
+}
+.bb .plan-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.bb .plan-view h2 {
+  margin: 0;
+  font-size: var(--t-17);
+  font-weight: 700;
+}
+.bb .plan-view .small {
+  font-size: var(--t-13);
+}
+.bb .plan-eyebrow {
+  margin: 0;
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--star);
+}
+.bb .plan-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bb .plan-skeleton i {
+  display: block;
+  height: 120px;
+  border-radius: var(--r-20);
+  background: var(--night-1);
+  animation: plan-pulse 1.4s ease-in-out infinite;
+}
+.bb .plan-skeleton i:first-child {
+  height: 24px;
+  width: 40%;
+  border-radius: var(--r-8);
+}
+@keyframes plan-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb .plan-skeleton i {
+    animation: none;
+  }
+}
+.bb .plan-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 48px;
+  text-align: center;
+}
+.bb .plan-state b {
+  font-size: var(--t-17);
+}
+.bb .plan-state .actions {
+  justify-content: center;
+}
+.bb .plan-warn {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-12);
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  color: var(--warn);
+  font-size: var(--t-15);
+}
+.bb .plan-alts,
+.bb .plan-depart,
+.bb .plan-going,
+.bb .plan-fb-given {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bb .plan-alts {
+  padding: 16px;
+  border-radius: var(--r-20);
+  background: var(--night-1);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.bb .plan-alt-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bb .plan-alt-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+}
+.bb .plan-alt-list li + li {
+  border-top: 1px solid var(--hair);
+}
+.bb .plan-alt-list li > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bb .plan-alt-list small {
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .plan-alt-list .btn {
+  flex: none;
+  min-height: 44px;
+  font-size: var(--t-13);
+}
+.bb .plan-alts .actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.bb .plan-alts .actions .btn {
+  min-height: 44px;
+}
+.bb .plan-depart-time {
+  margin: 0;
+  font-size: var(--t-20);
+  font-weight: 700;
+}
+.bb .plan-directions {
+  justify-content: center;
+  min-height: 46px;
+}
+.bb .plan-directions svg {
+  width: 14px;
+  height: 14px;
+}
+.bb .plan-timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bb .plan-timeline li {
+  display: flex;
+  gap: 16px;
+  padding-block: 8px;
+}
+.bb .plan-timeline li + li {
+  border-top: 1px solid var(--hair);
+}
+.bb .plan-timeline time {
+  flex: none;
+  width: 64px;
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.bb .plan-timeline li[data-kind="arrive"] time,
+.bb .plan-timeline li[data-kind="arrive"] b {
+  color: var(--star);
+}
+.bb .plan-timeline li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bb .plan-timeline b {
+  font-size: var(--t-15);
+  font-weight: 600;
+}
+.bb .plan-timeline small {
+  font-size: var(--t-13);
+  color: var(--ink-2);
+}
+.bb .plan-foot {
+  display: flex;
+  justify-content: center;
+  padding-top: 16px;
+}
+.bb .plan-foot .btn {
+  min-height: 44px;
+}
