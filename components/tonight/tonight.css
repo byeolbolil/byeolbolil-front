@@ -3466,9 +3466,21 @@
   display: grid;
   gap: 8px;
 }
+/* 심벌은 왼쪽에, 글자는 버튼 한가운데에 둔다. 세 회사의 버튼 지침이 같다 */
 .login-social .btn {
+  position: relative;
   justify-content: center;
   width: 100%;
+  min-height: 48px;
+  padding-inline: 48px;
+}
+.login-social .btn svg {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
 }
 .login-social .btn[data-provider="kakao"] {
   background: var(--kakao);
@@ -3478,14 +3490,22 @@
   background: var(--naver);
   color: var(--on-naver);
 }
+/* 구글은 지침의 어두운 버튼을 쓴다. 밤 화면에 흰 면을 만들지 않는다(docs/DESIGN.md 원칙 3) */
 .login-social .btn[data-provider="google"] {
   background: var(--google);
   color: var(--on-google);
+  box-shadow: inset 0 0 0 1px var(--google-line);
+}
+@media (hover: hover) {
+  .login-social .btn:hover {
+    filter: brightness(1.08);
+  }
 }
 .login-or {
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-block: 4px;
   font-size: var(--t-12);
   color: var(--ink-3);
 }
@@ -3500,9 +3520,18 @@
   display: grid;
   gap: 8px;
 }
+.login-form .text-input {
+  min-height: 48px;
+}
+.login-form .text-input:focus-visible {
+  outline: 0;
+  border-color: var(--star);
+  border-radius: var(--r-12);
+}
 .login-form .btn {
   justify-content: center;
   width: 100%;
+  min-height: 48px;
 }
 .login-form .code-row {
   display: flex;
@@ -3522,15 +3551,43 @@
   font-size: var(--t-13);
   color: var(--warn);
 }
-.login > .linkish {
-  align-self: center;
+/* 가입과 비밀번호 찾기는 한 줄에 나란히 둔다. 강조색은 로그인 버튼 하나에만 쓴다 */
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 16px;
+}
+.login-links .linkish {
+  min-height: 44px;
+  color: var(--ink-2);
   font-size: var(--t-13);
+  text-decoration: none;
+}
+.login-links .linkish + .linkish {
+  position: relative;
+  padding-left: 16px;
+}
+.login-links .linkish + .linkish::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 12px;
+  border-left: 1px solid var(--hair);
+  transform: translateY(-50%);
+}
+@media (hover: hover) {
+  .login-links .linkish:hover {
+    color: var(--ink);
+  }
 }
 .login-terms {
   margin: 0;
   font-size: var(--t-12);
   line-height: 1.5;
   color: var(--ink-3);
+  text-align: center;
 }
 
 .login-terms a {
