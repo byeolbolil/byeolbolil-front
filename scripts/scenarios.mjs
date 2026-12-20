@@ -132,6 +132,50 @@ const placeViewText = (page) =>
   })
 const sheetCount = (page) => page.locator(".bb .sheet").count()
 const settle = (page, ms = 1200) => page.waitForTimeout(ms)
+/**
+ * 장소 화면 아래 막대의 버튼이 지금 보이는 곳 안에 있는지. 좁은 화면은 아래 탭 위, 1200px부터는 카드 칸(.panel > .view)
+ * 안이다. 버튼 한가운데에 다른 것이 덮여 있지 않은지도 본다
+ */
+const barInView = (page) =>
+  page.evaluate(() => {
+    const go = document.querySelector(".bb .place-view .plan-bar .plan-go")
+    if (!go) return false
+    const rect = go.getBoundingClientRect()
+    let bottom = window.innerHeight
+    const nav = document.querySelector(".bb .nav")
+    if (nav && getComputedStyle(nav).position === "fixed") bottom = Math.min(bottom, nav.getBoundingClientRect().top)
+    for (let node = go.parentElement; node; node = node.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+        bottom = Math.min(bottom, node.getBoundingClientRect().bottom)
+        break
+      }
+    }
+    if (rect.height === 0 || rect.top < 0 || rect.bottom > bottom + 1) return false
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    return hit !== null && go.contains(hit)
+  })
+/** 장소 화면을 `share`(0~1)만큼 내린다. 1이면 장소 화면의 끝이 보이는 곳의 아래에 닿는다 */
+const scrollPlaceView = async (page, share) => {
+  await page.evaluate((share) => {
+    const view = document.querySelector(".bb .place-view")
+    // 넓은 화면은 카드 칸(.panel > .view)이 따로 스크롤한다. 안쪽에도 .view가 있어서 실제로 스크롤하는 조상을 찾는다
+    let own = null
+    for (let node = view.parentElement; node; node = node.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+        own = node
+        break
+      }
+    }
+    let bottom = own ? own.getBoundingClientRect().bottom : window.innerHeight
+    const nav = document.querySelector(".bb .nav")
+    if (!own && nav && getComputedStyle(nav).position === "fixed") bottom = nav.getBoundingClientRect().top
+    const delta = (view.getBoundingClientRect().bottom - bottom) * share
+    // 부드러운 스크롤이면 기다리는 동안 다 내려가지 않으므로 바로 옮긴다
+    if (own) own.scrollBy({ top: delta, behavior: "instant" })
+    else window.scrollBy({ top: delta, behavior: "instant" })
+  }, share)
+  await settle(page, 400)
+}
 /** 장소 화면의 후기 카드를 눌러 후기 화면을 연다. 후기를 다 받을 때까지 기다린다 */
 async function openReviews(page) {
   const card = page.locator(".bb .place-view .review-card")
@@ -6053,6 +6097,62 @@ const scenarios = {
   },
 
   /**
+   * 장소 화면의 "이날 밤에 가기"는 화면 아래 막대에 있다. 장소 화면을 열면 스크롤하지 않아도 보이고(좁은 화면은 아래 탭 위),
+   * 장소 화면 끝까지 내려도 보이며 마지막 내용을 가리지 않는다. 장소 화면의 강조색 바탕 버튼은 이것 하나다.
+   * 그 밤에 계획이 있으면 버튼 대신 계획이 있다는 표시와 떠날 시각을 둔다
+   */
+  async planBar(browser, kind) {
+    const tonight = tapeTonight()
+    {
+      const { context, page, errors } = await open(browser, kind)
+      const bar = page.locator(".bb .place-view .plan-bar")
+      check((await bar.innerText().catch(() => "")).includes("이날 밤에 가기"), "장소 화면 아래 막대에 이날 밤에 가기가 있다")
+      check(await barInView(page), "장소 화면을 열면 스크롤하지 않아도 막대가 보인다")
+      const filled = await page.locator(".bb .place-view .btn.primary").evaluateAll((nodes) => nodes.filter((node) => node.offsetParent !== null).map((node) => node.textContent?.trim()))
+      check(filled.length === 1 && filled[0]?.includes("이날 밤에 가기"), `장소 화면의 강조색 바탕 버튼은 이날 밤에 가기 하나다: ${filled.join(", ")}`)
+      await scrollPlaceView(page, 0.5)
+      check(await barInView(page), "장소 화면 중간까지 내려도 막대가 보인다")
+      await scrollPlaceView(page, 1)
+      check(await barInView(page), "장소 화면 끝까지 내려도 막대가 보인다")
+      const covered = await page.evaluate(() => {
+        const bar = document.querySelector(".bb .place-view .plan-bar")
+        const last = bar?.previousElementSibling
+        if (!bar || !last) return "막대나 마지막 내용이 없다"
+        const gap = bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom
+        return gap >= -1 ? null : `${Math.round(-gap)}px 가린다`
+      })
+      check(covered === null, `끝까지 내리면 막대가 마지막 내용을 가리지 않는다 ${covered ?? ""}`)
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+    {
+      const members = fakeMembers({ nickname: "별지기", provider: "LOCAL" })
+      const plans = fakePlans({
+        now: tapeNow,
+        origin: BASE,
+        plans: [planOf({ id: 11, date: tonight, place: { spotId: 2 }, origin: { latitude: ORIGIN.latitude, longitude: ORIGIN.longitude, name: "마포구 근처" } })],
+      })
+      const { context, page, errors } = await open(browser, kind, {
+        setup: async (context) => {
+          await members.setup(context)
+          await plans.setup(context)
+        },
+      })
+      const go = page.locator(".bb .place-view .plan-bar .plan-go[data-planned]")
+      await go.waitFor({ timeout: 15_000 }).catch(() => {})
+      const text = (await go.innerText().catch(() => "")).replace(/\n/g, " ")
+      check(text.includes("이날 밤 계획이 있어요") && text.includes("떠나요"), `계획한 밤이면 막대에 계획과 떠날 시각을 적는다: ${text}`)
+      check((await page.locator(".bb .place-view .plan-go[data-fresh]").count()) === 0, "전에 세운 계획에서는 별이 켜지는 움직임이 없다")
+      check(await barInView(page), "계획한 밤의 표시도 스크롤하지 않고 보인다")
+      await go.click()
+      await page.waitForURL(/\/plans\/11$/, { timeout: 15_000 }).catch(() => {})
+      check(page.url().endsWith("/plans/11"), "누르면 그 계획 화면으로 간다")
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
+  /**
    * 로그인하지 않고 장소 화면의 "이날 밤에 가기"를 누르면 로그인 창이 그 까닭과 함께 뜨고, 로그인하면 같은 장소와 밤으로
    * 계획 시트가 이어서 열린다. 소셜로 처음 가입해 페이지를 떠났다 돌아와도 닉네임을 정한 뒤 같은 밤으로 열린다
    */
@@ -6124,6 +6224,12 @@ const scenarios = {
     await page.waitForFunction(() => document.querySelector(".bb .sheet .plan-origin-note")?.textContent?.includes("출발해요"), null, { timeout: 10_000 }).catch(() => {})
     check((await sheet.locator(".plan-origin-note").innerText().catch(() => "")).includes("출발해요"), "지금 있는 곳에서 출발하는 것이 기본이다")
     if (process.env.SHOTS) await settle(page, 1500).then(() => page.screenshot({ path: `${process.env.SHOTS}/plan-sheet-${kind}.png` }))
+    // 계획한 밤의 표시가 처음 그려질 때 별이 켜지는 표시(data-fresh)가 붙는지 지켜본다. 붙었다가 곧 떨어지므로 그때 적어 둔다
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector(".bb .place-view .plan-go[data-fresh]")) window.__planLit = true
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-fresh"] })
+    })
     await sheet.getByRole("button", { name: "계획 세우기" }).click()
     await page.waitForFunction(() => document.body.innerText.includes("계획을 세웠어요"), null, { timeout: 10_000 }).catch(() => {})
     const created = plans.server.creates[0]
@@ -6135,7 +6241,11 @@ const scenarios = {
     check((await sheetCount(page)) === 0, "세우면 시트가 닫힌다")
     const go = page.locator(".bb .place-view .plan-go")
     await page.waitForFunction(() => document.querySelector(".bb .place-view .plan-go")?.hasAttribute("data-planned"), null, { timeout: 10_000 }).catch(() => {})
-    check((await go.innerText().catch(() => "")).includes("계획한 밤이에요"), "세운 뒤에는 버튼이 계획한 밤이라고 알린다")
+    check((await go.innerText().catch(() => "")).includes("이날 밤 계획이 있어요"), "세운 뒤에는 아래 막대가 계획한 밤이라고 알린다")
+    check(await page.evaluate(() => window.__planLit === true), "세운 순간 막대의 별이 한 번 켜진다")
+    await page.waitForFunction(() => !document.querySelector(".bb .place-view .plan-go[data-fresh]"), null, { timeout: 3_000 }).catch(() => {})
+    check((await page.locator(".bb .place-view .plan-go[data-fresh]").count()) === 0, "별은 한 번만 켜지고 끝난다")
+    check(await barInView(page), "계획한 밤의 표시도 스크롤하지 않고 보인다")
     const card = page.locator(".bb .plan-card").first()
     check((await card.innerText().catch(() => "")).includes(name), "첫 화면 맨 위에 계획 카드가 생긴다")
     await go.click()

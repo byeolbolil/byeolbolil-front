@@ -23,6 +23,8 @@ interface PlacePhotosProps {
   onEdit: (report: SpotReport) => void
   /** 내 후기를 지웠거나 지우지 못했을 때 */
   onRemoved: (ok: boolean) => void
+  /** 후기 남기기를 보통 버튼으로 둘지. 장소 화면 아래 막대의 이날 밤에 가기가 강조색 버튼일 때 낮춘다 */
+  quietWrite?: boolean
 }
 
 /** 격자에 보이는 사진 수. 넘으면 마지막 칸에 남은 수를 적고, 누르면 큰 사진 보기에서 이어 넘긴다 */
@@ -33,7 +35,7 @@ const GRID_MAX = 9
  * 후기 목록의 사진은 작은 줄로 줄인다(.place-photos .report-media). 명소가 아닌 자리는 근처 후기를 보여 준다.
  * 사진도 후기도 없으면 첫 사진을 부탁하고 후기 남기기를 둔다.
  */
-export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, onOpenProfile, spotId, onEdit, onRemoved }: PlacePhotosProps) {
+export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, onOpenProfile, spotId, onEdit, onRemoved, quietWrite = false }: PlacePhotosProps) {
   const [removing, setRemoving] = useState<number | null>(null)
   if (state.status === "loading") return <p className="calm place-photos-wait">사진과 후기를 불러오는 중이에요.</p>
   if (state.status === "failed") return <p className="calm place-photos-wait">사진과 후기를 불러오지 못했어요.</p>
@@ -52,7 +54,7 @@ export function PlacePhotos({ state, tonight, onOpenMedia, onWrite, onOpenAll, o
   }
   const gallery = galleryOf(state.rows.map((row) => row.report))
   const write = (
-    <button type="button" className="btn primary" onClick={onWrite}>
+    <button type="button" className={quietWrite ? "btn" : "btn primary"} onClick={onWrite}>
       후기 남기기
     </button>
   )
