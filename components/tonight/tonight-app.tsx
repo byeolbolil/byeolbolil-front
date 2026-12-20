@@ -1504,7 +1504,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       <div className="sb">
         {joinParts([pick.address, `${pick.lat.toFixed(3)}, ${pick.lon.toFixed(3)}`])}
       </div>
-      <PickSky state={pickSky} />
+      <PickSky state={pickSky} showLights />
       {pickAbroad ? <div className="pick-sky muted">한국 밖은 하늘 밝기만 볼 수 있어요</div> : null}
       <div className="pick-actions" hidden={pickAbroad}>
         <button type="button" className="btn" onClick={startFromPick}>

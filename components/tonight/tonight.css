@@ -3451,6 +3451,12 @@
   margin-top: 4px;
 }
 
+/* 먼 시내 불빛이 보이는 정도. 하늘 설명 뒤에 덧붙이는 말이라 흐리게 둔다 */
+.pick-sky .lights-in-view {
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
 /* 로그인 시트 */
 .login {
   display: flex;

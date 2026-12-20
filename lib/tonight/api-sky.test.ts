@@ -33,6 +33,16 @@ describe("한 좌표의 하늘 밝기", () => {
     expect(unwrapSky({ success: true, data: { skyBrightness: 3, skyClass: "BORTLE_4" } })).toEqual({ skyBrightness: 3 })
   })
 
+  it("먼 불빛이 보이는 정도를 받고, 모르는 값이나 없는 값은 버린다", () => {
+    for (const view of ["DIRECT", "PARTIAL", "NONE"]) {
+      const body = { success: true, data: { skyBrightness: 1, lightsInView: { median: 0.74, max: 4.69, view } } }
+      expect(unwrapSky(body).lightsInView).toEqual({ view, median: 0.74, max: 4.69 })
+    }
+    expect(unwrapSky({ success: true, data: { skyBrightness: 1 } })).toEqual({ skyBrightness: 1 })
+    expect(unwrapSky({ success: true, data: { skyBrightness: 1, lightsInView: { view: "FAR" } } })).toEqual({ skyBrightness: 1 })
+    expect(unwrapSky({ success: true, data: { skyBrightness: 1, lightsInView: "DIRECT" } })).toEqual({ skyBrightness: 1 })
+  })
+
   it("봉투가 아니면 받지 않는다", () => {
     expect(() => unwrapSky({ data: {} })).toThrow()
   })

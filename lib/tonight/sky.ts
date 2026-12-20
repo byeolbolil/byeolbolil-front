@@ -63,6 +63,13 @@ export function skyRankText(skyRank: number | undefined, country?: string): stri
   return `하늘이 밝은 편이에요. 국내 땅의 ${skyRank - 1}%가 더 어두워요`
 }
 
+/** 먼 시내 불빛이 보이는 정도의 한 줄. 보일 일이 없거나 모르면 비운다 */
+export function lightsInViewText(view: string | undefined): string {
+  if (view === "DIRECT") return "먼 시내 불빛이 바로 보여요"
+  if (view === "PARTIAL") return "위치에 따라 시내 불빛이 보일 수 있어요"
+  return ""
+}
+
 /** "인공 불빛이 자연 밤하늘의 약 4배예요". 모형으로 계산한 값이라 어림으로 말한다 */
 export function skyBrightnessText(skyBrightness: number | undefined): string {
   if (skyBrightness === undefined) return "이곳의 하늘 밝기 자료가 없어요"
