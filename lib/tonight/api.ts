@@ -201,8 +201,28 @@ export interface SkyAt {
   skyRankCountry?: string
   /** 둘레 1km가 가로등과 건물 불빛으로 밝은지 */
   litSurroundings?: boolean
+  /** 먼 시내 불빛이 바로 보이는지. 300m 칸의 어림값이고 보여 주기만 한다. 한국 땅이 아니면 없다 */
+  lightsInView?: LightsInView
   /** 밤 평가와 이번 주를 볼 수 있는 범위(한국 둘레)인지. 밖이면 하늘 밝기만 있다 */
   supported?: boolean
+}
+
+export type LightsView = "DIRECT" | "PARTIAL" | "NONE"
+export interface LightsInView {
+  view: LightsView
+  median?: number
+  max?: number
+}
+
+/** 모르는 `view`는 보여 줄 것이 없다는 뜻이라 통째로 버린다 */
+export function knownLightsInView(value: unknown): LightsInView | undefined {
+  if (!isRecord(value)) return undefined
+  const { view, median, max } = value
+  if (view !== "DIRECT" && view !== "PARTIAL" && view !== "NONE") return undefined
+  const lights: LightsInView = { view }
+  if (typeof median === "number" && Number.isFinite(median)) lights.median = median
+  if (typeof max === "number" && Number.isFinite(max)) lights.max = max
+  return lights
 }
 
 export function skyUrl(position: { lat: number; lon: number }): string {
@@ -217,6 +237,8 @@ export function unwrapSky(body: unknown): SkyAt {
   const country = body.data.skyRankCountry
   if (sky.skyRank !== undefined && typeof country === "string" && country.trim() !== "") sky.skyRankCountry = country.trim()
   if (typeof body.data.litSurroundings === "boolean") sky.litSurroundings = body.data.litSurroundings
+  const lights = knownLightsInView(body.data.lightsInView)
+  if (lights) sky.lightsInView = lights
   if (typeof body.data.supported === "boolean") sky.supported = body.data.supported
   return sky
 }

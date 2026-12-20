@@ -192,11 +192,11 @@ async function cloudLayer(page) {
   await settle(page, 1500)
 }
 /** 고른 자리의 하늘 밝기와 지역 이름. 지도를 누른 자리는 화면 크기마다 달라 녹화본에 없으므로 같은 값으로 답한다 */
-async function fakePickApis(context) {
+async function fakePickApis(context, lightsInView) {
   const cors = { "access-control-allow-origin": BASE, "access-control-allow-credentials": "true" }
   await context.route(/\/api\/v1\/recommendations\/sky\?/, (route) => {
     const url = new URL(route.request().url())
-    const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 1, litSurroundings: false }
+    const data = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")), skyBrightness: 0.82, skyClass: "DARK", skyRank: 1, litSurroundings: false, ...(lightsInView ? { lightsInView } : {}) }
     return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, status: 200, message: "scenarios", data }) })
   })
   await context.route(/\/api\/v1\/geocode\/reverse\?/, (route) =>
@@ -1735,6 +1735,33 @@ const scenarios = {
       check(shown.every((visible) => !visible), `앞으로 7일 보기와 출발, 더 어두운 곳 찾기 버튼은 내놓지 않는다 (${shown})`)
       check(!(await card.getByRole("link", { name: /로드뷰/ }).isVisible().catch(() => false)), "로드뷰와 길찾기 링크도 내놓지 않는다")
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${sky.shot}-${kind}.png` })
+      check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
+      await context.close()
+    }
+  },
+
+  /**
+   * 지도에서 직접 고른 한국 땅의 지점에는 먼 시내 불빛이 보이는 정도를 흐린 한 줄로 덧붙인다. 바로 보이면, 위치에 따라
+   * 보이면 각각 말하고, 안 보이거나 값이 없거나 모르는 값이면 아무것도 적지 않는다. 숫자는 보여 주지 않는다
+   */
+  async pickLights(browser, kind) {
+    const cases = [
+      { lights: { median: 3.2, max: 9.1, view: "DIRECT" }, line: "먼 시내 불빛이 바로 보여요", shot: "lights-direct" },
+      { lights: { median: 0.74, max: 4.69, view: "PARTIAL" }, line: "위치에 따라 시내 불빛이 보일 수 있어요", shot: "lights-partial" },
+      { lights: { median: 0, max: 0.1, view: "NONE" }, line: null, shot: "lights-none" },
+      { lights: null, line: null, shot: "lights-absent" },
+      { lights: { view: "FAR" }, line: null, shot: "lights-unknown" },
+    ]
+    for (const item of cases) {
+      const { context, page, errors } = await open(browser, kind, { setup: (context) => fakePickApis(context, item.lights) })
+      await pickOnMap(page, context, kind)
+      const card = page.locator(".bb .pickcard:visible").first()
+      await card.locator(".pick-sky-head").waitFor({ timeout: 5_000 }).catch(() => {})
+      const line = await card.locator(".pick-sky .lights-in-view").innerText().catch(() => null)
+      const text = await card.innerText()
+      check(line === item.line, `${item.shot}: 먼 시내 불빛 줄이 ${item.line ?? "없다"} (${line})`)
+      check(!/\b(3\.2|9\.1|0\.74|4\.69)\b/.test(text), "불빛 숫자는 보여 주지 않는다")
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${item.shot}-${kind}.png` })
       check(errors.length === 0, `콘솔 오류가 없다 ${errors.join(" / ")}`)
       await context.close()
     }

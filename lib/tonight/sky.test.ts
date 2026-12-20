@@ -10,7 +10,7 @@ import {
   searchUrl,
   youtubeSearchUrl,
 } from "./links"
-import { skyBrightnessText, skyGlow, skyHint, skyName, skyRankText, skyScalePosition } from "./sky"
+import { lightsInViewText, skyBrightnessText, skyGlow, skyHint, skyName, skyRankText, skyScalePosition } from "./sky"
 
 describe("하늘 밝기를 말로", () => {
   it("등급마다 이름이 있고, 등급을 모르면 모른다고 적는다", () => {
@@ -183,5 +183,15 @@ describe("영상으로 미리 보기", () => {
     expect(naverClipUrl("원주 거돈사지")).toBe(
       `https://m.search.naver.com/search.naver?ssc=tab.m_clip.all&query=${query}`,
     )
+  })
+})
+
+describe("먼 시내 불빛 한 줄", () => {
+  it("바로 보이면 그렇게, 위치에 따라 다르면 그렇게 말하고, 나머지는 비운다", () => {
+    expect(lightsInViewText("DIRECT")).toBe("먼 시내 불빛이 바로 보여요")
+    expect(lightsInViewText("PARTIAL")).toBe("위치에 따라 시내 불빛이 보일 수 있어요")
+    expect(lightsInViewText("NONE")).toBe("")
+    expect(lightsInViewText(undefined)).toBe("")
+    expect(lightsInViewText("FAR")).toBe("")
   })
 })
