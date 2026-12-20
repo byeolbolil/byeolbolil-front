@@ -1440,6 +1440,7 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           className="bell-pill"
           aria-pressed={ringing}
           aria-label={ringing ? "좋은 밤 알림 켜짐. 누르면 이곳 알림을 꺼요" : "좋은 밤 알림"}
+          title={ringing ? "좋은 밤 알림 켜짐" : "좋은 밤 알림"}
           disabled={busy || bellKey === placeKey(place) || alerts.busy}
           onClick={() => void pressBell(place)}
         >
@@ -1456,11 +1457,12 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
           className="save-pill"
           aria-pressed={saved}
           aria-label={existing ? "북마크됨. 누르면 북마크한 곳을 열어요" : saved ? "북마크됨. 누르면 빼요" : "북마크"}
+          aria-busy={busy}
+          title={saved ? "북마크됨" : "북마크"}
           disabled={busy}
           onClick={() => (existing && data ? openPlace(nightPlaceOf(existing, data)) : void toggleSaved(place))}
         >
           <BookmarkIcon filled={saved} />
-          {busy ? (saved ? "빼는 중" : "북마크하는 중") : "북마크"}
         </button>
         </div>
       ) : null,
@@ -1777,10 +1779,11 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
   const showAllCandidates = () => setExpandCandidatesAt(Date.now())
 
   /**
-   * 장소 화면 아래에 붙어 있는 "이날 밤에 가기". 로그인 여부와 상관없이 같은 모습이고, 그 밤의 계획이 있으면 버튼 대신 계획한
-   * 밤이라는 표시를 두고 누르면 계획으로 간다. 방금 세운 계획이면 별이 한 번 켜진다
+   * 장소 화면 아래 막대의 내용. 왼쪽에 어느 밤, 어디인지를 두 줄로 적고 오른쪽에 "이날 밤에 가기" 알약을 둔다. 로그인 여부와
+   * 상관없이 같은 모습이고, 그 밤의 계획이 있으면 막대 전체가 계획한 밤이라는 표시가 되어 누르면 계획으로 간다. 방금 세운 계획이면
+   * 별이 한 번 켜진다
    */
-  const planAction = (place: NightPlace, date: string, evaluated: boolean) => {
+  const planAction = (place: NightPlace, date: string, evaluated: boolean, nightLabel: string) => {
     const existing = planList ? planFor(planList.plans, place, date) : null
     if (existing) {
       const depart = plannedDepartLine(existing)
@@ -1802,10 +1805,16 @@ export function TonightApp({ entry = null, initial = null }: { entry?: Entry | n
       )
     }
     return (
-      <button type="button" className="btn primary plan-go" onClick={() => pressPlan(place, date, evaluated)}>
-        <CalendarIcon />
-        이날 밤에 가기
-      </button>
+      <>
+        <span className="plan-ctx">
+          <b>{nightLabel}</b>
+          <small>{place.name}</small>
+        </span>
+        <button type="button" className="btn primary plan-go" onClick={() => pressPlan(place, date, evaluated)}>
+          <CalendarIcon />
+          이날 밤에 가기
+        </button>
+      </>
     )
   }
   /** 첫 화면 맨 위의 내 계획과 다녀온 밤 묻기. 장소를 골라 보는 동안에는 두지 않는다 */

@@ -15,7 +15,7 @@ interface ShareButtonProps {
 }
 
 /**
- * 장소 화면의 공유 버튼. 휴대폰에서는 공유 창(`navigator.share`)을 열고, PC에서는 글과 주소를 한 번에 복사하고 알린다.
+ * 장소 화면의 공유 버튼. 종, 북마크와 한 줄에 두는 글자 없는 아이콘 버튼이다. 휴대폰에서는 공유 창(`navigator.share`)을 열고, PC에서는 글과 주소를 한 번에 복사하고 알린다.
  * PC 브라우저(윈도의 Edge, Chrome)에도 공유 창이 있지만 거기서는 메신저에 붙여 넣는 쪽이 익숙해서 쓰지 않는다.
  * 손가락으로 쓰는 기기인지(`pointer: coarse`)로 가른다. 카카오톡은 휴대폰의 공유 창에 이미 있어서 카카오 SDK를 따로 붙이지 않았다.
  */
@@ -45,9 +45,8 @@ export function ShareButton({ place, date, nightLabel }: ShareButtonProps) {
     }
   }
   return (
-    <button type="button" className="btn" onClick={() => void share()}>
+    <button type="button" className="icon-act" aria-label="공유" title="공유" onClick={() => void share()}>
       <ShareIcon />
-      공유
     </button>
   )
 }
